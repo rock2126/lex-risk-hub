@@ -1,0 +1,140 @@
+package com.mt5.lex.risk.rules;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mt5.lex.risk.*;
+import com.mt5.lex.risk.security.CompanyVisibility;
+import java.security.Principal;
+import java.sql.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/rules")
+public class RuleController {
+  private final com.mt5.lex.risk.DataMode mode;
+  private final JdbcTemplate jdbc;
+  private final JsonValues json;
+  private final AuditLog audit;
+
+  public RuleController(
+      com.mt5.lex.risk.DataMode mode, JdbcTemplate jdbc, JsonValues json, AuditLog audit) {
+    this.mode = mode;
+    this.jdbc = jdbc;
+    this.json = json;
+    this.audit = audit;
+  }
+
+  @GetMapping("/source-requirements")
+  public Map<Integer, String> sourceRequirements(@RequestParam long source) {
+    mode.requireSource(source);
+    return SourceRequirements.missing(source);
+  }
+
+  @GetMapping("/schemas")
+  public List<JsonNode> schemas() {
+    return jdbc.query(
+        "SELECT definition FROM rule_schema ORDER BY rule_type",
+        (rs, i) -> json.parse(rs.getString(1)));
+  }
+
+  @GetMapping
+  public List<ObjectNode> list(@RequestParam(required = false) Integer type) {
+    String sql =
+        "SELECT * FROM risk_rule WHERE source_id IN (SELECT id FROM risk_source WHERE mode=?)"
+            + CompanyVisibility.current().rules();
+    return type == null
+        ? jdbc.query(sql + " ORDER BY id DESC", this::map, mode.name())
+        : jdbc.query(sql + " AND rule_type=? ORDER BY id DESC", this::map, mode.name(), type);
+  }
+
+  private ObjectNode map(ResultSet rs, int index) throws SQLException {
+    ObjectNode rule = (ObjectNode) json.parse(rs.getString("config"));
+    return rule.put("id", rs.getLong("id"))
+        .put("revision", rs.getLong("revision"))
+        .put("enabled", rs.getBoolean("enabled"))
+        .put("type", rs.getInt("rule_type"))
+        .put("dataSourceId", rs.getLong("source_id"))
+        .put("priority", rs.getString("priority"))
+        .put("name", rs.getString("name"));
+  }
+
+  @PostMapping
+  @Transactional
+  public Map<String, Long> create(@RequestBody ObjectNode input, Principal actor) {
+    var value = validated(input);
+    long id = RuleDefinition.insert(jdbc, value);
+    audit.record(actor.getName(), "rule.create", id);
+    return Map.of("id", id, "revision", 1L);
+  }
+
+  @PutMapping("/{id}")
+  @Transactional
+  public void update(
+      @PathVariable long id,
+      @RequestParam long revision,
+      @RequestBody ObjectNode input,
+      Principal actor) {
+    var value = validated(input);
+    var args = new ArrayList<>(Arrays.asList(RuleDefinition.fields(value)));
+    args.add(id);
+    args.add(revision);
+    args.add(mode.name());
+    int changed =
+        jdbc.update(
+            """
+UPDATE risk_rule SET source_id=?,rule_type=?,name=?,enabled=?,priority=?,config=?,revision=revision+1
+WHERE id=? AND revision=? AND source_id IN (SELECT id FROM risk_source WHERE mode=?)
+""",
+            args.toArray());
+    checkRevision(changed);
+    audit.record(actor.getName(), "rule.update", id);
+  }
+
+  @DeleteMapping("/{id}")
+  @Transactional
+  public void delete(@PathVariable long id, @RequestParam long revision, Principal actor) {
+    checkRevision(
+        jdbc.update(
+            "DELETE FROM risk_rule WHERE id=? AND revision=? AND source_id IN (SELECT id FROM"
+                + " risk_source WHERE mode=?)",
+            id,
+            revision,
+            mode.name()));
+    audit.record(actor.getName(), "rule.delete", id);
+  }
+
+  private ObjectNode validated(ObjectNode input) {
+    ObjectNode rule = RuleDefinition.configuration(input);
+    var schemas =
+        jdbc.queryForList(
+            "SELECT definition FROM rule_schema WHERE rule_type=?",
+            String.class,
+            rule.path("type").asInt());
+    mode.requireSource(rule.path("dataSourceId").asLong());
+    var sources =
+        jdbc.queryForList(
+            "SELECT platform FROM risk_source WHERE id=? AND active=TRUE FOR SHARE",
+            String.class,
+            rule.path("dataSourceId").asLong());
+    RuleValidator.require(
+        !schemas.isEmpty() && !sources.isEmpty(), "Unknown rule type or data source");
+    RuleValidator.validate(rule, json.parse(schemas.get(0)), sources.get(0));
+    String requirement =
+        SourceRequirements.missing(rule.path("dataSourceId").asLong())
+            .get(rule.path("type").asInt());
+    if (rule.path("enabled").asBoolean() && requirement != null)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, requirement);
+    return rule;
+  }
+
+  public static void checkRevision(int changed) {
+    if (changed != 1)
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Record changed or was removed. Refresh and retry.");
+  }
+}

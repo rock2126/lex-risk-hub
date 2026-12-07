@@ -82,7 +82,7 @@ npm ci
 npm run build
 ```
 
-后端入口是 `com.vts.lex.risk.RiskApplication`。应用默认监听 4180。前端开发使用 `npm run dev`，可通过 `LEX_API_ORIGIN` 指定 API。旧 Node 服务和静态原型已从项目移除。Demo 导入和回归使用保存的输入数据、接口响应及 CSV。
+后端入口是 `com.mt5.lex.risk.RiskApplication`。应用默认监听 4180。前端开发使用 `npm run dev`，可通过 `LEX_API_ORIGIN` 指定 API。旧 Node 服务和静态原型已从项目移除。Demo 导入和回归使用保存的输入数据、接口响应及 CSV。
 
 仓库的 GitHub Actions 工作流在推送及拉取请求时构建前后端，运行规则样例和临时 MySQL 上的 MT5 采集回归。
 
@@ -90,8 +90,8 @@ npm run build
 
 本机完整回归使用 `npm ci` 安装 Playwright 后执行 `npm run verify`。如使用系统 Chrome，通过 `CHROME_EXECUTABLE` 指定可执行文件；也可以先执行 `npx playwright install chromium`。回归脚本创建独立的临时 MySQL 卷和随机端口，在结束时清理该测试项目。
 
-- `backend/src/main/java/com/vts/lex/risk/source` 包含 MT5、VTS 的读取、时间和数量换算、采集与检查点提交。
-- `backend/src/main/java/com/vts/lex/risk/engine` 按交易事件、持仓、账户表现和跨账户分析组织规则。每条告警保留规则版本和触发证据。
+- `backend/src/main/java/com/mt5/lex/risk/source` 包含 MT5、VTS 的读取、时间和数量换算、采集与检查点提交。
+- `backend/src/main/java/com/mt5/lex/risk/engine` 按交易事件、持仓、账户表现和跨账户分析组织规则。每条告警保留规则版本和触发证据。
 - `backend/src/main/resources/db/migration` 包含按版本执行的风控 MySQL 迁移。
 - `frontend/src/pages` 包含监控中心、报表、规则编辑、告警处置、数据源和审计。写请求使用会话及 CSRF 令牌，修改规则或告警时校验版本。
 

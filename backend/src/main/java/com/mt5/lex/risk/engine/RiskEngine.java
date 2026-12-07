@@ -1,0 +1,642 @@
+package com.mt5.lex.risk.engine;
+
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mt5.lex.risk.JsonValues;
+import com.mt5.lex.risk.SymbolCategories;
+import com.mt5.lex.risk.source.Mt5SymbolDirectory;
+import com.mt5.lex.risk.source.VtsSymbolDirectory;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class RiskEngine {
+  private static final Set<Integer> EVENT_TYPES = Set.of(1, 2, 3, 4, 8, 9, 10, 11, 19);
+  private static final Set<Integer> PORTFOLIO_TYPES = Set.of(5, 6, 7, 12, 13, 20, 21, 23);
+  private static final Set<Integer> CROSS_TYPES = Set.of(22, 66, 69, 77, 79);
+
+  private record Config(
+      long id, long revision, int type, String name, String priority, ObjectNode data) {}
+
+  public record Result(int accepted, int duplicates, int alerts) {}
+
+  private final JdbcTemplate jdbc;
+  private final ObjectMapper mapper;
+  private final JsonValues json;
+  private final Mt5SymbolDirectory symbols;
+  private final SymbolCategories categories;
+  private final VtsSymbolDirectory vtsSymbols;
+
+  public RiskEngine(
+      JdbcTemplate jdbc,
+      ObjectMapper mapper,
+      JsonValues json,
+      Mt5SymbolDirectory symbols,
+      SymbolCategories categories,
+      VtsSymbolDirectory vtsSymbols) {
+    this.jdbc = jdbc;
+    this.symbols = symbols;
+    this.categories = categories;
+    this.vtsSymbols = vtsSymbols;
+    this.mapper = mapper;
+    this.json = json;
+  }
+
+  @Transactional
+  public Result ingest(long source, List<ObjectNode> inputs) {
+    return ingest(source, inputs, false, false);
+  }
+
+  @Transactional
+  public Result collect(long source, List<ObjectNode> inputs, boolean baseline) {
+    return ingest(source, inputs, baseline, true);
+  }
+
+  /**
+   * Import history without changing current positions, sending alerts, or advancing the live
+   * cursor.
+   */
+  @Transactional
+  public void importHistory(long source, List<ObjectNode> inputs) {
+    storeExecutionQuotes(source, inputs);
+    var rows = new ArrayList<Object[]>();
+    for (var input : inputs) {
+      var event = MarketEvent.from(input);
+      rows.add(
+          new Object[] {
+            source,
+            event.id(),
+            Timestamp.from(event.time()),
+            event.kind(),
+            event.login(),
+            event.symbol(),
+            event.data().toString(),
+            hash(input)
+          });
+    }
+    jdbc.batchUpdate(
+        """
+INSERT INTO live_observation(source_id,event_id,observed_at,kind,account_login,symbol,payload,input_hash)
+VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
+""",
+        rows);
+  }
+
+  private void storeExecutionQuotes(long source, List<ObjectNode> inputs) {
+    if (source != 103) return;
+    var quotes = new ArrayList<Object[]>();
+    for (var input : inputs) {
+      var bid = input.path("marketBid");
+      var ask = input.path("marketAsk");
+      if (!input.path("kind").asText().matches("open|close")
+          || input.path("eventId").asText().endsWith(":in")
+          || !bid.isNumber()
+          || bid.decimalValue().signum() <= 0
+          || !ask.isNumber()
+          || ask.decimalValue().compareTo(bid.decimalValue()) < 0) continue;
+      Instant at = Instant.parse(input.required("timeUtc").asText());
+      long micros = at.getEpochSecond() * 1_000_000 + at.getNano() / 1000;
+      quotes.add(
+          new Object[] {
+            source,
+            input.required("symbol").asText(),
+            micros,
+            input.required("ticket").asText(),
+            bid.decimalValue(),
+            ask.decimalValue()
+          });
+    }
+    jdbc.batchUpdate(
+        """
+INSERT INTO execution_quote(source_id,symbol,time_micro,sequence_no,bid,ask) VALUES(?,?,?,?,?,?)
+ON DUPLICATE KEY UPDATE sequence_no=VALUES(sequence_no)
+""",
+        quotes);
+  }
+
+  private Result ingest(
+      long source, List<ObjectNode> inputs, boolean baseline, boolean fromAdapter) {
+    if (!fromAdapter && inputs.size() > 5000) throw bad("Maximum 5000 events per transaction");
+    if (!lockSource(source)) throw conflict("Source disabled");
+    if (fromAdapter) storeExecutionQuotes(source, inputs);
+    var ordered = new ArrayList<>(inputs);
+    ordered.sort(Comparator.comparing(n -> Instant.parse(n.required("timeUtc").asText())));
+    var rules = rules(source);
+    var mappings =
+        !baseline
+                && rules.stream()
+                    .anyMatch(
+                        r ->
+                            r.type() == 3
+                                && "category"
+                                    .equals(r.data().path("params").path("aggregation").asText()))
+            ? categories.forSource(source)
+            : SymbolCategories.Rules.EMPTY;
+    int accepted = 0, duplicates = 0, alerts = 0;
+    Timestamp watermark =
+        jdbc.queryForObject(
+            "SELECT MAX(observed_at) FROM live_observation WHERE source_id=?",
+            Timestamp.class,
+            source);
+    for (ObjectNode input : ordered) {
+      String eventId = input.path("eventId").asText("");
+      String hash = hash(input);
+      var existing =
+          jdbc.queryForList(
+              "SELECT input_hash FROM live_observation WHERE source_id=? AND event_id=?",
+              String.class,
+              source,
+              eventId);
+      if (!existing.isEmpty()) {
+        if (!fromAdapter && !existing.get(0).equals(hash))
+          throw conflict("Event ID already has different content");
+        duplicates++;
+        continue;
+      }
+      MarketEvent event = normalize(source, input);
+      boolean late = watermark != null && event.time().isBefore(watermark.toInstant());
+      if (late && !fromAdapter) throw conflict("Event precedes the committed source watermark");
+      jdbc.update(
+          """
+INSERT INTO live_observation(source_id,event_id,observed_at,kind,account_login,symbol,payload,input_hash)
+VALUES(?,?,?,?,?,?,?,?)
+""",
+          source,
+          event.id(),
+          Timestamp.from(event.time()),
+          event.kind(),
+          event.login(),
+          event.symbol(),
+          event.data().toString(),
+          hash);
+      if (!late) project(source, event);
+      accepted++;
+      if (!baseline)
+        alerts +=
+            evaluate(
+                source,
+                fromAdapter
+                    ? rules.stream().filter(r -> EVENT_TYPES.contains(r.type())).toList()
+                    : rules,
+                event,
+                mappings);
+    }
+    return new Result(accepted, duplicates, alerts);
+  }
+
+  @Transactional
+  public void tick(long source, Instant now) {
+    if (!lockSource(source)) return;
+    var marker =
+        mapper
+            .createObjectNode()
+            .put("eventId", "clock")
+            .put("timeUtc", now.toString())
+            .put("kind", "clock");
+    var activeRules = rules(source);
+    if (source == 103
+        && Boolean.TRUE.equals(
+            jdbc.queryForObject(
+                """
+SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=103)
+AND (NOT EXISTS(SELECT 1 FROM mt5_history_cursor) OR EXISTS(SELECT 1 FROM mt5_history_cursor WHERE NOT complete))
+""",
+                Boolean.class))) {
+      activeRules = activeRules.stream().filter(r -> historyKinds(r.type()).isEmpty()).toList();
+    }
+    evaluate(source, activeRules, MarketEvent.from(marker), SymbolCategories.Rules.EMPTY);
+  }
+
+  /**
+   * SQL snapshots are authoritative for current inventory even when historical fills arrive late.
+   */
+  @Transactional
+  public void replaceSnapshotInventory(
+      long source, List<com.mt5.lex.risk.source.SourceAdapter.Item> items) {
+    jdbc.update("DELETE FROM engine_inventory WHERE source_id=?", source);
+    var rows = new ArrayList<Object[]>();
+    for (var item : items) {
+      if (!Set.of("account", "position", "pending").contains(item.kind())) continue;
+      MarketEvent event = MarketEvent.from(item.data());
+      String key =
+          item.kind().equals("position")
+              ? event.login() + "|" + event.text("positionId")
+              : item.key();
+      rows.add(new Object[] {source, item.kind(), key, event.data().toString()});
+    }
+    jdbc.batchUpdate(
+        "INSERT INTO engine_inventory(source_id,kind,item_key,payload) VALUES(?,?,?,?)", rows);
+  }
+
+  /** Save the account samples needed by sustained margin and equity drawdown windows. */
+  @Transactional
+  public void recordSnapshotAccounts(
+      long source, List<com.mt5.lex.risk.source.SourceAdapter.Item> items, Instant asOf) {
+    var accountRules =
+        rules(source).stream().filter(rule -> rule.type() == 21 || rule.type() == 23).toList();
+    if (accountRules.isEmpty()) return;
+    var samples = new ArrayList<Object[]>();
+    for (var item : items) {
+      if (!item.kind().equals("account")) continue;
+      var input =
+          item.data()
+              .deepCopy()
+              .put("eventId", "account:" + item.login() + ":" + asOf.toEpochMilli());
+      var account = MarketEvent.from(input);
+      if (accountRules.stream().noneMatch(rule -> RuleScope.matches(rule.data(), account, true)))
+        continue;
+      samples.add(
+          new Object[] {
+            source,
+            account.id(),
+            Timestamp.from(asOf),
+            account.login(),
+            account.data().toString(),
+            hash(input)
+          });
+    }
+    jdbc.batchUpdate(
+        """
+INSERT INTO live_observation(source_id,event_id,observed_at,kind,account_login,payload,input_hash)
+VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
+""",
+        samples);
+  }
+
+  /** Serialize source changes and event evaluation against the current enabled state. */
+  private boolean lockSource(long source) {
+    return jdbc
+        .queryForList("SELECT active FROM risk_source WHERE id=? FOR UPDATE", Boolean.class, source)
+        .stream()
+        .findFirst()
+        .orElseThrow(() -> bad("Unknown source"));
+  }
+
+  private List<Config> rules(long source) {
+    return jdbc.query(
+        "SELECT id,revision,rule_type,name,priority,config FROM risk_rule WHERE source_id=? AND"
+            + " enabled=true ORDER BY id",
+        (rs, i) ->
+            new Config(
+                rs.getLong(1),
+                rs.getLong(2),
+                rs.getInt(3),
+                rs.getString(4),
+                rs.getString(5),
+                (ObjectNode) json.parse(rs.getString(6))),
+        source);
+  }
+
+  private MarketEvent normalize(long source, ObjectNode input) {
+    ObjectNode row = input.deepCopy();
+    String login = row.path("login").asText("");
+    if (!login.isEmpty()) {
+      var previous = inventoryItem(source, "account", login);
+      if (previous != null)
+        for (String field :
+            List.of(
+                "group",
+                "currency",
+                "tzOffsetMin",
+                "tradingDayStartHour",
+                "isDemo",
+                "isTest",
+                "standardLotDivisor")) {
+          if (!row.has(field) && previous.has(field)) row.set(field, previous.get(field));
+        }
+    }
+    if ("close".equals(row.path("kind").asText())) {
+      var position =
+          inventoryItem(
+              source,
+              "position",
+              login + "|" + row.path("positionId").asText(row.path("ticket").asText()));
+      if (position != null)
+        for (String field : List.of("openTimeUtc", "priceOpen", "point", "unitsPerLot")) {
+          if (!row.has(field) && position.has(field)) row.set(field, position.get(field));
+        }
+    }
+    return MarketEvent.from(row);
+  }
+
+  private ObjectNode inventoryItem(long source, String kind, String id) {
+    return jdbc
+        .query(
+            "SELECT payload FROM engine_inventory WHERE source_id=? AND kind=? AND item_key=?",
+            (rs, i) -> (ObjectNode) json.parse(rs.getString(1)),
+            source,
+            kind,
+            id)
+        .stream()
+        .findFirst()
+        .orElse(null);
+  }
+
+  private void project(long source, MarketEvent event) {
+    String kind = event.kind(), key;
+    ObjectNode row = event.data().deepCopy();
+    switch (kind) {
+      case "account" -> key = event.login();
+      case "tick" -> key = event.symbol();
+      case "open", "trigger", "position", "close" -> {
+        key = event.login() + "|" + event.text("positionId");
+        if (key.length() > 180) throw bad("Position identity too long");
+        kind = "position";
+        if (event.kind().equals("close")) {
+          var existing = inventoryItem(source, kind, key);
+          if (existing == null) return;
+          row = existing;
+          row.put(
+              "lots",
+              existing
+                  .get("lots")
+                  .decimalValue()
+                  .subtract(event.data().get("lots").decimalValue()));
+        }
+        if (row.path("lots").asDouble() <= 0) {
+          jdbc.update(
+              "DELETE FROM engine_inventory WHERE source_id=? AND kind=? AND item_key=?",
+              source,
+              kind,
+              key);
+          return;
+        }
+        row.put("kind", "position");
+      }
+      default -> {
+        return;
+      }
+    }
+    jdbc.update(
+        """
+        INSERT INTO engine_inventory(source_id,kind,item_key,payload) VALUES(?,?,?,?)
+        ON DUPLICATE KEY UPDATE payload=VALUES(payload)
+        """,
+        source,
+        kind,
+        key,
+        row.toString());
+  }
+
+  private int evaluate(
+      long source, List<Config> rules, MarketEvent event, SymbolCategories.Rules mappings) {
+    List<Config> due = new ArrayList<>();
+    for (var rule : rules) {
+      if (EVENT_TYPES.contains(rule.type())) {
+        if (!event.kind().equals("clock") && applicable(rule.type(), event)) due.add(rule);
+      } else if (periodicDue(rule, event.time())) due.add(rule);
+    }
+    if (due.isEmpty()) return 0;
+    var history = history(source, event, due);
+    var inventory =
+        jdbc.query(
+            "SELECT payload FROM engine_inventory WHERE source_id=?",
+            (rs, i) -> MarketEvent.from((ObjectNode) json.parse(rs.getString(1))),
+            source);
+    if (source == 103 || source == 102) {
+      var paths = source == 103 ? symbols.paths() : vtsSymbols.paths();
+      for (var row : history) applySymbolPath(row, paths);
+      for (var row : inventory) applySymbolPath(row, paths);
+      applySymbolPath(event, paths);
+    }
+    int count = 0;
+    for (var rule : due) {
+      var window = new RuleWindow(rule.data(), history, inventory, event);
+      var hits =
+          EVENT_TYPES.contains(rule.type())
+              ? TradeRules.evaluate(rule.type(), window, mappings)
+              : PORTFOLIO_TYPES.contains(rule.type())
+                  ? PortfolioRules.evaluate(rule.type(), window)
+                  : CROSS_TYPES.contains(rule.type())
+                      ? CrossAccountRules.evaluate(rule.type(), window)
+                      : PerformanceRules.evaluate(rule.type(), window);
+      for (var hit : hits) if (report(source, rule, event.time(), hit)) count++;
+    }
+    return count;
+  }
+
+  private void applySymbolPath(MarketEvent event, Map<String, String> paths) {
+    var path = paths.get(event.symbol());
+    if (path != null) event.data().put("symbolPath", path);
+  }
+
+  private boolean applicable(int type, MarketEvent e) {
+    return switch (type) {
+      case 1, 2, 9, 19 -> e.open();
+      case 3, 8 -> e.open() || e.kind().equals("pending");
+      case 4 -> e.kind().equals("close");
+      case 10 -> e.kind().equals("balance");
+      case 11 -> e.kind().equals("tick");
+      default -> false;
+    };
+  }
+
+  private boolean periodicDue(Config rule, Instant now) {
+    var p = rule.data().path("params");
+    int seconds = rule.type() == 21 ? 3600 : 1;
+    for (String key :
+        List.of("evalIntervalSec", "calcFrequencySec", "intervalSec", "scanIntervalSec"))
+      if (p.hasNonNull(key)) {
+        seconds = p.get(key).asInt();
+        break;
+      }
+    var previous =
+        jdbc.queryForList(
+            "SELECT evaluated_at FROM rule_evaluation WHERE rule_id=? AND revision=?",
+            Timestamp.class,
+            rule.id(),
+            rule.revision());
+    if (seconds <= 0
+        || !previous.isEmpty() && now.isBefore(previous.get(0).toInstant().plusSeconds(seconds)))
+      return false;
+    jdbc.update(
+        """
+        INSERT INTO rule_evaluation(rule_id,revision,evaluated_at) VALUES(?,?,?)
+        ON DUPLICATE KEY UPDATE revision=VALUES(revision),evaluated_at=VALUES(evaluated_at)
+        """,
+        rule.id(),
+        rule.revision(),
+        Timestamp.from(now));
+    return true;
+  }
+
+  private List<MarketEvent> history(long source, MarketEvent event, List<Config> due) {
+    var lookback = new LinkedHashMap<String, Long>();
+    for (var rule : due) {
+      long seconds = 0;
+      var p = rule.data().path("params");
+      long days =
+          Math.max(
+              p.path("windowDays").asLong(),
+              Math.max(p.path("baselineDays").asLong(), p.path("dormantDays").asLong()));
+      if (days > 0) seconds = Math.max(seconds, (days + 2) * 86400);
+      long hours = Math.max(p.path("windowHours").asLong(), p.path("activityHours").asLong());
+      if (hours > 0) seconds = Math.max(seconds, (hours + 2) * 3600);
+      for (String key :
+          List.of("timeWindowSec", "windowSec", "durationSec", "maxReverseIntervalSec"))
+        seconds = Math.max(seconds, p.path(key).asLong() + 1);
+      if (rule.type() == 10 || rule.type() == 12) seconds = Math.max(seconds, 86400 * 2);
+
+      for (String kind : historyKinds(rule.type())) lookback.merge(kind, seconds, Math::max);
+    }
+    if (lookback.isEmpty()) return List.of();
+    var conditions = new StringJoiner(" OR ");
+    var args = new ArrayList<Object>();
+    args.add(source);
+    args.add(Timestamp.from(event.time()));
+    lookback.forEach(
+        (kind, seconds) -> {
+          conditions.add("(kind=? AND observed_at>=?)");
+          args.add(kind);
+          args.add(Timestamp.from(event.time().minusSeconds(seconds)));
+        });
+    return jdbc.query(
+        "SELECT payload FROM live_observation WHERE source_id=? AND observed_at<=? AND ("
+            + conditions
+            + ") ORDER BY observed_at,event_id",
+        (rs, i) -> MarketEvent.from((ObjectNode) json.parse(rs.getString(1))),
+        args.toArray());
+  }
+
+  private List<String> historyKinds(int type) {
+    return switch (type) {
+      case 3 -> List.of("open", "trigger", "pending");
+      case 9, 12, 64, 65, 67, 70, 71, 73 -> List.of("close");
+      case 10 -> List.of("balance");
+      case 11 -> List.of("tick");
+      case 19 -> List.of("open", "trigger", "close");
+      case 22 -> List.of("open", "trigger");
+      case 21 -> List.of("account", "balance");
+      case 23 -> List.of("account");
+      case 68, 72, 74, 75, 76, 77, 78, 79 -> List.of("open", "trigger", "close", "balance");
+      default -> List.of();
+    };
+  }
+
+  private record Trigger(Instant sentAt, int count, String metric, String cycle) {}
+
+  private boolean report(long source, Config rule, Instant time, RuleWindow.Hit hit) {
+    String dimension = hit.dimension();
+    if (dimension.length() > 200) dimension = hash(mapper.getNodeFactory().textNode(dimension));
+    var states =
+        jdbc.query(
+            "SELECT sent_at,sent_count,metric,cycle_key FROM rule_trigger WHERE rule_id=? AND"
+                + " revision=? AND dimension_key=?",
+            (rs, i) ->
+                new Trigger(
+                    rs.getTimestamp(1).toInstant(), rs.getInt(2), rs.getString(3), rs.getString(4)),
+            rule.id(),
+            rule.revision(),
+            dimension);
+    int count = 0;
+    String metric = Double.toString(hit.value());
+    int cooldown = rule.data().path("reportIntervalSec").asInt();
+    String cycle = null;
+    if (rule.type() == 6) {
+      metric = hit.evidence().time().toString();
+      int escalate = rule.data().path("params").path("escalateSec").asInt();
+      if (escalate == 0) cycle = metric;
+      cooldown = Math.max(cooldown, escalate);
+    }
+    if (rule.type() == 7)
+      cooldown = Math.max(cooldown, rule.data().path("params").path("alertCooldownSec").asInt());
+    if (rule.type() == 13) cycle = metric + "|" + hit.evidence().businessDay();
+    if (!states.isEmpty()) {
+      var old = states.get(0);
+      if (cycle != null && cycle.equals(old.cycle())) return false;
+      if (time.isBefore(old.sentAt().plusSeconds(cooldown))) return false;
+      if (!rule.data().path("resetOnValueChange").asBoolean() || metric.equals(old.metric()))
+        count = old.count();
+      int limit = rule.data().path("maxRemindCount").asInt();
+      if (limit > 0 && count >= limit) return false;
+    }
+    var detail =
+        mapper
+            .createObjectNode()
+            .put("dimension", hit.dimension())
+            .put("metric", metric)
+            .put("ruleVersion", rule.revision());
+    detail.set("rule", rule.data());
+    detail.set("event", hit.evidence().data());
+    jdbc.update(
+        """
+INSERT INTO risk_alert(source_id,rule_id,rule_type,status,priority,summary,account_login,symbol,occurred_at,detail,data_mode)
+VALUES(?,?,?,'pending',?,?,?,?,?,?,(SELECT mode FROM risk_source WHERE id=?))
+""",
+        source,
+        rule.id(),
+        rule.type(),
+        rule.priority(),
+        rule.name() + " · " + hit.reason() + " " + metric,
+        hit.evidence().login(),
+        hit.evidence().symbol(),
+        Timestamp.from(time),
+        detail.toString(),
+        source);
+    // Both inserts belong to the event transaction. Historical fixture imports never enqueue
+    // delivery.
+    jdbc.update(
+        """
+        INSERT INTO alert_delivery(alert_id,channel,data_mode,config_revision)
+        SELECT LAST_INSERT_ID(),c.channel,c.data_mode,c.revision FROM alert_channel c
+        JOIN risk_source s ON s.mode=c.data_mode WHERE s.id=? AND c.enabled=TRUE
+        """,
+        source);
+    jdbc.update(
+        """
+INSERT INTO rule_trigger(rule_id,revision,dimension_key,sent_at,sent_count,metric,cycle_key) VALUES(?,?,?,?,?,?,?)
+ON DUPLICATE KEY UPDATE sent_at=VALUES(sent_at),sent_count=VALUES(sent_count),metric=VALUES(metric),cycle_key=VALUES(cycle_key)
+""",
+        rule.id(),
+        rule.revision(),
+        dimension,
+        Timestamp.from(time),
+        count + 1,
+        metric,
+        cycle);
+    return true;
+  }
+
+  private String hash(JsonNode input) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(canonical(input).toString().getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private JsonNode canonical(JsonNode input) {
+    if (input.isObject()) {
+      var sorted = mapper.createObjectNode();
+      var keys = new TreeSet<String>();
+      input.fieldNames().forEachRemaining(keys::add);
+      keys.forEach(k -> sorted.set(k, canonical(input.get(k))));
+      return sorted;
+    }
+    if (input.isArray()) {
+      var array = mapper.createArrayNode();
+      input.forEach(v -> array.add(canonical(v)));
+      return array;
+    }
+    return input;
+  }
+
+  private static ResponseStatusException bad(String m) {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, m);
+  }
+
+  private static ResponseStatusException conflict(String m) {
+    return new ResponseStatusException(HttpStatus.CONFLICT, m);
+  }
+}
