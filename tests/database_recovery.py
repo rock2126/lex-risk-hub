@@ -25,6 +25,14 @@ def verify_restore(source):
     user = subprocess.check_output(
         ["docker", "exec", source, "printenv", "MYSQL_USER"], text=True
     ).strip()
+    table_count = subprocess.check_output(
+        [
+            "docker", "exec", source, "sh", "-c",
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -BN "$MYSQL_DATABASE" '
+            '-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"',
+        ],
+        text=True,
+    ).strip()
     env.update(MYSQL_DATABASE=database, MYSQL_USER=user)
     image = subprocess.check_output(
         ["docker", "inspect", "--format", "{{.Config.Image}}", source], text=True
@@ -96,15 +104,15 @@ def verify_restore(source):
                     "sh",
                     "-c",
                     root
-                    + " -BN \"$MYSQL_DATABASE\" -e \"SELECT COUNT(*) FROM retained_risk_alert WHERE data_mode='DEMO';SELECT timezone FROM console_policy WHERE data_mode='DEMO';SELECT MAX(installed_rank) FROM flyway_schema_history WHERE success=1\"",
+                    + " -BN \"$MYSQL_DATABASE\" -e \"SELECT COUNT(*) FROM retained_risk_alert WHERE data_mode='DEMO';SELECT timezone FROM console_policy WHERE data_mode='DEMO';SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()\"",
                 ],
                 text=True,
             ).splitlines()
-            assert result[:2] == ["1964", "Asia/Shanghai"] and int(result[2]) >= 25
+            assert result[:2] == ["1964", "Asia/Shanghai"] and result[2] == table_count
             return dict(
                 restoreSeconds=round(monotonic() - start, 3),
                 restoredDemoAlerts=1964,
-                restoredMigration=int(result[2]),
+                restoredTables=int(result[2]),
             )
         finally:
             subprocess.run(

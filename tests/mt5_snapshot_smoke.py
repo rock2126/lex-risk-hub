@@ -210,9 +210,18 @@ def run():
             assert company["companyClosedPnl"] == -44 and company["currency"] == "USD"
             java.terminate()
             java.wait(timeout=20)
+            mysql(
+                "USE risk_test; UPDATE console_policy SET timezone='Asia/Shanghai',revision=9 WHERE data_mode='DEMO';"
+                "UPDATE risk_source SET name='Existing MT5 snapshot' WHERE id=103;"
+                "INSERT INTO flyway_schema_history(installed_rank,version,description,type,script,installed_by,execution_time,success) "
+                "VALUES(1,'34','Existing database','SQL','V34__existing.sql','fixture',0,1)"
+            )
             java = start()
             eventually(ready)
             api.login("admin", password)
+            assert api.request("/admin/policy")["timezone"] == "Asia/Shanghai"
+            assert source()["name"] == "Existing MT5 snapshot"
+            assert mysql("SELECT version FROM risk_test.flyway_schema_history").stdout.strip() == "34"
             before = source()["lastSuccessAt"]
             eventually(lambda: source()["lastSuccessAt"] != before)
             assert alerts() == 1

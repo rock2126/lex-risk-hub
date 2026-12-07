@@ -1,5 +1,0 @@
-ALTER TABLE console_user
-    ADD display_name VARCHAR(120) NOT NULL DEFAULT '',
-    ADD alert_popup BOOLEAN NOT NULL DEFAULT TRUE,
-    ADD alert_sound BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD profile_revision BIGINT NOT NULL DEFAULT 1;

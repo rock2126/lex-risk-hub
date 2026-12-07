@@ -36,6 +36,25 @@ body {
     Roboto,
     sans-serif;
 }
+.api-loading-indicator.ant-spin-dot {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--line);
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: 50%;
+  animation: api-loading-rotate 0.8s linear infinite;
+}
+.ant-spin-blur .ant-empty {
+  visibility: hidden;
+}
+@keyframes api-loading-rotate {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .api-loading-indicator.ant-spin-dot { animation: none; }
+}
 .shell {
   min-height: 100vh;
   display: flex;

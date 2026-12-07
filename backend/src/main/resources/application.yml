@@ -9,6 +9,12 @@ spring:
     url: ${LEX_JDBC_URL:${FINCTRA_JDBC_URL:jdbc:mysql://127.0.0.1:3306/lex_risk?connectionTimeZone=UTC&rewriteBatchedStatements=true}}
     username: ${LEX_DB_USER:${FINCTRA_DB_USER:lex_risk}}
     password: ${LEX_DB_PASSWORD:${FINCTRA_DB_PASSWORD}}
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
   session:
     jdbc:
       initialize-schema: never

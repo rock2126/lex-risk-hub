@@ -536,6 +536,7 @@ export default function App() {
   return (
     <ConfigProvider
       locale={{ zh: zhCN, en: enUS }[language]}
+      spin={{ indicator: <span className="api-loading-indicator" aria-hidden="true" /> }}
       theme={{
         algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: {

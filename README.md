@@ -4,7 +4,7 @@
 
 ## 一键部署
 
-在本目录运行 `make deploy`。部署主机需要 GNU Make、Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。目标会校验内置 Demo 数据包、构建前后端、执行 MySQL 迁移，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。也可以使用 `npm start` 调用同一入口。
+在本目录运行 `make deploy`。部署主机需要 GNU Make、Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。目标会校验内置 Demo 数据包、构建前后端、初始化 MySQL 结构，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。也可以使用 `npm start` 调用同一入口。
 
 默认地址为 <http://127.0.0.1:5180>。首次启动生成管理员 `admin`、数据库密码和加密密钥，保存在仅部署用户可读的 `data/risk-demo.env`。新安装的管理员密码字段为 `LEX_ADMIN_PASSWORD`。早期安装沿用该文件中已有的管理员凭据和密钥。重复运行同一命令会使用已有 MySQL 卷；已有安装也沿用原来的 Compose 项目和数据库名。
 
@@ -14,7 +14,18 @@
 
 部署多实例 API 时在部署环境设置 `LEX_API_REPLICAS=2`。Nginx 通过 Docker DNS 发现实例，登录会话保存在同一个风控 MySQL 中。
 
-使用 `python3 tools/mysql_backup.py --db-container <数据库容器名> <备份文件.sql>` 生成一致性逻辑备份。备份程序以依赖顺序写入视图。恢复时在相同名称的空库中准备原数据库用户，导入 SQL，再核对迁移版本、告警视图和配置。备份含用户、会话和业务数据，文件权限为 0600。
+使用 `python3 tools/mysql_backup.py --db-container <数据库容器名> <备份文件.sql>` 生成一致性逻辑备份。备份程序以依赖顺序写入视图。恢复时在相同名称的空库中准备原数据库用户，导入 SQL，再核对表结构、告警视图和配置。备份含用户、会话和业务数据，文件权限为 0600。
+
+数据库结构来自 2026-12-07 正在运行的风控 MySQL，导出到 [schema.sql](backend/src/main/resources/db/schema.sql)，包含 45 张表的字段、索引、外键及 5 个视图，不含业务数据或凭据。启动使用 Spring SQL 初始化，不再执行 Flyway 版本迁移；已有表不重建，已有配置不覆盖。[data.sql](backend/src/main/resources/db/data.sql) 仅补齐内置角色、策略、MT5 快照来源和演示配置，并清理无法反序列化的旧包名登录会话。旧库的迁移历史表保留为历史记录，不再读取或更新。后续结构变更需要显式升级已有数据库，更新结构快照不会自动修改已有表。
+
+初始化数据按来源区分，避免重复导入和覆盖本地修改：
+
+| 来源 | 初始化内容 |
+| --- | --- |
+| `db/data.sql` | 3 个内置角色、2 条角色权限、2 个初始化锁、2 个模式策略、12 个通知通道、1 个 MT5 快照来源、10 条演示分仓记录，共 32 条配置 |
+| `rule-schemas.json` | 启动时加载 34 类规则定义 |
+| `fixtures/bundle/` | 首次导入 Demo 规则、报表、告警、品种分类、LP 账户和路由配置；后续通过导入标记和版本保留本地修改 |
+| 部署环境 | 空账号表创建管理员及可选只读用户；密码哈希、登录会话、SMTP 凭据和采集运行状态不作为初始化数据导出 |
 
 ## 用户登录与权限
 
@@ -36,7 +47,7 @@
 | --- | --- | --- |
 | Demo | 原型快照、规则、告警和报表 | 分页、筛选、明细、CSV、成交重算、规则编辑和事件回放 |
 | Live · MT5 | MT5 快照库 | 当前账户、持仓、挂单、成交、余额类流水、品种、资产敞口和聚合报表 |
-| 风控状态 | LEX 自有 MySQL | Flyway 迁移、规则版本、告警与证据、审计、采集游标、当前状态和规则计算所需的历史 |
+| 风控状态 | LEX 自有 MySQL | 结构初始化、规则版本、告警与证据、审计、采集游标、当前状态和规则计算所需的历史 |
 
 顶栏显示告警推送连接状态、主题按钮和中英文语言入口。规则类型、规则名称及触发条件旁的问号支持悬停、点击和键盘查看，配置说明使用当前参数。
 
@@ -54,14 +65,14 @@
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `LEX_JDBC_URL`、`LEX_DB_USER`、`LEX_DB_PASSWORD` | 独立风控库的 JDBC 连接。Flyway 及业务写入均使用此连接 |
+| `LEX_JDBC_URL`、`LEX_DB_USER`、`LEX_DB_PASSWORD` | 独立风控库的 JDBC 连接。结构初始化及业务写入均使用此连接 |
 | `LEX_MT5_SNAPSHOT_JDBC_URL`、`LEX_MT5_SNAPSHOT_USER`、`LEX_MT5_SNAPSHOT_PASSWORD` | 读取 MT5 快照，连接应指向包含 `mt5_accounts` 的 schema，数据库账号应具有 SELECT 权限 |
 | `LEX_MT5_SERVER_ZONE` | MT5 交易服务器时区。采集器用它将原生 DATETIME 转为 UTC，并校验夏令时歧义 |
 | `LEX_POLL_MS` | 快照采集间隔，默认 15000 毫秒 |
 | `LEX_ADMIN_USER`、`LEX_ADMIN_PASSWORD`、`LEX_VIEWER_PASSWORD` | 独立管理员与可选只读用户。生产通过 HTTPS 使用 Secure 会话 Cookie |
 | `LEX_DEMO_FILE` | 可选原型数据包路径。省略后仍可独立运行 Live |
 
-本机 DBCode 配置名为 `trader_cfd-local-13307`。从宿主机启动 Java 时，快照 JDBC 地址为 `jdbc:mysql://127.0.0.1:13307/mt5_sync_table`。13307 属于本地 SSH 转发，容器需要能从自身网络到达该隧道。该交易源登记的时区是 `Europe/Helsinki`。正式风控库准备好后，将主 JDBC 配置指向独立的空 MySQL schema，再启动服务执行迁移。需要保留历史时先迁移现有风控库。
+本机 DBCode 配置名为 `trader_cfd-local-13307`。从宿主机启动 Java 时，快照 JDBC 地址为 `jdbc:mysql://127.0.0.1:13307/mt5_sync_table`。13307 属于本地 SSH 转发，容器需要能从自身网络到达该隧道。该交易源登记的时区是 `Europe/Helsinki`。正式风控库准备好后，将主 JDBC 配置指向独立的空 MySQL schema，再启动服务初始化结构。需要保留历史时先迁移现有风控库。
 
 本机的 `data/live.env` 连接 DBCode 对应的 MT5 快照库，使用只读事务。生产环境请配置只读数据库账号。
 
@@ -87,7 +98,7 @@ make build
 
 - `backend/src/main/java/com/mt5/lex/risk/source` 包含 MT5 快照的读取、时间和数量换算、采集与检查点提交。
 - `backend/src/main/java/com/mt5/lex/risk/engine` 按交易事件、持仓、账户表现和跨账户分析组织规则。每条告警保留规则版本和触发证据。
-- `backend/src/main/resources/db/migration` 包含按版本执行的风控 MySQL 迁移。
+- `backend/src/main/resources/db/schema.sql` 是从现有风控库导出的完整结构，`db/data.sql` 保存必要初始化配置。
 - `frontend/src/pages` 包含监控中心、报表、规则编辑、告警处置、数据源和审计。写请求使用会话及 CSRF 令牌，修改规则或告警时校验版本。
 
 `mvn test` 检查 34 类规则的原型样例。`python3 tests/mt5_snapshot_smoke.py` 使用临时 Docker MySQL 验证 SELECT 账号、首次基线、增量告警、故障恢复、重启去重和模式隔离，运行前需先构建后端 JAR。`python3 tests/http_smoke.py http://127.0.0.1:5180` 验证导入、报表、CSV、权限、规则修改、事件重放与告警处置。HTTP 验收会写入一条测试事件和告警，应在一次性演示库中执行，并从运行环境提供管理员及可选只读用户密码。

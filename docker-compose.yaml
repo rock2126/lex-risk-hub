@@ -16,6 +16,7 @@ services:
       retries: 45
     restart: unless-stopped
   api:
+    image: lex-risk-api
     deploy:
       replicas: ${LEX_API_REPLICAS:-1}
     build: ./backend
@@ -48,6 +49,7 @@ services:
       retries: 3
     restart: unless-stopped
   web:
+    image: lex-risk-web
     build: ./frontend
     depends_on:
       api:
