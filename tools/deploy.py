@@ -124,7 +124,7 @@ def main():
     if args.env_file and not extra.is_file():
         parser.error("Deployment environment file does not exist")
     if not shutil.which("docker"):
-        raise SystemExit("Install Docker Engine with Compose v2, then run ./deploy.sh")
+        raise SystemExit("Install Docker Engine with Compose v2, then run make deploy")
     subprocess.run(["docker", "compose", "version"], check=True)
     verify_bundle()
     DATA.mkdir(exist_ok=True, mode=0o700)

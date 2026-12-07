@@ -59,7 +59,7 @@ def verify():
         creds = app / "data/risk-demo.env"
         compose = ["docker", "compose", "--env-file", str(creds)]
         try:
-            subprocess.run(["./deploy.sh"], check=True, **args)
+            subprocess.run(["make", "deploy"], check=True, **args)
             assert (
                 not (app / "reference").exists()
                 and not (app / "data/live.env").exists()
@@ -89,7 +89,7 @@ def verify():
             client.request(
                 "/admin/policy", "PUT", dict(policy, timezone="Asia/Shanghai")
             )
-            subprocess.run(["./deploy.sh"], check=True, **args)
+            subprocess.run(["make", "deploy"], check=True, **args)
             assert hashlib.sha256(creds.read_bytes()).digest() == digest
             assert connect().request("/admin/policy")["timezone"] == "Asia/Shanghai"
             original = subprocess.check_output(

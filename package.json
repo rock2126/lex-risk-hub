@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "sh tools/start_demo.sh",
+    "dev": "make deploy",
     "dev:api": "mvn -f backend/pom.xml spring-boot:run",
     "dev:web": "npm --prefix frontend run dev",
-    "build": "mvn -B -f backend/pom.xml package && npm ci --prefix frontend && npm run build --prefix frontend",
-    "start": "sh tools/start_demo.sh",
-    "test": "mvn -f backend/pom.xml test",
-    "verify": "python3 tools/verify.py"
+    "build": "make build",
+    "start": "make deploy",
+    "test": "make test",
+    "verify": "make verify"
   },
   "engines": {
     "node": ">=24"

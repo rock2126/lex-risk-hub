@@ -4,11 +4,11 @@
 
 ## 一键部署
 
-在本目录运行 `./deploy.sh`。部署主机需要 Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。脚本会校验内置 Demo 数据包、构建前后端、执行 MySQL 迁移，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。`npm start` 调用同一入口。
+在本目录运行 `make deploy`。部署主机需要 GNU Make、Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。目标会校验内置 Demo 数据包、构建前后端、执行 MySQL 迁移，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。也可以使用 `npm start` 调用同一入口。
 
 默认地址为 <http://127.0.0.1:5180>。首次启动生成管理员 `admin`、数据库密码和加密密钥，保存在仅部署用户可读的 `data/risk-demo.env`。新安装的管理员密码字段为 `LEX_ADMIN_PASSWORD`。早期安装沿用该文件中已有的管理员凭据和密钥。重复运行同一命令会使用已有 MySQL 卷；已有安装也沿用原来的 Compose 项目和数据库名。
 
-部署自有 Live 数据源时，运行 `./deploy.sh --env-file /path/to/live.env`，或将连接参数放在本机的 `data/live.env` 中。仓库自带的 `fixtures/bundle/` 包含 Demo 报表、规则、告警、账户详情及下钻快照，安装时逐一校验四个文件的 SHA-256。Live 连接由部署环境提供。
+部署自有 Live 数据源时，运行 `make deploy ENV_FILE=/path/to/live.env`，或将连接参数放在本机的 `data/live.env` 中。仓库自带的 `fixtures/bundle/` 包含 Demo 报表、规则、告警、账户详情及下钻快照，安装时逐一校验四个文件的 SHA-256。Live 连接由部署环境提供。
 
 `LEX_BIND_ADDRESS` 默认绑定回环地址。`LEX_WEB_PORT` 默认 5180。在有 HTTPS 反向代理的主机设置 `LEX_COOKIE_SECURE=true`。维护时保留 MySQL 卷、凭据文件和 Live 连接配置。
 
@@ -72,12 +72,10 @@ Tick 中断、波动率、身份关联、休眠历史、滑点分析各自需要
 ## 开发与验证
 
 ```sh
-cd backend
-mvn package
-cd ../frontend
-npm ci
-npm run build
+make build
 ```
+
+运行 `make` 或 `make help` 查看命令。`make build-backend` 只编译后端，`make build-frontend` 只编译前端，`make test` 执行后端测试，`make verify` 执行完整验证。宿主机编译需要 Java 17、Maven 和 Node.js 24 及以上版本；可通过 `MAVEN`、`NPM` 和 `PYTHON` 覆盖工具命令。根目录的 npm 构建、启动、测试与验证脚本均调用对应 Make 目标。
 
 后端入口是 `com.mt5.lex.risk.RiskApplication`。应用默认监听 4180。前端开发使用 `npm run dev`，可通过 `LEX_API_ORIGIN` 指定 API。旧 Node 服务和静态原型已从项目移除。Demo 导入和回归使用保存的输入数据、接口响应及 CSV。
 

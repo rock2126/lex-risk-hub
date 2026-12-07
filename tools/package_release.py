@@ -7,8 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
-    "deploy.sh",
-    "compose.yaml",
+    "Makefile",
+    "docker-compose.yaml",
     "README.md",
     ".env.example",
     "package.json",
@@ -34,7 +34,6 @@ INCLUDE = (
     "tools/mysql_backup.py",
     "tools/verify.py",
     "tools/package_release.py",
-    "tools/start_demo.sh",
     "tests",
 )
 
