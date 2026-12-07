@@ -39,7 +39,8 @@ public class SecurityConfig {
                         "/api/session/profile",
                         "/api/session/policy",
                         "/api/rules/schemas",
-                        "/api/sources/options")
+                        "/api/sources/options",
+                        "/api/sources/connections")
                     .authenticated()
                     .requestMatchers(
                         HttpMethod.PUT, "/api/session/password", "/api/session/profile")
@@ -59,10 +60,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/dashboard")
                     .hasAuthority("DASHBOARD_READ")
                     .requestMatchers(
-                        HttpMethod.GET,
-                        "/api/reports/**",
-                        "/api/analysis/**",
-                        "/api/mt5/**")
+                        HttpMethod.GET, "/api/reports/**", "/api/analysis/**", "/api/mt5/**")
                     .hasAuthority("REPORT_READ")
                     .requestMatchers(HttpMethod.GET, "/api/alerts", "/api/alerts/**")
                     .hasAuthority("ALERT_READ")
@@ -91,8 +89,7 @@ public class SecurityConfig {
         .formLogin(
             form ->
                 form.loginProcessingUrl("/api/session/login")
-                    .successHandler(
-                        (req, res, auth) -> res.setStatus(HttpServletResponse.SC_OK))
+                    .successHandler((req, res, auth) -> res.setStatus(HttpServletResponse.SC_OK))
                     .failureHandler(
                         (req, res, e) -> res.setStatus(HttpServletResponse.SC_UNAUTHORIZED)))
         .logout(

@@ -38,6 +38,10 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
                   .get(0);
           var today = LocalDate.now(db.zone()).toString();
           return Map.of(
+              "serverDay",
+              today,
+              "serverZone",
+              db.zone().getId(),
               "from",
               Objects.toString(bounds.get("first_day"), today),
               "to",

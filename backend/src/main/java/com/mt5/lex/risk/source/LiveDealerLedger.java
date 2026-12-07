@@ -33,9 +33,27 @@ public record LiveDealerLedger(
     return fraction.compareTo(java.math.BigDecimal.ONE) == 0 ? "a" : "hybrid";
   }
 
+  private static List<RoutingRules.Version> groupRules(List<RoutingRules.Version> rules) {
+    return rules.stream()
+        .filter(
+            v ->
+                v.rule().login() == null
+                    && wildcard(v.rule().symbolPattern())
+                    && wildcard(v.rule().securityPattern()))
+        .toList();
+  }
+
+  private static String groupBook(List<RoutingRules.Version> rules, String server, String group) {
+    return book(RoutingRules.resolve(rules, server, null, group, "", "").fraction());
+  }
+
   private void classify(
       List<Map<String, Object>> rows, String server, List<RoutingRules.Version> rules) {
+    var groups = groupRules(rules);
+    var turnoverRules = rules.stream().filter(v -> v.rule().login() == null).toList();
     for (var row : rows) {
+      String group = Objects.toString(row.get("groupName"), "");
+      String symbol = Objects.toString(row.get("symbol"), "");
       var match =
           RoutingRules.resolve(
               rules,
@@ -47,7 +65,10 @@ public record LiveDealerLedger(
       row.put("fractionA", match.fraction());
       row.put("coreSymbol", match.coreSymbol());
       row.put("server", server);
-      row.put("book", book(match.fraction()));
+      row.put("book", groupBook(groups, server, group));
+      row.put(
+          "turnoverFractionA",
+          RoutingRules.resolve(turnoverRules, server, null, group, "", symbol).fraction());
       row.put("category", match.securityResolved());
       row.put("group", row.remove("groupName"));
     }
@@ -160,13 +181,7 @@ FROM %s t WHERE t.Action IN(0,1) AND NULLIF(TRIM(t.Gateway),'') IS NOT NULL
   @GetMapping("/accounts")
   public List<Map<String, Object>> accounts() {
     String server = server();
-    var accountRules =
-        routing.list().stream()
-            .filter(
-                version ->
-                    wildcard(version.rule().symbolPattern())
-                        && wildcard(version.rule().securityPattern()))
-            .toList();
+    var accountRules = groupRules(routing.list());
     return db.read(
         conn -> {
           var rows =
@@ -175,20 +190,15 @@ FROM %s t WHERE t.Action IN(0,1) AND NULLIF(TRIM(t.Gateway),'') IS NOT NULL
                   """
 SELECT CAST(u.Login AS CHAR) login,CAST(u.ClientID AS CHAR) clientId,u.Name name,u.`Group` groupName,COALESCE(NULLIF(TRIM(u.Country),''),'未填写') country,
 g.Currency currency,t.Balance balance,t.Equity equity,t.Margin margin,t.MarginFree marginFree,t.Profit floating,
-t.Balance*(%1$s) balanceUsd,t.Equity*(%1$s) equityUsd,t.Margin*(%1$s) marginUsd,t.Profit*(%1$s) floatingUsd
+t.Balance*(%1$s) balanceUsd,t.Equity*(%1$s) equityUsd,t.Margin*(%1$s) marginUsd,t.Profit*(%1$s) floatingUsd,
+t.MarginFree*(%1$s) marginFreeUsd,(t.Equity-t.Credit)*(%1$s) netEquityUsd
 FROM mt5_users u LEFT JOIN mt5_accounts t ON t.Login=u.Login LEFT JOIN mt5_groups g ON g.`Group`=u.`Group` ORDER BY u.Login
 """
                       .formatted(FX));
           for (var row : rows) {
-            var match =
-                RoutingRules.resolve(
-                    accountRules,
-                    server,
-                    Long.parseLong(row.get("login").toString()),
-                    Objects.toString(row.get("groupName"), ""),
-                    "",
-                    "");
-            row.put("book", book(match.fraction()));
+            row.put(
+                "book",
+                groupBook(accountRules, server, Objects.toString(row.get("groupName"), "")));
             row.put("server", server);
             row.put("group", row.remove("groupName"));
           }
@@ -231,7 +241,8 @@ ORDER BY u.Login
 
   @GetMapping("/cash")
   public List<Map<String, Object>> cash(@RequestParam LocalDate from, @RequestParam LocalDate to) {
-    server();
+    String server = server();
+    var groups = groupRules(routing.list());
     var dates = new ReportDates(from, to);
     return db.read(
         conn -> {
@@ -258,7 +269,12 @@ ORDER BY u.Login
                         + ") d) c WHERE kind IN ('deposit','withdraw') GROUP BY 1,2,3,4",
                     args.toArray()));
           }
-          for (var row : result) row.put("group", row.remove("groupName"));
+          for (var row : result) {
+            String group = Objects.toString(row.remove("groupName"), "");
+            row.put("group", group);
+            row.put("server", server);
+            row.put("book", groupBook(groups, server, group));
+          }
           return result;
         });
   }

@@ -184,29 +184,17 @@ export async function verifyTradingCenter(page, origin, capture) {
     await page.setViewportSize({ width, height: 900 });
     if (width === 1440 || width === 375) {
       await open("hub-abadmin");
-      await page.getByRole("tab", { name: "查询快照与下钻" }).click();
-      const select = page.getByRole("combobox", { name: "明细类型" });
-      await select.press("ArrowDown");
-      await page.getByRole("option", { name: "对账", exact: true }).click();
-      await select.press("ArrowDown");
-      const popup = page.locator(".ant-select-dropdown:visible");
-      await popup.getByText("STP 路由规则", { exact: true }).waitFor();
-      assert.ok(
-        await popup.evaluate((el) => {
-          const bounds = el.getBoundingClientRect();
-          return (
-            bounds.left >= -1 &&
-            bounds.right <= innerWidth + 1 &&
-            [...el.querySelectorAll(".ant-select-item-option-content")].every(
-              (label) =>
-                label.clientWidth >= label.scrollWidth - 1 &&
-                label.clientHeight >= label.scrollHeight - 1,
-            )
-          );
-        }),
-        `明细类型在 ${width}px 宽度应完整显示所有选项`,
+      await page.getByRole("tab", { name: "对账", exact: true }).click();
+      assert.equal(
+        await page
+          .getByRole("tab", { name: "对账", exact: true })
+          .getAttribute("aria-selected"),
+        "true",
       );
-      await select.press("Escape");
+      assert.equal(
+        await page.getByText("报表下钻", { exact: true }).count(),
+        0,
+      );
     }
     for (const route of ["hub-risk", "hub-nop", "hub-symrisk"]) {
       await open(route);

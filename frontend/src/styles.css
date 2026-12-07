@@ -527,3 +527,17 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
   .server-online-dot { animation: none; }
 }
+
+.page-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.page-title-row .risk-servers { margin: 0; padding: 6px 12px; }
+
+.workspace-clock strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.workspace-version { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 4px; }
+.workspace-version i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.workspace-version i[data-online="true"] { background: #27c494; }

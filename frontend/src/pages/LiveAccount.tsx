@@ -58,11 +58,9 @@ export default function LiveAccount({ search }: { search: string }) {
   const endpoint =
     !query || tab === "客户查询" || tab === "按成交重算"
       ? null
-      : tab === "查询快照与下钻"
-        ? "/mt5/positions"
-        : kind === "markout"
-          ? "/analysis/markout/103"
-          : "/mt5/" + kind;
+      : kind === "markout"
+        ? "/analysis/markout/103"
+        : "/mt5/" + kind;
   const result = useResource<Page<Row>>(
     endpoint && endpoint + "?" + filters + "&page=" + page + "&size=50",
   );
@@ -98,9 +96,10 @@ export default function LiveAccount({ search }: { search: string }) {
             setKind("accounts");
             setPage(1);
           }}
-          items={["客户查询", "账户明细", "查询快照与下钻", "按成交重算"].map(
-            (key) => ({ key, label: t(key) }),
-          )}
+          items={["客户查询", "账户明细", "按成交重算"].map((key) => ({
+            key,
+            label: t(key),
+          }))}
         />
         {tab === "客户查询" ? (
           <>

@@ -31,6 +31,36 @@ public class SourceMonitor {
     this.json = json;
   }
 
+  @org.springframework.beans.factory.annotation.Value("${LEX_POLL_MS:${FINCTRA_POLL_MS:15000}}")
+  private long pollMillis;
+
+  @GetMapping("/connections")
+  public List<Map<String, Object>> connections() {
+    if ("DEMO".equals(mode.name())) {
+      if (options().stream().noneMatch(row -> ((Number) row.get("id")).longValue() == 2)) {
+        return List.of();
+      }
+      return jdbc.queryForList(
+          """
+SELECT payload->>'$.server' AS name, LOWER(payload->>'$.state') IN ('ok','online') AS connected
+FROM report_row WHERE dataset='hub-risk' AND section_name='risk-status' ORDER BY id
+""");
+    }
+    long graceSeconds = Math.max(60, 3 * pollMillis / 1000);
+    return jdbc.queryForList(
+        """
+        SELECT s.name, CASE WHEN s.intake='mt5-quotes'
+          THEN EXISTS(SELECT 1 FROM native_quote_feed q WHERE q.id=1 AND q.state='STREAMING'
+              AND q.heartbeat >= UTC_TIMESTAMP(3)-INTERVAL 15 SECOND)
+          ELSE s.last_error IS NULL AND s.last_success_at >= UTC_TIMESTAMP(3)-INTERVAL ? SECOND
+          END AS connected
+        FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE
+        """
+            + CompanyVisibility.current().source("s.id")
+            + " ORDER BY s.id",
+        graceSeconds);
+  }
+
   @GetMapping("/options")
   public List<Map<String, Object>> options() {
     return jdbc.queryForList(

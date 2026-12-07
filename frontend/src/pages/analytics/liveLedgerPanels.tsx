@@ -6,7 +6,7 @@ import type { ReportPanel } from "../../components/ReportLayout";
 import { accountPage, ResultTable } from "../../components/Results";
 import { downloadTable } from "./dealerTable";
 import FinanceSeries from "./FinanceSeries";
-import { totals, grouped } from "./liveDealer";
+import { totals } from "./liveDealer";
 
 export const captions: Record<string, string> = {
   server: "服务器",
@@ -45,6 +45,13 @@ export const captions: Record<string, string> = {
   tradedLots: "成交手数",
   period: "交易日",
   accounts: "账户数",
+  netEquityUsd: "净权益 USD",
+  marginFreeUsd: "可用保证金 USD",
+  volumeAUsd: "A Book 成交额",
+  volumeBUsd: "B Book 成交额",
+  occurredAt: "告警时间",
+  summary: "告警摘要",
+  ruleName: "规则名称",
   balanceUsd: "余额 USD",
   equityUsd: "净值 USD",
   marginUsd: "保证金 USD",
@@ -168,7 +175,6 @@ export function metrics(items: [string, unknown][]) {
 }
 export function ledgerPresentation(
   route: string,
-  tab: string,
   setSymbol: (value: string) => void,
 ) {
   const detailTable = (
@@ -211,12 +217,10 @@ export function ledgerPresentation(
       : totals(rows, field);
   const metricTotals = (rows: Row[], keys: string[]): [string, unknown][] =>
     keys.map((k) => [k, sum(rows, k)]);
-  const aggregate = (rows: Row[], dims: string[], fields: string[]) =>
-    detailTable(tab, grouped(rows, dims, fields), [...dims, ...fields]);
   const ranked = (rows: Row[], k: string) =>
     [...rows]
       .sort((a, b) => Math.abs(Number(b[k])) - Math.abs(Number(a[k])))
       .slice(0, 20);
-  return { detailTable, table, chart, kpi, metricTotals, aggregate, ranked };
+  return { detailTable, table, chart, kpi, metricTotals, ranked };
 }
 export type LedgerPresentation = ReturnType<typeof ledgerPresentation>;

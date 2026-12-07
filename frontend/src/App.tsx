@@ -49,7 +49,7 @@ import enUS from "antd/locale/en_US";
 import zhCN from "antd/locale/zh_CN";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ApiError, get, messageOf, useResource, write } from "./api/client";
-import { groups, titles } from "./catalog";
+import { groups, titles, toolsMenu } from "./catalog";
 import TradingAccounts from "./pages/TradingAccounts";
 import ProductDirectory from "./pages/ProductDirectory";
 import Reports from "./pages/Reports";
@@ -94,7 +94,11 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
   const readRoute = () => {
     const route =
       location.hash.slice(2) ||
-      (canOpen(session, "dashboard") ? "dashboard" : "profile");
+      (canOpen(session, "hub-risk")
+        ? "hub-risk"
+        : canOpen(session, "dashboard")
+          ? "dashboard"
+          : "profile");
     const aliases: Record<string, string> = {
       me: "profile",
       symcat: "category",
@@ -388,7 +392,6 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
               route={route}
               search={routeSearch}
               alerts={canOpen(session, "alerts")}
-              editLp={session.permissions.includes("LP_WRITE")}
               readProfiles={session.permissions.includes("SETTING_READ")}
               writeProfiles={session.permissions.includes("SETTING_WRITE")}
             />
@@ -400,8 +403,6 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
               key={locationRoute}
               dataset={route}
               editRouting={session.permissions.includes("ROUTING_WRITE")}
-              editLimit={session.permissions.includes("LIMIT_WRITE")}
-              editLp={session.permissions.includes("LP_WRITE")}
             />
           ) : (
             <Alert type="warning" message={t("页面不存在")} />
@@ -481,6 +482,13 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                     label: t("个人资料"),
                     icon: <UserOutlined aria-hidden="true" />,
                   },
+                  ...toolsMenu
+                    .filter(
+                      ([key]) =>
+                        canOpen(session, key) &&
+                        (mode === "live" || key === "liquidity"),
+                    )
+                    .map(([key, label]) => ({ key, label })),
                   {
                     key: "logout",
                     label: t("退出"),
@@ -489,8 +497,8 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                   },
                 ],
                 onClick: async ({ key }) => {
-                  if (key === "profile") {
-                    location.hash = "/profile";
+                  if (key !== "logout") {
+                    location.hash = "/" + key;
                     return;
                   }
                   try {

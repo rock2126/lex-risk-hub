@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Button, Input, Select, Spin, Tabs } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { Button, Input, Select, Spin, Checkbox } from "antd";
 import { useResource } from "../../api/client";
 import TradingPageTitle from "../../components/TradingPageTitle";
 import ReportLayout from "../../components/ReportLayout";
@@ -8,7 +8,7 @@ import { t } from "../../i18n/locale";
 import BalanceGroups from "./BalanceGroups";
 import { BookFilter, type ProfileAccess } from "./dealerFilters";
 import { shiftDay } from "./liveDealer";
-import { useLiveLedger, executionFields } from "./useLiveLedger";
+import { useLiveLedger } from "./useLiveLedger";
 import { riskSection, type LedgerSection } from "./liveRiskSection";
 import {
   positionsSection,
@@ -16,34 +16,19 @@ import {
   currencySection,
   dailySection,
 } from "./liveTradeSections";
-import { ledgerPresentation, label } from "./liveLedgerPanels";
+import { ledgerPresentation } from "./liveLedgerPanels";
 
-const sections: Record<string, string[]> = {
-  "hub-risk": [
-    "概览",
-    "品种敞口",
-    "分组品种敞口",
-    "历史趋势",
-    "分组历史",
-    "流动性提供商",
-    "风险异常",
-    "处理状态",
-    "服务器",
-    "汇总",
-    "按服务器与组汇总",
-  ],
-  "hub-currency": ["概览", "分组货币敞口", "明细"],
-  "hub-daily": ["概览", "分组日度趋势", "明细", "查询快照与下钻", "按成交重算"],
-  "hub-open": ["按账户", "按品种", "持仓明细", "按成交重算"],
-  "hub-report": ["按品种", "持仓明细", "汇总", "按成交重算"],
-  "hub-eodpos": [],
+type Options = {
+  serverZone: string;
+  serverDay: string;
+  from: string;
+  to: string;
+  symbols: string[];
 };
-type Options = { from: string; to: string; symbols: string[] };
 type Props = {
   route: string;
   search: string;
   alerts: boolean;
-  editLp: boolean;
 } & ProfileAccess;
 export default function LiveLedgerWorkspace(props: Props) {
   const dates = useResource<Options>("/mt5/country-analysis/options");
@@ -62,7 +47,6 @@ function Workspace({
   search,
   options,
   alerts,
-  editLp,
   ...access
 }: Props & { options: Options }) {
   const risk = route === "hub-risk",
@@ -70,9 +54,7 @@ function Workspace({
     open = route === "hub-open",
     closed = route === "hub-report",
     eod = route === "hub-eodpos";
-  const tabs = sections[route],
-    initial = new URLSearchParams(search);
-  const [tab, setTab] = useState(open || closed ? "持仓明细" : (tabs[0] ?? ""));
+  const initial = new URLSearchParams(search);
   const [from, setFrom] = useState(
       [options.from, shiftDay(options.to, -6)].sort()[1],
     ),
@@ -83,13 +65,20 @@ function Workspace({
   const [book, setBook] = useState(""),
     [server, setServer] = useState("");
   const [assets, setAssets] = useState<string[]>(initial.getAll("currency"));
-  const [axis, setAxis] = useState("symbol"),
-    [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const historical = risk || daily || closed || tab === "按成交重算";
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [trendDays, setTrendDays] = useState(7);
+  const historical = risk || daily || closed;
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: options.serverZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
   const data = useLiveLedger({
     route,
-    from,
-    to,
+    from: risk ? shiftDay(today, 1 - trendDays) : from,
+    to: risk ? today : to,
     login,
     symbol,
     groups,
@@ -100,29 +89,19 @@ function Workspace({
     server,
   });
   const { scope, loading, error, refresh } = data;
-  const view = ledgerPresentation(route, tab, setSymbol);
-  const props = { tab, data, view };
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => {
+    if (!risk || !autoRefresh) return;
+    const timer = window.setInterval(() => refreshRef.current(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [risk, autoRefresh]);
+  const view = ledgerPresentation(route, setSymbol);
+  const props = { data, view };
   function selectedSection(): LedgerSection {
-    if (tab === "按成交重算")
-      return {
-        content: (
-          <>
-            {" "}
-            <Select
-              value={axis}
-              onChange={setAxis}
-              options={["symbol", "login", "group", "period"].map((value) => ({
-                value,
-                label: label(value),
-              }))}
-            />
-            {view.aggregate(data.trades, [axis], executionFields)}
-          </>
-        ),
-      };
     switch (route) {
       case "hub-risk":
-        return riskSection({ ...props, alerts, editLp });
+        return riskSection({ ...props, alerts, today });
       case "hub-currency":
         return currencySection(props);
       case "hub-daily":
@@ -133,20 +112,29 @@ function Workspace({
         return positionsSection({ ...props, open });
     }
   }
-  const { panels = [], content } = selectedSection();
+  const panels = selectedSection();
   return (
     <div className="balance-report dealer-risk">
-      <TradingPageTitle route={route} />
-      {tabs.length > 0 && (
-        <Tabs
-          activeKey={tab}
-          onChange={setTab}
-          items={tabs.map((key) => ({ key, label: t(key) }))}
-        />
-      )}
+      <TradingPageTitle
+        route={route}
+        status={
+          risk &&
+          data.snapshot && (
+            <div className="risk-servers">
+              <strong>{t("服务器状态")}</strong>
+              <span>
+                {data.snapshot.name} · {t("快照时间")}{" "}
+                {data.snapshot.sourceAsOf
+                  ? new Date(data.snapshot.sourceAsOf).toLocaleString()
+                  : "—"}
+              </span>
+            </div>
+          )
+        }
+      />
       <section className="panel balance-filters">
         <div className="balance-filter-line">
-          {historical && (
+          {historical && !risk && (
             <label>
               {t("开始日期")}
               <input
@@ -157,7 +145,7 @@ function Workspace({
               />
             </label>
           )}
-          {(historical || eod) && (
+          {((historical && !risk) || eod) && (
             <label>
               {t(eod ? "日切日期" : "结束日期")}
               <input
@@ -169,29 +157,33 @@ function Workspace({
               />
             </label>
           )}
-          <label>
-            {t("账户")}
-            <Input
-              value={login}
-              allowClear
-              onChange={(e) => setLogin(e.target.value.replace(/\D/g, ""))}
-            />
-          </label>
-          <label>
-            {t("品种")}
-            <Select
-              style={{ minWidth: 145 }}
-              allowClear
-              showSearch
-              value={symbol || undefined}
-              onChange={(v) => setSymbol(v ?? "")}
-              options={options.symbols.map((value) => ({
-                value,
-                label: value,
-              }))}
-            />
-          </label>
-          {(risk || route === "hub-currency") && (
+          {!risk && !daily && (
+            <label>
+              {t("账户")}
+              <Input
+                value={login}
+                allowClear
+                onChange={(e) => setLogin(e.target.value.replace(/\D/g, ""))}
+              />
+            </label>
+          )}
+          {!risk && (
+            <label>
+              {t("品种")}
+              <Select
+                style={{ minWidth: 145 }}
+                allowClear
+                showSearch
+                value={symbol || undefined}
+                onChange={(v) => setSymbol(v ?? "")}
+                options={options.symbols.map((value) => ({
+                  value,
+                  label: value,
+                }))}
+              />
+            </label>
+          )}
+          {(risk || daily || open || route === "hub-currency") && (
             <>
               <label>
                 {t("服务器")}
@@ -235,14 +227,37 @@ function Workspace({
               {...access}
             />
           )}
-          <Button onClick={refresh}>{t("刷新")}</Button>
+          {risk && (
+            <>
+              <label>
+                {t("盈亏趋势")}
+                <select
+                  value={trendDays}
+                  onChange={(e) => setTrendDays(Number(e.target.value))}
+                >
+                  {[7, 14, 30].map((d) => (
+                    <option key={d} value={d}>
+                      {d}D
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Checkbox
+                checked={autoRefresh}
+                onChange={(e) => setAutoRefresh(e.target.checked)}
+              >
+                {t("自动刷新（每 1 分钟）")}
+              </Checkbox>
+            </>
+          )}
+          <Button onClick={refresh}>{t(risk ? "立即刷新" : "刷新")}</Button>
           <div ref={setToolbar} />
         </div>
         {daily && <p>{t("出入金按账户归集。品种筛选作用于成交。")}</p>}
         {risk && (
           <p>
             {t(
-              "日期范围用于成交趋势。权益和敞口取当前快照，LP 资金和告警按服务器展示。",
+              "权益和敞口取当前快照。今日成交按券商交易日统计，A/B 成交额按当前路由试算。缺少日终估值或 LP 实绩的指标显示 —。",
             )}
           </p>
         )}
@@ -255,14 +270,12 @@ function Workspace({
       <Failure error={error} retry={refresh} />
       {loading ? (
         <Spin />
-      ) : error ? null : panels.length ? (
+      ) : error ? null : (
         <ReportLayout
           name={"live-" + route}
           toolbarTarget={toolbar}
           panels={panels}
         />
-      ) : (
-        <section className="panel">{content}</section>
       )}
     </div>
   );

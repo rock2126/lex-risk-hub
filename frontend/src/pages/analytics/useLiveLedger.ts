@@ -1,5 +1,6 @@
 import { useResource } from "../../api/client";
-import type { Row, Page } from "../../api/types";
+import type { Row, Source } from "../../api/types";
+import type { LiquidityAccount } from "../Liquidity";
 import type { DealerFact } from "./liveDealer";
 import { grouped, currencyLegs } from "./liveDealer";
 export const executionFields = [
@@ -66,15 +67,16 @@ export function useLiveLedger({
     historical && dateQuery ? "/mt5/dealer/fills" + dateQuery : null,
   );
   const cash = useResource<Row[]>(
-    daily && dateQuery ? "/mt5/dealer/cash" + dateQuery : null,
+    (daily || risk) && dateQuery ? "/mt5/dealer/cash" + dateQuery : null,
   );
   const accounts = useResource<Row[]>(risk ? "/mt5/dealer/accounts" : null);
   const closing = useResource<Row[]>(
     eod && to ? "/mt5/dealer/eod?to=" + to : null,
   );
-  const lp = useResource<Row[]>(risk ? "/liquidity" : null);
-  const events = useResource<Page<Row> & { queues: Record<string, number> }>(
-    risk && alerts ? "/alerts?source=103&size=50" : null,
+  const lp = useResource<LiquidityAccount[]>(risk ? "/liquidity" : null);
+  const sources = useResource<Source[]>(risk ? "/sources/options" : null);
+  const exceptions = useResource<Row[]>(
+    risk && alerts ? "/alerts/risk-exceptions" : null,
   );
   const scope = useResource<{ groups: string[]; servers: string[] }>(
     eod ? null : "/reports/hub-balance/options",
@@ -86,7 +88,8 @@ export function useLiveLedger({
     accounts,
     closing,
     lp,
-    events,
+    exceptions,
+    sources,
     scope,
   ];
   const refresh = () => readers.forEach((r) => r.reload());
@@ -142,6 +145,8 @@ export function useLiveLedger({
     error = readers.find((r) => r.error)?.error;
 
   return {
+    snapshot: sources.data?.find((s) => s.id === 103),
+    exceptionRows: exceptions.data ?? [],
     assetOptions,
     scope,
     refresh,
@@ -157,8 +162,6 @@ export function useLiveLedger({
     days,
     detailQuery,
     lp: lp.data ?? [],
-    alertRows: events.data?.rows ?? [],
-    queues: events.data?.queues ?? {},
     closing: (closing.data ?? []).filter(
       (r) => (!login || r.login === login) && (!symbol || r.symbol === symbol),
     ),

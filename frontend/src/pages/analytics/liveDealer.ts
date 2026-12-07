@@ -11,6 +11,7 @@ export interface DealerFact extends Row {
   category: string;
   book: string;
   fractionA: number;
+  turnoverFractionA: number;
 }
 export function totals(rows: Row[], field: string) {
   return rows.reduce((n, r) => n + Number(r[field] ?? 0), 0);
@@ -113,11 +114,11 @@ export function symbolRows(positions: DealerFact[], fills: DealerFact[]) {
       volumeAUsd:
         r.tradeVolumeUsd == null
           ? null
-          : Number(r.tradeVolumeUsd) * r.fractionA,
+          : Number(r.tradeVolumeUsd) * r.turnoverFractionA,
       volumeBUsd:
         r.tradeVolumeUsd == null
           ? null
-          : Number(r.tradeVolumeUsd) * (1 - r.fractionA),
+          : Number(r.tradeVolumeUsd) * (1 - r.turnoverFractionA),
     })),
   ];
   const categories = new Map(

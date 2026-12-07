@@ -60,8 +60,7 @@ SELECT id,source_id AS sourceId,rule_type AS ruleType,status,priority,summary,ac
       scope += " AND rule_type=:ruleType";
       params.put("ruleType", ruleType);
     }
-    String names =
-        "SELECT rule_name AS name FROM alert_console WHERE data_mode=:mode" + scope;
+    String names = "SELECT rule_name AS name FROM alert_console WHERE data_mode=:mode" + scope;
     if (product != null && !product.isBlank()) {
       names += " AND product=:product";
       params.put("product", product);
@@ -74,9 +73,29 @@ SELECT id,source_id AS sourceId,rule_type AS ruleType,status,priority,summary,ac
               + scope;
     }
     return named.queryForList(
-        "SELECT DISTINCT name FROM (" + names + ") names WHERE name IS NOT NULL AND name<>''"
+        "SELECT DISTINCT name FROM ("
+            + names
+            + ") names WHERE name IS NOT NULL AND name<>''"
             + " ORDER BY name",
-        params, String.class);
+        params,
+        String.class);
+  }
+
+  /** Distinct monitored objects in consecutive 24-hour windows, independent of alert pagination. */
+  @GetMapping("/alerts/risk-exceptions")
+  public List<Map<String, Object>> riskExceptions() {
+    String sql =
+        """
+SELECT rule_type AS ruleType,
+       IF(occurred_at >= UTC_TIMESTAMP() - INTERVAL 1 DAY, 1, 0) AS currentWindow,
+       COUNT(DISTINCT source_id, rule_name, COALESCE(symbol,''), COALESCE(trade_account,'')) AS objects
+FROM alert_console
+WHERE data_mode=:mode AND rule_type IN (5,6,7,12)
+  AND occurred_at >= UTC_TIMESTAMP() - INTERVAL 2 DAY AND occurred_at <= UTC_TIMESTAMP()
+"""
+            + CompanyVisibility.current().rules()
+            + " GROUP BY rule_type,currentWindow";
+    return named.queryForList(sql, Map.of("mode", mode.name()));
   }
 
   @GetMapping("/alerts")

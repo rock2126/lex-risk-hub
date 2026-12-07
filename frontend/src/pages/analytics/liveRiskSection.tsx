@@ -1,7 +1,9 @@
-import { grouped } from "./liveDealer";
-import type { ReactNode } from "react";
+import RiskExceptions from "./RiskExceptions";
+import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
+import { TurnoverRanking, ServerCards } from "./RiskServerPanels";
+import { grouped, totals } from "./liveDealer";
 import type { ReportPanel } from "../../components/ReportLayout";
-import { panel, metrics, type LedgerPresentation } from "./liveLedgerPanels";
+import { panel, type LedgerPresentation } from "./liveLedgerPanels";
 import {
   executionFields,
   exposureFields,
@@ -9,20 +11,20 @@ import {
   type LiveLedger,
 } from "./useLiveLedger";
 import { t } from "../../i18n/locale";
-import Liquidity from "../Liquidity";
 export interface LedgerSectionProps {
-  tab: string;
   data: LiveLedger;
   view: LedgerPresentation;
 }
-export type LedgerSection = { panels?: ReportPanel[]; content?: ReactNode };
+export type LedgerSection = ReportPanel[];
 export function riskSection({
-  tab,
   data,
   view,
   alerts,
-  editLp,
-}: LedgerSectionProps & { alerts: boolean; editLp: boolean }): LedgerSection {
+  today,
+}: LedgerSectionProps & {
+  alerts: boolean;
+  today: string;
+}): LedgerSection {
   const {
     accountBalances,
     trades,
@@ -31,105 +33,154 @@ export function riskSection({
     currencies,
     symbolExposure,
   } = data;
-  const { detailTable, table, chart, kpi, metricTotals, aggregate, ranked } =
-    view;
-  let panels: ReportPanel[] = [],
-    content: ReactNode;
-  const byGroup = grouped(accountBalances, ["server", "group"], accountFields),
-    byServer = grouped(accountBalances, ["server"], accountFields);
-  const byStatus = Object.entries(data.queues).map(([status, count]) => ({
-    status,
-    count,
+  const { table, chart, kpi, metricTotals, ranked } = view;
+  const byServer = grouped(accountBalances, ["server"], accountFields);
+  const todayTrades = trades.filter((r) => r.period === today);
+  const todayCash = data.cashFlows.filter((r) => r.period === today);
+  const profitSymbols = grouped(todayTrades, ["symbol"], executionFields);
+  const cashTotals = metricTotals(todayCash, ["depositUsd", "withdrawUsd"]);
+  const netEquity = metricTotals(accountBalances, ["netEquityUsd"])[0][1];
+  const turnover = todayTrades.map((r) => ({
+    volumeAUsd:
+      r.tradeVolumeUsd == null
+        ? null
+        : Number(r.tradeVolumeUsd) * Number(r.turnoverFractionA),
+    volumeBUsd:
+      r.tradeVolumeUsd == null
+        ? null
+        : Number(r.tradeVolumeUsd) * (1 - Number(r.turnoverFractionA)),
   }));
-  const profitSymbols = grouped(trades, ["symbol"], executionFields);
-  const alertRows = data.alertRows,
-    alertFields = [
-      "occurredAt",
-      "ruleName",
-      "login",
+  const exceptions = [
+    { key: "limitBreach", types: [5, 7, 12] },
+    { key: "hedgeMismatch", types: [] },
+    { key: "lpAlerts", types: [] },
+    { key: "dataStale", types: [6] },
+  ].map(({ key, types }) => {
+    const rows = data.exceptionRows.filter((r) =>
+      types.includes(Number(r.ruleType)),
+    );
+    return {
+      key,
+      available: types.length > 0,
+      count: totals(
+        rows.filter((r) => Number(r.currentWindow) === 1),
+        "objects",
+      ),
+      prevCount: totals(
+        rows.filter((r) => Number(r.currentWindow) === 0),
+        "objects",
+      ),
+    };
+  });
+  return [
+    kpi(
+      "权益与余额",
+      metricTotals(accountBalances, [
+        "equityUsd",
+        "netEquityUsd",
+        "balanceUsd",
+      ]),
+      6,
+    ),
+    kpi(
+      "保证金与风险",
+      metricTotals(accountBalances, ["marginUsd", "marginFreeUsd"]),
+      6,
+    ),
+    kpi("账户与出入金", [
+      ["accounts", accountBalances.length],
+      ["positionCount", openPositions.length],
+      ...cashTotals,
+      ["净入金", cashTotals.reduce((n, [, v]) => n + Number(v ?? 0), 0)],
+    ]),
+    kpi("盈亏表现", [
+      ...metricTotals(accountBalances, ["floatingUsd"]),
+      ["总浮动盈亏变化", null],
+      ["今日平仓盈亏", metricTotals(todayTrades, ["pnlUsd"])[0][1]],
+      [
+        "LP 实际盈亏",
+        data.lp.length && data.lp.every((r) => r.pnl != null)
+          ? data.lp.reduce((n, r) => n + Number(r.pnl), 0)
+          : null,
+      ],
+      ["归因 B-book 盈亏", null],
+      ["总盈亏", null],
+      ["交易量(今日)", metricTotals(todayTrades, ["tradeVolumeUsd"])[0][1]],
+      ["LP 成本", null],
+    ]),
+    kpi(
+      "A / B Book 成交额",
+      metricTotals(turnover, ["volumeAUsd", "volumeBUsd"]),
+    ),
+    panel(
+      "exceptions",
+      "盈亏异常",
+      alerts ? (
+        <>
+          <RiskExceptions rows={exceptions} />
+          <a href="#/alerts">{t("查看全部告警")} →</a>
+        </>
+      ) : (
+        <p>{t("没有告警读取权限")}</p>
+      ),
+      6,
+      7,
+    ),
+    chart(
+      "按品种净敞口（多服务器叠加）",
+      ranked(symbolExposure, "netNotionalUsd").slice(0, 15),
       "symbol",
-      "status",
-      "summary",
-    ];
-  const alertPane = alerts ? (
-    detailTable("alerts", alertRows, alertFields)
-  ) : (
-    <p>{t("没有告警读取权限")}</p>
-  );
-  if (tab === "概览")
-    panels = [
-      kpi(
-        "权益与余额",
-        metricTotals(accountBalances, ["equityUsd", "balanceUsd"]),
-        6,
-      ),
-      kpi(
-        "保证金与风险",
-        metricTotals(accountBalances, ["marginUsd", "floatingUsd"]),
-        6,
-      ),
-      kpi(
-        "账户与持仓",
-        [
-          ["accounts", accountBalances.length],
-          ["positionCount", openPositions.length],
-        ],
-        6,
-      ),
-      kpi("盈亏表现", metricTotals(trades, ["pnlUsd", "trades"]), 6),
-      panel("alerts", "最近风险异常", alertPane, 6),
-      chart("已实现盈亏趋势", days, "period", ["pnlUsd"], 6, true),
-      chart("货币敞口", currencies, "asset", ["netUsd"], 6),
-      table(
-        "LP 资金",
-        data.lp,
-        ["label", "beginning", "snapshotEquity", "manualCurrent", "pnl"],
-        6,
-      ),
-      chart(
-        "品种敞口",
-        ranked(symbolExposure, "netNotionalUsd"),
-        "symbol",
-        ["netNotionalUsd"],
-        6,
-      ),
-      chart(
-        "区间成交额前 20 个品种",
-        ranked(profitSymbols, "tradeVolumeUsd"),
-        "symbol",
-        ["tradeVolumeUsd"],
-        6,
-      ),
-      table("服务器明细", byServer, ["server", ...accountFields]),
-    ];
-  else if (tab.includes("品种敞口"))
-    content = aggregate(
-      openPositions,
-      tab.startsWith("分组") ? ["group", "symbol"] : ["symbol"],
-      exposureFields,
-    );
-  else if (tab.includes("历史"))
-    content = aggregate(
-      trades,
-      tab.startsWith("分组") ? ["group", "period"] : ["period"],
-      executionFields,
-    );
-  else if (tab === "流动性提供商")
-    content = <Liquidity editable={editLp} embedded />;
-  else if (tab === "风险异常") content = alertPane;
-  else if (tab === "处理状态")
-    content = alerts ? (
-      detailTable(tab, byStatus, ["status", "count"])
-    ) : (
-      <p>{t("没有告警读取权限")}</p>
-    );
-  else if (tab === "汇总")
-    content = metrics(metricTotals(accountBalances, accountFields));
-  else
-    content =
-      tab === "服务器"
-        ? detailTable(tab, byServer, ["server", ...accountFields])
-        : detailTable(tab, byGroup, ["server", "group", ...accountFields]);
-
-  return { panels, content };
+      ["longLots", "shortLots"],
+      6,
+    ),
+    panel(
+      "currency",
+      "货币敞口",
+      <CurrencyExposureCard
+        rows={currencies.map((r) => ({ ...r, currency: r.asset }))}
+        scope=""
+        equity={typeof netEquity === "number" ? netEquity : undefined}
+      />,
+      6,
+      11,
+    ),
+    chart("已实现盈亏趋势", days, "period", ["pnlUsd"], 6, true),
+    panel(
+      "liquidity",
+      "LP Breakdown",
+      <LiquidityBreakdown accounts={data.lp} />,
+      12,
+      9,
+    ),
+    table("敞口明细", symbolExposure, ["symbol", ...exposureFields]),
+    panel(
+      "top-turnover",
+      "成交额前 20 品种",
+      <TurnoverRanking rows={profitSymbols} loading={false} />,
+      6,
+      10,
+    ),
+    panel(
+      "servers",
+      "各服务器明细",
+      <ServerCards
+        rows={byServer.map((r) => ({
+          ...r,
+          equity: r.equityUsd,
+          balance: r.balanceUsd,
+          margin: r.marginUsd,
+          floatingProfit: r.floatingUsd,
+          accountCount: r.accounts,
+          openPositionCount: openPositions.filter((p) => p.server === r.server)
+            .length,
+          marginLevel:
+            Number(r.marginUsd) > 0
+              ? (Number(r.equityUsd) / Number(r.marginUsd)) * 100
+              : null,
+        }))}
+      />,
+      6,
+      10,
+    ),
+  ];
 }

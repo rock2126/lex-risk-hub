@@ -1,14 +1,12 @@
 import { t } from "./i18n/locale";
 export const groups = [
   {
-    title: t("风险监控"),
+    title: t("实时风险监控"),
     items: [
-      ["dashboard", t("监控中心")],
       ["hub-risk", t("风险总览")],
       ["hub-currency", t("货币敞口")],
       ["hub-symrisk", t("品种风险")],
       ["hub-nop", t("NOP 监控")],
-      ["liquidity", t("流动性提供商")],
     ],
   },
   {
@@ -21,23 +19,22 @@ export const groups = [
     ],
   },
   {
-    title: t("交易报表"),
+    title: t("报表"),
     items: [
-      ["hub-open", t("持仓报告")],
+      ["hub-open", t("在仓报告")],
       ["hub-report", t("平仓报告")],
-      ["hub-eodpos", t("日切持仓")],
+      ["hub-eodpos", t("EOD 日切持仓")],
       ["hub-sympnl", t("品种盈亏")],
       ["hub-recent", t("近期盈亏")],
       ["hub-balance", t("余额变化")],
-      ["mt5-orders", t("当前挂单")],
-      ["mt5-deals", t("成交明细")],
-      ["hub-abadmin", t("A/B 路由管理")],
     ],
   },
+  { title: t("HUB 管理"), items: [["hub-abadmin", t("A/B 路由管理")]] },
   {
     title: t("风控中心"),
     items: [
-      ["rules", t("风控规则")],
+      ["dashboard", t("仪表板")],
+      ["rules", t("规则管理")],
       ["alerts", t("告警处理")],
       ["accounts", t("交易账户")],
       ["products", t("产品目录")],
@@ -58,8 +55,15 @@ export const groups = [
     ],
   },
 ];
+// Local MT5 tools remain available from the account menu and their original URLs.
+export const toolsMenu = [
+  ["liquidity", t("流动性提供商")],
+  ["mt5-orders", t("当前挂单")],
+  ["mt5-deals", t("成交明细")],
+];
 export const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g.items)),
+  ...Object.fromEntries(toolsMenu),
   profile: t("个人资料"),
   support: t("帮助"),
   "group-profiles": t("账户组筛选方案"),

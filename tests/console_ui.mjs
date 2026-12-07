@@ -314,18 +314,25 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     await page.getByRole("switch", { name: "编辑布局" }).click();
     await resetLayout.click();
     await resetLayout.waitFor({ state: "hidden" });
-    await page.getByRole("tab", { name: "汇总", exact: true }).first().click();
-    await page.getByRole("button", { name: "显示列" }).click();
+    await page
+      .locator('[gs-id="exposure"]')
+      .getByRole("button", { name: /列显示|显示列/ })
+      .click();
     await page.locator(".column-list label").first().click();
     await page.waitForFunction(
       () => !document.querySelector(".column-list input").checked,
     );
     await page.reload();
-    await page.getByRole("tab", { name: "汇总", exact: true }).first().click();
-    await page.getByRole("button", { name: "显示列" }).click();
+    await page
+      .locator('[gs-id="exposure"]')
+      .getByRole("button", { name: /列显示|显示列/ })
+      .click();
     if (await page.locator(".column-list input").first().isChecked())
       throw Error("column persistence");
-    await page.getByRole("button", { name: "显示列" }).click();
+    await page
+      .locator('[gs-id="exposure"]')
+      .getByRole("button", { name: /列显示|显示列/ })
+      .click();
     // Check every rendered menu destination in both modes. Live connector health is tested separately.
     for (const mode of ["demo", "live"]) {
       await page.goto(base + "?mode=" + mode + "#/dashboard");
@@ -376,8 +383,8 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       );
     }
     await page.goto(base + "?mode=demo#/hub-account");
-    await page.getByRole("tab", { name: "查询快照与下钻" }).click();
-    await page.getByText("交易统计", { exact: true }).first().waitFor();
+    await page.getByRole("textbox", { name: "客户查询" }).waitFor();
+    assert.equal(await page.getByText("报表下钻", { exact: true }).count(), 0);
     await page.setViewportSize({ width: 375, height: 812 });
     await help.click();
     await page.getByRole("heading", { name: "帮助", exact: true }).waitFor();

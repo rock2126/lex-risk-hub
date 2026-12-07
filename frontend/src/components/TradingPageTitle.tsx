@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { titles } from "../catalog";
 import { dataMode } from "../api/mode";
 import { language } from "../i18n/locale";
@@ -81,8 +82,8 @@ const descriptions: Record<string, Description> = {
 
 const liveDescriptions: Record<string, Description> = {
   "hub-risk": [
-    "按账户组汇总当前快照中的账户权益、余额及保证金，比较各组资金状况。",
-    "Review account equity, balances and margin by account group in the current snapshot.",
+    "汇总 MT5 服务器的权益、余额、保证金和净敞口。平仓盈亏采用公司口径，正值表示公司盈利。",
+    "Review MT5 server equity, balance, margin and net exposure. Positive realised P&L means a company profit.",
   ],
   "hub-nop": [
     "按品种核对快照中的多仓、空仓和净头寸，查看尚未抵消的敞口。",
@@ -129,11 +130,24 @@ export function tradingPageDescription(route: string) {
   return description?.[language === "en" ? 1 : 0];
 }
 
-export default function TradingPageTitle({ route }: { route: string }) {
+export default function TradingPageTitle({
+  route,
+  status,
+}: {
+  route: string;
+  status?: ReactNode;
+}) {
   const description = tradingPageDescription(route);
   return (
     <div className="page-introduction">
-      <h1>{titles[route]}</h1>
+      {status ? (
+        <div className="page-title-row">
+          <h1>{titles[route]}</h1>
+          {status}
+        </div>
+      ) : (
+        <h1>{titles[route]}</h1>
+      )}
       {description && <p>{description}</p>}
     </div>
   );
