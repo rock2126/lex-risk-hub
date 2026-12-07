@@ -45,6 +45,7 @@
   max-width: 100%;
 }
 .balance-filter-line select,
+.balance-filter-line input[type="date"],
 .balance-filter-line input[type="datetime-local"] {
   background: var(--balance-input);
   color: var(--text);
@@ -61,8 +62,8 @@
 .balance-filter-line input[type="datetime-local"] { width: 184px; }
 .balance-filter-line select { width: 130px; }
 .balance-filter-line:nth-child(2) select { width: 142px; }
-.balance-filter-line input[type="datetime-local"] { color-scheme: dark; }
-[data-theme="light"] .balance-filter-line input[type="datetime-local"] { color-scheme: light; }
+.balance-filter-line input:is([type="date"], [type="datetime-local"]) { color-scheme: dark; }
+[data-theme="light"] .balance-filter-line input:is([type="date"], [type="datetime-local"]) { color-scheme: light; }
 .balance-filter-line .ant-input {
   width: 180px;
   border-color: var(--line);

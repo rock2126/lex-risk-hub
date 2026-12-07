@@ -1,4 +1,3 @@
-import { grouped } from "./liveDealer";
 import {
   App,
   Form,
@@ -14,7 +13,6 @@ import {
   Table,
 } from "antd";
 import { dataMode } from "../../api/mode";
-import { dataTable } from "./liveLedgerPanels";
 import { useState } from "react";
 import { useResource, write, messageOf } from "../../api/client";
 import type { Row } from "../../api/types";
@@ -181,109 +179,10 @@ function DateFields({
     </>
   );
 }
-function LiveRoutingReport({
-  today,
-  gateway,
-}: {
-  today: string;
-  gateway: boolean;
-}) {
-  const [start, setFrom] = useState<string>(),
-    [end, setTo] = useState<string>();
-  const from = start ?? shortDate(today, 29),
-    to = end ?? today;
-  const resource = useResource<Row[]>(
-    from && to && from <= to
-      ? "/mt5/dealer/" +
-          (gateway ? "gateway-fills" : "fills") +
-          "?" +
-          new URLSearchParams({ from, to })
-      : null,
-  );
-  const rows = resource.data ?? [];
-  const split = rows.map((r) => ({
-    ...r,
-    realisedA: r.pnlUsd == null ? null : Number(r.pnlUsd) * Number(r.fractionA),
-    realisedB:
-      r.pnlUsd == null ? null : Number(r.pnlUsd) * (1 - Number(r.fractionA)),
-  }));
-  return (
-    <ReportBlock title={gateway ? "MT5 网关标记成交" : "每日已实现盈亏对账"}>
-      <div className="balance-filter-line">
-        <DateFields
-          from={from}
-          to={to}
-          change={(a, b) => {
-            setFrom(a);
-            setTo(b);
-          }}
-        />
-      </div>
-      <Failure error={resource.error} />
-      {gateway ? (
-        <>
-          <p>
-            {t("按成交网关字段统计。网关申报手数为零时，实际对冲量待核实。")}
-          </p>
-          {dataTable("gateway-fills", rows, [
-            "day",
-            "gateway",
-            "symbol",
-            "executions",
-            "lots",
-            "gatewayLots",
-          ])}
-        </>
-      ) : (
-        <>
-          <p>
-            {t(
-              "A/B 按当前有效规则试算。源库缺少历史实际分配及 LP 日结盈亏，残差留空。",
-            )}
-          </p>
-          {dataTable(
-            "live-reconciliation",
-            grouped(
-              split,
-              ["period"],
-              ["trades", "pnlUsd", "realisedA", "realisedB"],
-            ),
-            [
-              "period",
-              "trades",
-              "pnlUsd",
-              "realisedA",
-              "realisedB",
-              "lpPnl",
-              "residual",
-            ],
-          )}
-          {dataTable(
-            "live-attribution",
-            grouped(
-              split,
-              ["period", "server", "coreSymbol", "book"],
-              ["trades", "pnlUsd", "realisedA", "realisedB"],
-            ),
-            [
-              "period",
-              "server",
-              "coreSymbol",
-              "book",
-              "trades",
-              "pnlUsd",
-              "realisedA",
-              "realisedB",
-            ],
-          )}
-        </>
-      )}
-    </ReportBlock>
-  );
-}
 function ReconView({ today }: { today: string }) {
-  const a = useResource<Capture>(base + "ab-recon"),
-    b = useResource<Row[]>(base + "ab-daily");
+  const live = dataMode() === "live";
+  const summary = useResource<Capture>(live ? null : base + "ab-recon");
+  const attributionRows = useResource<Row[]>(live ? null : base + "ab-daily");
   const [submitted, setQ] = useState<string[]>(),
     [edit, setDraft] = useState<string[]>();
   const q = submitted ?? [shortDate(today, 30), today],
@@ -292,18 +191,37 @@ function ReconView({ today }: { today: string }) {
     rows.filter(
       (r) => String(r.tradeDate) >= q[0] && String(r.tradeDate) <= q[1],
     );
-  const days = sliced(a.data?.rows ?? []),
-    detail = sliced(b.data ?? []);
+  const days = sliced(summary.data?.rows ?? []);
+  const detail = sliced(attributionRows.data ?? []);
+  const rebuilt = summary.data?.lastRebuiltAt;
+  function query(range: string[]) {
+    if (!range[0] || !range[1] || range[0] > range[1]) return;
+    if (!live) {
+      summary.reload();
+      attributionRows.reload();
+    }
+    setQ(range);
+  }
   return (
     <>
-      <div className="panel balance-filters">
+      <form
+        className="panel balance-filters recon-filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          query(draft);
+        }}
+      >
         <div className="balance-filter-line">
           <DateFields
             from={draft[0]}
             to={draft[1]}
             change={(f, t) => setDraft([f, t])}
           />
-          <Button type="primary" onClick={() => setQ(draft)}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            disabled={!draft[0] || !draft[1] || draft[0] > draft[1]}
+          >
             {t("查询")}
           </Button>
           {[7, 30].map((n) => (
@@ -312,15 +230,29 @@ function ReconView({ today }: { today: string }) {
               onClick={() => {
                 const v = [shortDate(today, n), today];
                 setDraft(v);
-                setQ(v);
+                query(v);
               }}
             >
               {t(n === 7 ? "近 7 天" : "近 30 天")}
             </Button>
           ))}
+          <small className="recon-rebuilt">
+            {t("最近重算于")}{" "}
+            {rebuilt ? rebuilt.slice(0, 19).replace("T", " ") : "—"}
+          </small>
         </div>
-      </div>
-      <Failure error={a.error ?? b.error} />
+        <p>
+          {t(
+            "左 = Σ A-book 区间盈亏（客户口径，源 srv_ab_daily）；右 = Σ 全部 LP 日盈亏（lp_daily_pnl）；残差 = 左 − 右 ≈ −LP 成本（点差 / 滑点 / swap / 费）。缺腿显示“—”。",
+          )}{" "}
+          {live
+            ? t("Live 尚未接入日终归因和 LP 日结报表。")
+            : t(
+                "两表由 Processor 生成，P3 Processor 部署后首个 heavy 周期前为空。",
+              )}
+        </p>
+      </form>
+      <Failure error={summary.error ?? attributionRows.error} />
       {(
         [
           [
@@ -343,7 +275,10 @@ function ReconView({ today }: { today: string }) {
           actions={exportButton(name + "-" + q.join("_"), cols, rows)}
         >
           <p>
-            {rows.length} {t("条记录")}
+            {rows.length}{" "}
+            {cols === recon
+              ? t("天 · 金额为客户口径（客户盈利为正）")
+              : t("条记录")}
           </p>
           <DealerTable rows={rows} columns={cols} />
         </ReportBlock>
@@ -693,16 +628,9 @@ export default function DealerRouting({ editable }: { editable: boolean }) {
         {tab === "rules" ? (
           <Routing editable={editable} dealer />
         ) : tab === "logs" || tab === "events" ? (
-          <>
-            <HistoryView carry={tab === "events"} editable={editable} />
-            {live && tab === "logs" && (
-              <LiveRoutingReport today={opts.data?.to ?? ""} gateway />
-            )}
-          </>
+          <HistoryView carry={tab === "events"} editable={editable} />
         ) : tab === "snap" ? (
           <Snapshots today={opts.data?.to ?? ""} />
-        ) : live ? (
-          <LiveRoutingReport today={opts.data?.to ?? ""} gateway={false} />
         ) : (
           <ReconView today={opts.data?.to ?? ""} />
         )}
@@ -711,11 +639,19 @@ export default function DealerRouting({ editable }: { editable: boolean }) {
       <ReportBlock
         title="LP 告警阈值"
         actions={
-          live ? undefined : (
-            <Button onClick={threshold.reload}>{t("刷新")}</Button>
-          )
+          !live && <Button onClick={threshold.reload}>{t("刷新")}</Button>
         }
       >
+        <p>
+          {t(
+            "Hub 的 LP 监控按这几个阈值触发；告警本身会作为 HUB 行出现在平台告警中心。",
+          )}
+        </p>
+        {live && (
+          <p className="routing-secondary">
+            {t("Live 尚未配置 LP 监控阈值来源。")}
+          </p>
+        )}
         <DealerTable rows={threshold.data?.rows ?? []} columns={thresholds} />
       </ReportBlock>
     </div>
@@ -801,6 +737,9 @@ function HistoryView({
       title={carry ? "带仓转事件" : "账号 STP 记录"}
       actions={
         <Space>
+          <small className="routing-secondary">
+            {data.data ? rows.length + " " + t("条记录") : "—"}
+          </small>
           {editable && dataMode() === "live" && (
             <Button onClick={() => setEditing({})}>{t("新增")}</Button>
           )}
@@ -808,7 +747,14 @@ function HistoryView({
         </Space>
       }
     >
-      {dataMode() === "live" && (
+      {!carry && (
+        <p>
+          {t(
+            "账号 STP 记录 —— 供 A/B Book PnL 归因（带生效窗口）；路由请去『比例规则』。",
+          )}
+        </p>
+      )}
+      {carry && dataMode() === "live" && (
         <p>
           {t(
             "此处登记手工确认的归因记录。有交易账号的变更会保存当时的账户及持仓快照。",
