@@ -609,7 +609,7 @@
   "按品种浮动盈亏（客户口径，USD）": "Floating P&L by symbol (client, USD)",
   "按品种浮动盈亏（账户原币）": "Floating P&L by symbol (account currencies)",
   "按客户组别": "By Client Group",
-  "按当前持仓逆推日切后的成交，仅展示日终方向与手数。未选择日期时使用上一交易日历日。": "End-of-day side and lots are reconstructed from current positions and subsequent executions. The default is yesterday in the ledger time zone.",
+  "持仓按日切时的剩余手数统计。手续费为该持仓截至日切已记账的成交佣金。缺少日终估值时，市价、库存费和盈亏显示为 —。": "Lots reflect the volume held at the cutoff. Commission includes deal commissions booked on the position through that time. A dash indicates an unavailable end-of-day price, swap or profit.",
   "按当日累计": "Daily Cumulative",
   "按成交方向计算 5、30 和 120 秒后的中间价与成交价之差，单位为品种报价。目标时点前一秒内无所选来源报价时留空，日期按 UTC。": "Signed difference between mid-price and execution price at 5, 30 and 120 seconds, in quote-price units. Values are blank without a quote from the selected source in the preceding second. Dates are UTC.",
   "按成交重算": "Recalculate from trades",

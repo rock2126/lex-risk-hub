@@ -139,7 +139,7 @@ export default function LiveReport({ dataset }: { dataset: string }) {
         {report.kind === "eod" && (
           <p>
             {t(
-              "按当前持仓逆推日切后的成交，仅展示日终方向与手数。未选择日期时使用上一交易日历日。",
+              "持仓按日切时的剩余手数统计。手续费为该持仓截至日切已记账的成交佣金。缺少日终估值时，市价、库存费和盈亏显示为 —。",
             )}
           </p>
         )}
