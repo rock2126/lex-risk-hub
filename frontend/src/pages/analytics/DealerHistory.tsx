@@ -7,11 +7,16 @@ import { t } from "../../i18n/locale";
 export function useDealerHistory(
   server: string,
   symbols: string[] | undefined,
+  enabled = true,
 ) {
   const data = useResource<{
     books: { times: string[]; books: Record<string, [number, number][]> };
     servers: { server: string; ts: string; pnlUsd: number }[];
-  }>("/reports/hub-symrisk/dealer-history?" + new URLSearchParams({ server }));
+  }>(
+    enabled
+      ? "/reports/hub-symrisk/dealer-history?" + new URLSearchParams({ server })
+      : null,
+  );
   const books = data.data?.books;
   const times = books?.times ?? [];
   const lines = Object.entries(books?.books ?? {})

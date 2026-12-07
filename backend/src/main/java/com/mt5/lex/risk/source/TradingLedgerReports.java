@@ -22,19 +22,20 @@ abstract class TradingLedgerReports {
   protected abstract Report report(
       Connection conn, String kind, ReportDates dates, List<Object> params) throws SQLException;
 
-  protected record Report(
-      String sql, String order, boolean login, boolean symbol) {}
+  protected record Report(String sql, String order, boolean login, boolean symbol) {}
 
   @GetMapping("/{kind}")
   public Map<String, Object> page(
       @PathVariable String kind,
       @RequestParam(defaultValue = "") String login,
       @RequestParam(defaultValue = "") String symbol,
+      @RequestParam(defaultValue = "") List<String> groups,
       @RequestParam(required = false) LocalDate from,
       @RequestParam(required = false) LocalDate to,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "50") int size) {
     mode.require("LIVE");
+    mode.requireSource(103);
     if (page < 1
         || size < 1
         || size > 200
@@ -45,7 +46,7 @@ abstract class TradingLedgerReports {
         conn -> {
           var params = new ArrayList<Object>();
           Report report = report(conn, kind, new ReportDates(from, to), params);
-          String where = filter(report, login, symbol, params);
+          String where = filter(report, kind, login, symbol, groups, params);
           Object count =
               TradingDatabase.rows(conn, "SELECT COUNT(*) total" + where, params.toArray())
                   .get(0)
@@ -69,7 +70,13 @@ abstract class TradingLedgerReports {
         });
   }
 
-  private String filter(Report report, String login, String symbol, List<Object> params) {
+  private String filter(
+      Report report,
+      String kind,
+      String login,
+      String symbol,
+      List<String> groups,
+      List<Object> params) {
     String where = " FROM (" + report.sql() + ") report WHERE 1=1";
     if (!login.isBlank()) {
       if (!report.login()) throw badFilter();
@@ -81,6 +88,14 @@ abstract class TradingLedgerReports {
       where += " AND symbol=?";
       params.add(symbol);
     }
+    if (!groups.isEmpty()) {
+      if (!kind.equals("closed")) throw badFilter();
+      where +=
+          " AND EXISTS(SELECT 1 FROM mt5_users u WHERE u.Login=report.login AND u.`Group` IN ("
+              + String.join(",", Collections.nCopies(groups.size(), "?"))
+              + "))";
+      params.addAll(groups);
+    }
     return where;
   }
 
@@ -89,17 +104,22 @@ abstract class TradingLedgerReports {
       @PathVariable String kind,
       @RequestParam(defaultValue = "") String login,
       @RequestParam(defaultValue = "") String symbol,
+      @RequestParam(defaultValue = "") List<String> groups,
       @RequestParam(required = false) LocalDate from,
       @RequestParam(required = false) LocalDate to,
       jakarta.servlet.http.HttpServletResponse response) {
     mode.require("LIVE");
+    mode.requireSource(103);
     if (!login.matches("[0-9]{0,20}") || symbol.length() > 128) throw badFilter();
     db.read(
         conn -> {
           var params = new ArrayList<Object>();
           var report = report(conn, kind, new ReportDates(from, to), params);
           String query =
-              "SELECT *" + filter(report, login, symbol, params) + " ORDER BY " + report.order();
+              "SELECT *"
+                  + filter(report, kind, login, symbol, groups, params)
+                  + " ORDER BY "
+                  + report.order();
           try (var ps = conn.prepareStatement(query)) {
             for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
             ps.setFetchSize(Integer.MIN_VALUE);

@@ -1,3 +1,5 @@
+import { dataMode } from "../../api/mode";
+import { clientSummaries, type DealerFact } from "./liveDealer";
 import { groupBook } from "./dealerFilters";
 import { Button, Select, Spin } from "antd";
 import { useEffect, useState } from "react";
@@ -38,6 +40,7 @@ function startOf(period: string, day: string) {
   return date.toISOString().slice(0, 10);
 }
 function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
+  const live = dataMode() === "live";
   const latest = scopes.to;
   const [from, setFrom] = useState(latest);
   const [to, setTo] = useState(latest);
@@ -50,10 +53,9 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
     null,
   );
   const available = from >= scopes.from && from <= to && to <= latest;
-  const data = useResource<ClientRow[]>(
+  const data = useResource<(ClientRow & DealerFact)[]>(
     available
-      ? base +
-          "/rows?" +
+      ? (live ? "/mt5/dealer/fills?" : base + "/rows?") +
           new URLSearchParams({ from, to, symbols: symbols.join(",") })
       : null,
   );
@@ -71,22 +73,25 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
           .map((r) => r[field]),
       ),
     ].sort();
-  const filtered = values.filter(
+  const selected = values.filter(
     (r) =>
       (!server || r.server === server) &&
       (!groups.length || groups.includes(r.group)) &&
       (!countries.length || countries.includes(r.country)) &&
-      (!book || groupBook(r.group) === book),
+      (!book || (live ? r.book : groupBook(r.group)) === book) &&
+      (!live || !symbols.length || symbols.includes(r.symbol)),
   );
+  const filtered = live ? clientSummaries(selected) : selected;
   const descending = [...filtered].sort(
     (a, b) => b.todayPnlUsd - a.todayPnlUsd,
   );
-  const profit = descending.slice(0, 200);
-  const loss = [...filtered]
+  const profit = descending.filter((r) => r.todayPnlUsd > 0).slice(0, 200);
+  const loss = filtered
+    .filter((r) => r.todayPnlUsd < 0)
     .sort((a, b) => a.todayPnlUsd - b.todayPnlUsd)
     .slice(0, 200);
   const net =
-    filtered.reduce((sum, r) => sum + Math.round(r.todayPnlUsd * 100), 0) / 100;
+    Math.round(filtered.reduce((sum, r) => sum + r.todayPnlUsd, 0) * 100) / 100;
   const period =
     (to === latest && presets.find((p) => startOf(p, latest) === from)) ||
     "区间";
@@ -95,24 +100,38 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
     [
       t("账户数"),
       filtered.length,
-      t(period) + " · " + t("有平仓或持仓"),
+      t(period) + " · " + t(live ? "有已折算平仓记录" : "有平仓或持仓"),
       "neutral",
     ],
     [
       t(period) + t("净盈亏 (公司口径)"),
       money.format(net),
-      t("平仓+浮动变化 · 正=公司赚"),
+      t(live ? "公司已实现平仓净盈亏" : "平仓+浮动变化 · 正=公司赚"),
       net > 0 ? "positive" : net < 0 ? "negative" : "neutral",
     ],
-    [t("盈利账户数"), profit.length, t("区间盈亏(公司) > 0"), "positive"],
-    [t("亏损账户数"), loss.length, t("区间盈亏(公司) < 0"), "negative"],
+    [
+      t("盈利账户数"),
+      filtered.filter((r) => r.todayPnlUsd > 0).length,
+      t("区间盈亏(公司) > 0"),
+      "positive",
+    ],
+    [
+      t("亏损账户数"),
+      filtered.filter((r) => r.todayPnlUsd < 0).length,
+      t("区间盈亏(公司) < 0"),
+      "negative",
+    ],
   ];
   return (
     <div className="balance-report client-overview">
       <div className="balance-heading">
         <h1>{t("客户总览")}</h1>
         <span>
-          {t("客户盈亏排行榜 · 盈利 / 亏损 Top 200 · 分时段（公司口径）")}
+          {t(
+            live
+              ? "客户盈亏排行榜 · 公司已实现平仓净额，A/B 按当前规则试算"
+              : "客户盈亏排行榜 · 盈利 / 亏损 Top 200 · 分时段（公司口径）",
+          )}
         </span>
       </div>
       <div className="panel balance-filters">
@@ -234,7 +253,9 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
         </div>
         <p>
           {t(
-            "账户按所选日期区间内的区间盈亏排名。公司口径为平仓盈亏加浮动变化，正值表示公司赚、客户亏。仅有持仓的账户也计入。日期使用服务器时间，页面每分钟自动刷新。",
+            live
+              ? "按可折算美元的已实现平仓净盈亏排名。A/B 拆分采用当前路由比例。日期采用券商时间。"
+              : "账户按所选日期区间内的区间盈亏排名。公司口径为平仓盈亏加浮动变化，正值表示公司赚、客户亏。仅有持仓的账户也计入。日期使用服务器时间，页面每分钟自动刷新。",
           )}
         </p>
       </div>
@@ -272,7 +293,9 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
   );
 }
 export default function ClientOverview(access: Access) {
-  const scopes = useResource<Scope>(base);
+  const scopes = useResource<Scope>(
+    dataMode() === "live" ? "/mt5/country-analysis/options" : base,
+  );
   return (
     <>
       <Failure error={scopes.error} retry={scopes.reload} />

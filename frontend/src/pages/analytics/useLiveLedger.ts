@@ -1,0 +1,167 @@
+import { useResource } from "../../api/client";
+import type { Row, Page } from "../../api/types";
+import type { DealerFact } from "./liveDealer";
+import { grouped, currencyLegs } from "./liveDealer";
+export const executionFields = [
+  "executions",
+  "trades",
+  "tradedLots",
+  "closedLots",
+  "tradeVolumeUsd",
+  "pnlUsd",
+];
+export const exposureFields = [
+  "positionCount",
+  "longLots",
+  "shortLots",
+  "netLots",
+  "netNotionalUsd",
+  "floatingUsd",
+];
+export const accountFields = [
+  "accounts",
+  "equityUsd",
+  "balanceUsd",
+  "marginUsd",
+  "floatingUsd",
+];
+
+interface LedgerQuery {
+  route: string;
+  from: string;
+  to: string;
+  login: string;
+  symbol: string;
+  groups: string[];
+  alerts: boolean;
+  historical: boolean;
+  book: string;
+  assets: string[];
+  server: string;
+}
+export function useLiveLedger({
+  route,
+  from,
+  to,
+  login,
+  symbol,
+  groups,
+  alerts,
+  historical,
+  book,
+  assets,
+  server,
+}: LedgerQuery) {
+  const risk = route === "hub-risk",
+    currency = route === "hub-currency",
+    daily = route === "hub-daily",
+    open = route === "hub-open",
+    eod = route === "hub-eodpos";
+  const dateQuery =
+    from && to && from <= to ? "?" + new URLSearchParams({ from, to }) : "";
+  const positions = useResource<DealerFact[]>(
+    risk || currency || open ? "/mt5/dealer/positions" : null,
+  );
+  const fills = useResource<DealerFact[]>(
+    historical && dateQuery ? "/mt5/dealer/fills" + dateQuery : null,
+  );
+  const cash = useResource<Row[]>(
+    daily && dateQuery ? "/mt5/dealer/cash" + dateQuery : null,
+  );
+  const accounts = useResource<Row[]>(risk ? "/mt5/dealer/accounts" : null);
+  const closing = useResource<Row[]>(
+    eod && to ? "/mt5/dealer/eod?to=" + to : null,
+  );
+  const lp = useResource<Row[]>(risk ? "/liquidity" : null);
+  const events = useResource<Page<Row> & { queues: Record<string, number> }>(
+    risk && alerts ? "/alerts?source=103&size=50" : null,
+  );
+  const scope = useResource<{ groups: string[]; servers: string[] }>(
+    eod ? null : "/reports/hub-balance/options",
+  );
+  const readers = [
+    positions,
+    fills,
+    cash,
+    accounts,
+    closing,
+    lp,
+    events,
+    scope,
+  ];
+  const refresh = () => readers.forEach((r) => r.reload());
+  const selected = (r: Row) =>
+    (!book || r.book === book) &&
+    (!server || r.server === server) &&
+    (!login || String(r.login) === login) &&
+    (!groups.length || groups.includes(String(r.group)));
+  const trades = (fills.data ?? []).filter(
+    (r) => selected(r) && (!symbol || r.symbol === symbol),
+  );
+  const openPositions = (positions.data ?? [])
+    .filter((r) => selected(r) && (!symbol || r.symbol === symbol))
+    .map((r): Row => ({
+      ...r,
+      positionCount: 1,
+      longLots: r.side === "buy" ? Number(r.lots) : 0,
+      shortLots: r.side === "sell" ? Number(r.lots) : 0,
+      netLots: (r.side === "buy" ? 1 : -1) * Number(r.lots),
+      netNotionalUsd:
+        r.notionalUsd == null
+          ? null
+          : (r.side === "buy" ? 1 : -1) * Number(r.notionalUsd),
+    }));
+  const accountBalances = (accounts.data ?? [])
+    .filter(selected)
+    .map((r) => ({ ...r, accounts: 1 }));
+  const allLegs = currencyLegs(openPositions);
+  const assetOptions = [...new Set(allLegs.map((r) => String(r.asset)))].sort();
+  const legs = allLegs.filter(
+    (r) => !assets.length || assets.includes(String(r.asset)),
+  );
+  const matchedPositions = openPositions.filter(
+    (r) =>
+      !assets.length ||
+      assets.includes(String(r.baseCurrency)) ||
+      assets.includes(String(r.quoteCurrency)),
+  );
+  const symbolExposure = grouped(matchedPositions, ["symbol"], exposureFields);
+  const currencies = grouped(legs, ["asset"], ["netUnits", "netUsd"]);
+  const cashFlows = (cash.data ?? []).filter(selected).map((r) => ({
+    ...r,
+    [r.kind === "deposit" ? "depositUsd" : "withdrawUsd"]: r.amount,
+  }));
+  const days = grouped(
+    [...trades, ...cashFlows],
+    ["period"],
+    [...executionFields, "depositUsd", "withdrawUsd"],
+  ).sort((a, b) => String(a.period).localeCompare(String(b.period)));
+  const detailQuery = new URLSearchParams({ from, to, login, symbol });
+  for (const g of groups) detailQuery.append("groups", g);
+  const loading = readers.some((r) => r.loading),
+    error = readers.find((r) => r.error)?.error;
+
+  return {
+    assetOptions,
+    scope,
+    refresh,
+    loading,
+    error,
+    trades,
+    openPositions,
+    accountBalances,
+    symbolExposure,
+    legs,
+    currencies,
+    cashFlows,
+    days,
+    detailQuery,
+    lp: lp.data ?? [],
+    alertRows: events.data?.rows ?? [],
+    queues: events.data?.queues ?? {},
+    closing: (closing.data ?? []).filter(
+      (r) => (!login || r.login === login) && (!symbol || r.symbol === symbol),
+    ),
+  };
+}
+export type LiveLedger = ReturnType<typeof useLiveLedger>;

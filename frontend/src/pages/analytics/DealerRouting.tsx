@@ -1,3 +1,4 @@
+import { grouped } from "./liveDealer";
 import {
   App,
   Form,
@@ -12,6 +13,8 @@ import {
   Tabs,
   Table,
 } from "antd";
+import { dataMode } from "../../api/mode";
+import { dataTable } from "./liveLedgerPanels";
 import { useState } from "react";
 import { useResource, write, messageOf } from "../../api/client";
 import type { Row } from "../../api/types";
@@ -177,6 +180,104 @@ function DateFields({
     </>
   );
 }
+function LiveRoutingReport({
+  today,
+  gateway,
+}: {
+  today: string;
+  gateway: boolean;
+}) {
+  const [from, setFrom] = useState(shortDate(today, 29)),
+    [to, setTo] = useState(today);
+  const resource = useResource<Row[]>(
+    from && to && from <= to
+      ? "/mt5/dealer/" +
+          (gateway ? "gateway-fills" : "fills") +
+          "?" +
+          new URLSearchParams({ from, to })
+      : null,
+  );
+  const rows = resource.data ?? [];
+  const split = rows.map((r) => ({
+    ...r,
+    realisedA: r.pnlUsd == null ? null : Number(r.pnlUsd) * Number(r.fractionA),
+    realisedB:
+      r.pnlUsd == null ? null : Number(r.pnlUsd) * (1 - Number(r.fractionA)),
+  }));
+  return (
+    <ReportBlock title={gateway ? "MT5 网关标记成交" : "每日已实现盈亏对账"}>
+      <div className="balance-filter-line">
+        <DateFields
+          from={from}
+          to={to}
+          change={(a, b) => {
+            setFrom(a);
+            setTo(b);
+          }}
+        />
+      </div>
+      <Failure error={resource.error} />
+      {gateway ? (
+        <>
+          <p>
+            {t("按成交网关字段统计。网关申报手数为零时，实际对冲量待核实。")}
+          </p>
+          {dataTable("gateway-fills", rows, [
+            "day",
+            "gateway",
+            "symbol",
+            "executions",
+            "lots",
+            "gatewayLots",
+          ])}
+        </>
+      ) : (
+        <>
+          <p>
+            {t(
+              "A/B 按当前有效规则试算。源库缺少历史实际分配及 LP 日结盈亏，残差留空。",
+            )}
+          </p>
+          {dataTable(
+            "live-reconciliation",
+            grouped(
+              split,
+              ["period"],
+              ["trades", "pnlUsd", "realisedA", "realisedB"],
+            ),
+            [
+              "period",
+              "trades",
+              "pnlUsd",
+              "realisedA",
+              "realisedB",
+              "lpPnl",
+              "residual",
+            ],
+          )}
+          {dataTable(
+            "live-attribution",
+            grouped(
+              split,
+              ["period", "server", "coreSymbol", "book"],
+              ["trades", "pnlUsd", "realisedA", "realisedB"],
+            ),
+            [
+              "period",
+              "server",
+              "coreSymbol",
+              "book",
+              "trades",
+              "pnlUsd",
+              "realisedA",
+              "realisedB",
+            ],
+          )}
+        </>
+      )}
+    </ReportBlock>
+  );
+}
 function ReconView({ today }: { today: string }) {
   const a = useResource<Capture>(base + "ab-recon"),
     b = useResource<Row[]>(base + "ab-daily");
@@ -306,7 +407,16 @@ function localSnapshotExport(r: Row): string[][] {
   );
 }
 function Snapshots({ today }: { today: string }) {
-  const data = useResource<Capture>(base + "ab-snapshots");
+  const live = dataMode() === "live";
+  const data = useResource<Capture>(live ? null : base + "ab-snapshots");
+  const headers = live
+    ? [
+        ..."时间|生效时间|来源|操作|服务器|交易账号|姓名|邮箱|原组别|新组别|采集组别|操作说明|原 A %|新 A %|方向|结转手数|锚点浮动|操作人|备注|状态|采集时间|账户快照时间|币种|权益|余额|信用|浮动盈亏|美元汇率|权益 USD|余额 USD|信用 USD|浮动 USD|持仓数".split(
+          "|",
+        ),
+        ...positions.map(([, l]) => l),
+      ]
+    : (data.data?.headers ?? []);
   const [q, set] = useState({
     from: shortDate(today, 29),
     to: today,
@@ -338,7 +448,17 @@ function Snapshots({ today }: { today: string }) {
         (!q.server || r.server === q.server) &&
         (!q.type || r.triggerType === q.type) &&
         (!q.groups.length || q.groups.includes(group)) &&
-        (!q.book || q.book === groupBook(group)) &&
+        (!q.book ||
+          q.book ===
+            (live
+              ? r.fractionAfter == null
+                ? ""
+                : Number(r.fractionAfter) === 0
+                  ? "b"
+                  : Number(r.fractionAfter) === 1
+                    ? "a"
+                    : "hybrid"
+              : groupBook(group))) &&
         (!q.open || Number(r.positionsCount) > 0) &&
         (["login", "name", "email"] as const).every((k) =>
           String(r[k] ?? "")
@@ -353,7 +473,7 @@ function Snapshots({ today }: { today: string }) {
       operation: (r.exportRows as string[][])?.[0]?.[11] ?? "—",
     }));
   function exportSnaps(all: boolean) {
-    const header = (data.data?.headers ?? []).slice(0, all ? undefined : 33);
+    const header = headers.slice(0, all ? undefined : 33);
     const values = records
       .flatMap((r) => {
         const lines = r.exportRows as string[][];
@@ -508,7 +628,7 @@ function Snapshots({ today }: { today: string }) {
       >
         {detail && (
           <>
-            {(data.data?.headers ?? []).slice(0, 33).map((h, i) => (
+            {headers.slice(0, 33).map((h, i) => (
               <div key={h} className="snap-detail">
                 <span>{t(h)}</span>
                 <b>{(detail.exportRows as string[][])[0][i] || "—"}</b>
@@ -524,8 +644,13 @@ function Snapshots({ today }: { today: string }) {
 export default function DealerRouting({ editable }: { editable: boolean }) {
   const [tab, setTab] = useState("rules"),
     [version, reload] = useState(0);
-  const threshold = useResource<Capture>(base + "lp-alert-thresholds");
-  const opts = useResource<{ to: string }>("/reports/hub-clients/periods");
+  const live = dataMode() === "live";
+  const threshold = useResource<Capture>(
+    live ? null : base + "lp-alert-thresholds",
+  );
+  const opts = useResource<{ to: string }>(
+    live ? "/mt5/country-analysis/options" : "/reports/hub-clients/periods",
+  );
   return (
     <div className="balance-report dealer-risk">
       <div className="balance-heading">
@@ -561,23 +686,32 @@ export default function DealerRouting({ editable }: { editable: boolean }) {
         {tab === "rules" ? (
           <Routing editable={editable} dealer />
         ) : tab === "logs" || tab === "events" ? (
-          <HistoryView carry={tab === "events"} editable={editable} />
+          <>
+            <HistoryView carry={tab === "events"} editable={editable} />
+            {live && tab === "logs" && opts.data && (
+              <LiveRoutingReport today={opts.data.to} gateway />
+            )}
+          </>
         ) : (
           opts.data &&
           (tab === "snap" ? (
             <Snapshots today={opts.data.to} />
+          ) : live ? (
+            <LiveRoutingReport today={opts.data.to} gateway={false} />
           ) : (
             <ReconView today={opts.data.to} />
           ))
         )}
       </div>
       <Failure error={threshold.error ?? opts.error} />
-      <ReportBlock
-        title="LP 告警阈值"
-        actions={<Button onClick={threshold.reload}>{t("刷新")}</Button>}
-      >
-        <DealerTable rows={threshold.data?.rows ?? []} columns={thresholds} />
-      </ReportBlock>
+      {!live && (
+        <ReportBlock
+          title="LP 告警阈值"
+          actions={<Button onClick={threshold.reload}>{t("刷新")}</Button>}
+        >
+          <DealerTable rows={threshold.data?.rows ?? []} columns={thresholds} />
+        </ReportBlock>
+      )}
     </div>
   );
 }
@@ -637,8 +771,10 @@ function HistoryView({
                   : v;
         }
         await write(
-          path + "/" + row.id + "?revision=" + row.revision,
-          "PUT",
+          row.id == null
+            ? path
+            : path + "/" + row.id + "?revision=" + row.revision,
+          row.id == null ? "POST" : "PUT",
           change,
         );
       } else
@@ -657,8 +793,22 @@ function HistoryView({
   return (
     <ReportBlock
       title={carry ? "带仓转事件" : "账号 STP 记录"}
-      actions={exportButton(carry ? "ab-events" : "stp-logs", columns, rows)}
+      actions={
+        <Space>
+          {editable && dataMode() === "live" && (
+            <Button onClick={() => setEditing({})}>{t("新增")}</Button>
+          )}
+          {exportButton(carry ? "ab-events" : "stp-logs", columns, rows)}
+        </Space>
+      }
     >
+      {dataMode() === "live" && (
+        <p>
+          {t(
+            "此处登记手工确认的归因记录。有交易账号的变更会保存当时的账户及持仓快照。",
+          )}
+        </p>
+      )}
       <Failure error={data.error} retry={data.reload} />
       <Table<Row>
         rowKey="id"
@@ -700,7 +850,13 @@ function HistoryView({
       {editing && (
         <Modal
           open
-          title={t(carry ? "编辑带仓转事件" : "编辑 STP 记录")}
+          title={t(
+            editing.id == null
+              ? "新增"
+              : carry
+                ? "编辑带仓转事件"
+                : "编辑 STP 记录",
+          )}
           onCancel={() => setEditing(undefined)}
           footer={null}
         >
@@ -711,7 +867,10 @@ function HistoryView({
               ...Object.fromEntries(
                 fields
                   .filter(([k]) => k.startsWith("fraction"))
-                  .map(([k]) => [k, Number(editing[k]) * 100]),
+                  .map(([k]) => [
+                    k,
+                    editing[k] == null ? undefined : Number(editing[k]) * 100,
+                  ]),
               ),
               ...Object.fromEntries(
                 fields

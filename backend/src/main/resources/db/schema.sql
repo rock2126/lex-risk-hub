@@ -170,6 +170,14 @@ CREATE TABLE IF NOT EXISTS `demo_attribution_snapshot` (
   `payload` json NOT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS live_attribution_record (
+  record_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(16) NOT NULL,
+  revision BIGINT NOT NULL DEFAULT 1,
+  definition JSON NOT NULL,
+  deleted BOOLEAN NOT NULL DEFAULT FALSE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS live_attribution_snapshot LIKE demo_attribution_snapshot;
 CREATE TABLE IF NOT EXISTS `demo_import` (
   `dataset` varchar(80) NOT NULL,
   `sha256` char(64) NOT NULL,

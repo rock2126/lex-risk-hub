@@ -74,6 +74,9 @@ def check_extra_reads(api):
     scope = "?scope=%5B%22%22%2C%22%22%2C%22%22%5D"
     dates = "&from=2026-11-25&to=2026-12-01"
     special = {
+        **{"/mt5/dealer/" + kind: "?mode=live" + dates for kind in ("fills", "gateway-fills", "cash")},
+        **{"/mt5/dealer/" + kind: "?mode=live" for kind in ("accounts", "positions", "eod")},
+        "/mt5/dealer/search": "?mode=live&term=7",
         "/mt5/country-analysis/options": "?mode=live",
         "/mt5/country-analysis/facts": "?mode=live" + dates,
         "/reports/hub-currency/symbols": scope,

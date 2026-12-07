@@ -99,6 +99,34 @@ def verify_linked_and_dormant(api, mysql):
     print("Passed: linked accounts, USD/USC bonus, historical dormancy and incomplete window")
 
 
+def verify_dealer_reports(api):
+    window = "?mode=live&from=2026-01-06&to=2026-01-06"
+    fills = api.request("/mt5/dealer/fills" + window + "&login=7")
+    assert len(fills) == 1 and fills[0]["pnlUsd"] == -44
+    assert fills[0]["book"] == "b" and fills[0]["server"]
+    positions = api.request("/mt5/dealer/positions?mode=live")
+    assert any(row["netUnits"] < 0 for row in positions)
+    path = "/routing-rules/attribution/events"
+    record = dict(login=7, direction="B2A", transferredLots=1, fractionAfter=1,
+                  eventTime="2026-01-06 10:00:00", note="fixture")
+    api.request(path + "?mode=live", "POST", record)
+    rows = api.request(path + "?mode=live")
+    assert len(rows) == 1
+    row = rows[0]
+    target = path + "/" + str(row["id"]) + "?mode=live&revision="
+    api.request(target + "1", "PUT", {"fractionAfter": 0.5})
+    api.request(target + "1", "DELETE", expected=409)
+    api.request(target + "2", "DELETE")
+    assert not api.request(path + "?mode=live")
+    snapshots = api.request("/reports/hub-abadmin/local-snapshots?mode=live")
+    assert [r["triggerAction"] for r in snapshots] == ["delete", "update", "create"]
+    assert all(r["positionsCount"] and r["groupAtCapture"] == "real" for r in snapshots)
+    assert not api.request("/reports/hub-abadmin/local-snapshots?mode=demo")
+    api.request(path + "?mode=live", "POST", dict(record, login=999999), expected=400)
+    assert not api.request(path + "?mode=live")
+    print("Passed: Live dealer ledger, attribution revisions, snapshots, rollback and mode isolation")
+
+
 def run():
     name = "finctra-snapshot-test-" + secrets.token_hex(4)
     password = secrets.token_urlsafe()
@@ -143,7 +171,7 @@ def run():
                 raise AssertionError(result.stderr.strip())
             return result
 
-        eventually(lambda: mysql("SELECT 1", False).returncode == 0)
+        eventually(lambda: mysql("SELECT 1", False).returncode == 0, timeout=150)
         mysql((ROOT / "tests/mt5_snapshot_fixture.sql").read_text())
         db_port = (
             subprocess.check_output(["docker", "port", name, "3306/tcp"], text=True)
@@ -312,6 +340,7 @@ def run():
                 assert len(api.request(balance + "rows/csv" + scoped + "&layout=console")) == 2
             assert api.request(balance + "rows" + query + "&book=a")["total"] == 0
             verify_linked_and_dormant(api, mysql)
+            verify_dealer_reports(api)
             print(
                 "Passed: SELECT-only MT5, UTC conversion, baseline, incremental rule alert, failure rollback, restart deduplication and mode isolation"
             )

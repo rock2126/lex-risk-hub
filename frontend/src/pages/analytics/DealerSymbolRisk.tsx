@@ -1,3 +1,5 @@
+import { dataMode } from "../../api/mode";
+import { symbolRows, shiftDay, type DealerFact } from "./liveDealer";
 import { Button } from "antd";
 import { useState } from "react";
 import { t } from "../../i18n/locale";
@@ -101,7 +103,43 @@ function exportRows(rows: Row[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export default function DealerSymbolRisk(access: ProfileAccess) {
-  const data = useResource<Scopes>("/reports/hub-symrisk/dealer-scopes");
+  const live = dataMode() === "live";
+  const data = useResource<Scopes>(
+    live ? null : "/reports/hub-symrisk/dealer-scopes",
+  );
+  const options = useResource<{
+    servers: string[];
+    groups: string[];
+    offsetMinutes: number;
+    asOf: string;
+  }>(live ? "/reports/hub-balance/options" : null);
+  const end = options.data
+    ? new Date(
+        Date.parse(options.data.asOf) + options.data.offsetMinutes * 60000,
+      )
+        .toISOString()
+        .slice(0, 13)
+    : "";
+  const today = end.slice(0, 10);
+  const native = useResource<DealerFact[]>(
+    live ? "/mt5/dealer/positions" : null,
+  );
+  const fills = useResource<DealerFact[]>(
+    today
+      ? "/mt5/dealer/fills?hourly=true&from=" +
+          shiftDay(today, -1) +
+          "&to=" +
+          today
+      : null,
+  );
+  const ready = live ? native.data && fills.data : data.data;
+  const refresh = () => {
+    data.reload();
+    native.reload();
+    fills.reload();
+    options.reload();
+  };
+
   const scopes = data.data ?? {};
   const [server, setServer] = useState(""),
     [category, setCategory] = useState(""),
@@ -111,7 +149,18 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
   const [sort, setSort] = useState("netNotionalUsd"),
     [desc, setDesc] = useState(true),
     [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const all = scopedRows(scopes, server, groups, book);
+  const scope = (r: DealerFact) =>
+    (!server || r.server === server) &&
+    (!groups.length || groups.includes(r.group)) &&
+    (!book || r.book === book);
+  const all = live
+    ? symbolRows(
+        (native.data ?? []).filter(scope),
+        (fills.data ?? []).filter(
+          (r) => scope(r) && String(r.period).startsWith(today),
+        ),
+      )
+    : scopedRows(scopes, server, groups, book);
   const rows = all
     .filter(
       (r) =>
@@ -135,19 +184,77 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
     )
     .slice(0, 15);
   const keys = Object.keys(scopes).map((k) => k.split("|"));
-  const groupOptions = keys
-    .filter(([s, g]) => s === server && g)
-    .map((k) => k[1])
-    .sort();
-  const history = useDealerHistory(server, category || symbol ? rows.map(r=>String(r.symbol)) : undefined);
+  const groupOptions = live
+    ? (options.data?.groups ?? [])
+    : keys
+        .filter(([s, g]) => s === server && g)
+        .map((k) => k[1])
+        .sort();
+  const demoHistory = useDealerHistory(
+    server,
+    category || symbol ? rows.map((r) => String(r.symbol)) : undefined,
+    !live,
+  );
+  const hours = Array.from({ length: end ? 24 : 0 }, (_, i) =>
+    new Date(Date.parse(end + ":00:00Z") - (23 - i) * 3600000)
+      .toISOString()
+      .slice(0, 13),
+  );
+  const hourly = new Map(hours.map((at) => [at, [0, 0]]));
+  for (const r of fills.data ?? []) {
+    const value = hourly.get(String(r.period).slice(0, 13));
+    if (
+      !value ||
+      r.pnlUsd == null ||
+      !scope(r) ||
+      (category && category !== r.category) ||
+      (symbol && symbol !== r.symbol)
+    )
+      continue;
+    value[0] += Number(r.pnlUsd) * r.fractionA;
+    value[1] += Number(r.pnlUsd) * (1 - r.fractionA);
+  }
+  const history = live
+    ? [
+        "过去24小时已实现盈亏（按当前 A/B 比例试算）",
+        "服务器过去24小时已实现盈亏",
+      ].map((title, i) => ({
+        id: i ? "srvpnl" : "abpnl",
+        title: t(title),
+        width: 6,
+        height: 9,
+        content: (
+          <FinanceSeries
+            title={t(title)}
+            labels={hours.map((h) => h.slice(11) + ":00")}
+            series={(i
+              ? [options.data?.servers[0] ?? "MT5"]
+              : ["A Book", "B Book"]
+            ).map((name, j) => ({
+              name,
+              values: [...hourly.values()].map(([a, b]) =>
+                i ? a + b : j ? b : a,
+              ),
+              line: true,
+              color: j ? "#35d99b" : "#508bff",
+            }))}
+          />
+        ),
+      }))
+    : demoHistory;
   const sum = (key: string) => total(all, key),
-    day = sum("dayPnlUsd"),
+    day = sum(live ? "realisedUsd" : "dayPnlUsd"),
     net = sum("netNotionalUsd"),
     realised = sum("realisedUsd"),
     floating = sum("unrealisedUsd");
   const cards = [
-    ["品种数", all.length, "当前有持仓的品种", ""],
-    ["今日盈亏合计", amount(day), "公司口径 · 正=公司赚", day],
+    ["品种数", all.length, live ? "有持仓或当日成交" : "当前有持仓的品种", ""],
+    [
+      live ? "今日已实现盈亏" : "今日盈亏合计",
+      amount(day),
+      "公司口径 · 正=公司赚",
+      day,
+    ],
     ["净敞口合计 (USD)", amount(net), "Σ净名义额（多−空）", net],
     [
       "总名义额 gross (USD)",
@@ -207,7 +314,9 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
         <p>{t("按品种的净敞口 / 名义额 / 今日盈亏（跨服务器叠加）")}</p>
         <p>
           {t(
-            "盈亏类为公司口径（正 = 公司赚）。名义额为净敞口 USD，当前 DPM 为今日区间盈亏（公司）除以百万美元成交额。",
+            live
+              ? "盈亏为公司口径，A/B 成交额按当前规则试算。缺少日终估值时，浮动变化与 DPM 留空。"
+              : "盈亏类为公司口径（正 = 公司赚）。名义额为净敞口 USD，当前 DPM 为今日区间盈亏（公司）除以百万美元成交额。",
           )}
         </p>
         <div className="balance-filter-line">
@@ -215,7 +324,9 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
             "服务器筛选",
             "全部服务器",
             server,
-            [...new Set(keys.map((k) => k[0]).filter(Boolean))].sort(),
+            live
+              ? (options.data?.servers ?? [])
+              : [...new Set(keys.map((k) => k[0]).filter(Boolean))].sort(),
             (v) => {
               setServer(v);
               setGroups([]);
@@ -226,7 +337,9 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
             "按品种类别筛选",
             "全部类别",
             category,
-            ["外汇", "金属", "能源", "指数", "加密", "股票", "其他"],
+            live
+              ? [...new Set(all.map((r) => String(r.category)))].sort()
+              : ["外汇", "金属", "能源", "指数", "加密", "股票", "其他"],
             (v) => {
               setCategory(v);
               setSymbol("");
@@ -249,7 +362,7 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
               setGroups(v);
               setSymbol("");
             }}
-            retry={data.reload}
+            retry={refresh}
             {...access}
           />
           <BookFilter
@@ -259,16 +372,19 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
               setSymbol("");
             }}
           />
-          <Button onClick={data.reload}>{t("刷新")}</Button>
-          <Button onClick={() => exportRows(rows)} disabled={!data.data}>
+          <Button onClick={refresh}>{t("刷新")}</Button>
+          <Button onClick={() => exportRows(rows)} disabled={!ready}>
             ⬇ {t("导出 CSV")}
           </Button>
           <div ref={setToolbar} />
         </div>
       </section>
-      <Failure error={data.error} retry={data.reload} />
+      <Failure
+        error={options.error ?? native.error ?? fills.error ?? data.error}
+        retry={refresh}
+      />
       <ReportLayout
-        name="demo-hub-symrisk-overview"
+        name={live ? "live-symbol-risk" : "demo-hub-symrisk-overview"}
         toolbarTarget={toolbar}
         panels={[
           {
@@ -293,7 +409,7 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
                     title={t("全部品种，不随类别或产品筛选")}
                   >
                     <h2>{t(String(label))}</h2>
-                    <strong>{data.data ? value : "—"}</strong>
+                    <strong>{ready ? value : "—"}</strong>
                     <small>{t(String(note))}</small>
                   </article>
                 ))}

@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
 import { Button, Switch } from "antd";
 import { useResource } from "../../api/client";
-import { apiUrl } from "../../api/mode";
+import { buckets, totals, type DealerFact } from "./liveDealer";
+import { downloadTable } from "./dealerTable";
+import { apiUrl, dataMode } from "../../api/mode";
 import type { Page, Row } from "../../api/types";
 import { Failure, ResultTable } from "../../components/Results";
 import ReportLayout from "../../components/ReportLayout";
@@ -25,8 +27,10 @@ const decimal = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-function useLpSection(section: string) {
-  const choices = useResource<Choice[]>(root + "/details?section=" + section);
+function useLpSection(section: string, live: boolean) {
+  const choices = useResource<Choice[]>(
+    live ? null : root + "/details?section=" + section,
+  );
   const id = choices.data?.[0]?.id;
   const rows = useResource<Row[]>(id ? root + "/details/" + id : null);
   return { ...rows, error: choices.error ?? rows.error };
@@ -47,7 +51,7 @@ function LpCards({ rows }: { rows: Row[] }) {
           [
             "NOP 占用率",
             pct(
-              Number(r.nopLimit) > 0
+              r.nop != null && Number(r.nopLimit) > 0
                 ? (Number(r.nop) * 100) / Number(r.nopLimit)
                 : null,
             ),
@@ -61,7 +65,7 @@ function LpCards({ rows }: { rows: Row[] }) {
               <b>{String(r.displayName)}</b>
               <small>
                 <i data-stale={!!r.stale} />
-                {String(r.freshnessSec)}s
+                {r.freshnessSec != null ? String(r.freshnessSec) + "s" : ""}
               </small>
             </header>
             <strong>{amount(r.equity, compact)}</strong>
@@ -82,16 +86,25 @@ export default function NopOverview({
   readProfiles = false,
   writeProfiles = false,
 }: Partial<ProfileAccess>) {
-  const main = useResource<Page<Row>>(root + "/rows?size=200");
-  const cores = useResource<Record<string, Core>>(root + "/core-views");
-  const lps = useLpSection("lp-accounts"),
-    mapping = useLpSection("lp-map-status");
+  const live = dataMode() === "live";
+  const native = useResource<DealerFact[]>(
+    live ? "/mt5/dealer/positions" : null,
+  );
+  const accounts = useResource<Row[]>(live ? "/liquidity" : null);
+  const main = useResource<Page<Row>>(live ? null : root + "/rows?size=200");
+  const cores = useResource<Record<string, Core>>(
+    live ? null : root + "/core-views",
+  );
+  const lps = useLpSection("lp-accounts", live),
+    mapping = useLpSection("lp-map-status", live);
   const [groups, setGroups] = useState<string[]>([]),
     [book, setBook] = useState(""),
     [auto, setAuto] = useState(true),
     [core, setCore] = useState("");
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const refresh = () => {
+    native.reload();
+    accounts.reload();
     main.reload();
     cores.reload();
     lps.reload();
@@ -105,8 +118,37 @@ export default function NopOverview({
   const groupOptions = useResource<{ groups: string[] }>(
     "/reports/hub-balance/options",
   );
-  const names = (lps.data ?? []).map((r) => String(r.displayName));
-  const rows = (main.data?.rows ?? [])
+  const byCore = buckets(native.data ?? [], "coreSymbol");
+  const nativeRows: Row[] = Array.from(byCore, ([coreSymbol, items]) => {
+    const expectedAUnits = items.reduce(
+      (v, p) => v + Number(p.netUnits) * Number(p.fractionA),
+      0,
+    );
+    const serverNetUnits = totals(items, "netUnits");
+    return {
+      coreSymbol,
+      expectedAUnits,
+      serverNetUnits,
+      byServer: [
+        {
+          platform: "mt5",
+          server: items[0].server,
+          expectedAUnits,
+          clientNetUnits: serverNetUnits,
+        },
+      ],
+    };
+  });
+  const lpRows = live
+    ? (accounts.data ?? []).map((r): Row => ({
+        lpKey: r.id,
+        displayName: r.label,
+        equity: r.snapshotEquity ?? r.manualCurrent,
+        marginUsedPct: r.marginUtilPct,
+      }))
+    : (lps.data ?? []);
+  const names = lpRows.map((r) => String(r.displayName));
+  const rows = (live ? nativeRows : (main.data?.rows ?? []))
     .map(
       (r) =>
         ({
@@ -132,11 +174,18 @@ export default function NopOverview({
     {},
   );
   function detail(row: Row) {
-    const positions = cores.data?.[String(row.coreSymbol)]?.positions ?? [];
+    const positions = live
+      ? (byCore.get(String(row.coreSymbol)) ?? []).map((r): Row => ({
+          ...r,
+          longLots: r.side === "buy" ? r.lots : 0,
+          shortLots: r.side === "sell" ? r.lots : 0,
+          netLots: (r.side === "buy" ? 1 : -1) * Number(r.lots),
+        }))
+      : (cores.data?.[String(row.coreSymbol)]?.positions ?? []);
     const subset = positions.filter(
       (r) =>
         (!groups.length || groups.includes(String(r.group))) &&
-        (!book || groupBook(String(r.group)) === book),
+        (!book || (live ? r.book : groupBook(String(r.group))) === book),
     );
     return (
       <div className="report-row-details">
@@ -203,6 +252,11 @@ export default function NopOverview({
             "主表、LP 卡和映射提示按整个 broker 汇总。组别和 A/B Book 筛选仅应用于展开行里的「A-book 对冲持仓」明细。",
           )}
         </p>
+        {live && (
+          <p>
+            {t("应对冲量按当前路由计算。LP 净持仓缺少源记录时，差额留空。")}
+          </p>
+        )}
         <div className="balance-filter-line">
           <BalanceGroups
             label="对冲持仓明细筛选"
@@ -224,14 +278,38 @@ export default function NopOverview({
             {t("自动刷新（每 1 分钟）")}
           </label>
           <Button onClick={refresh}>{t("立即刷新")}</Button>
-          <Button href={apiUrl(root + "/overview.csv")}>
+          <Button
+            href={live ? undefined : apiUrl(root + "/overview.csv")}
+            onClick={
+              live
+                ? () =>
+                    downloadTable(
+                      "mt5-nop",
+                      [
+                        ["coreSymbol", "Core 品种"],
+                        ["expectedAUnits", "按当前规则应对冲"],
+                        ["serverNetUnits", "全服净单位"],
+                        ["diffUnits", "LP 差额"],
+                      ],
+                      rows,
+                    )
+                : undefined
+            }
+          >
             ⬇ {t("导出 CSV")}
           </Button>
           <div ref={setToolbar} />
         </div>
       </div>
       <Failure
-        error={main.error ?? cores.error ?? lps.error ?? mapping.error}
+        error={
+          native.error ??
+          accounts.error ??
+          main.error ??
+          cores.error ??
+          lps.error ??
+          mapping.error
+        }
         retry={refresh}
       />
       {Object.keys(notices).length > 0 && (
@@ -254,7 +332,7 @@ export default function NopOverview({
         </div>
       )}
       <ReportLayout
-        name="demo-nop"
+        name={live ? "live-nop" : "demo-nop"}
         toolbarTarget={toolbar}
         panels={[
           {
@@ -263,7 +341,11 @@ export default function NopOverview({
             width: 12,
             height: 4,
             fitSummary: true,
-            content: <LpCards rows={lps.data ?? []} />,
+            content: lpRows.length ? (
+              <LpCards rows={lpRows} />
+            ) : (
+              <p>{t("暂无已配置的 LP 账户")}</p>
+            ),
           },
           {
             id: "table",
@@ -340,7 +422,13 @@ export default function NopOverview({
                 ]}
               />
             ) : (
-              <p>{t("点击某个 core 行")}</p>
+              <p>
+                {t(
+                  live
+                    ? "MT5 快照缺少逐品种 LP 持仓历史，无法计算 Diff。"
+                    : "点击某个 core 行",
+                )}
+              </p>
             ),
           },
         ]}

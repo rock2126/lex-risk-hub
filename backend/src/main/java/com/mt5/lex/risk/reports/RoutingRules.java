@@ -174,6 +174,16 @@ public class RoutingRules {
       @RequestParam(defaultValue = "") String group,
       @RequestParam(defaultValue = "") String security,
       @RequestParam(defaultValue = "") String symbol) {
+    return resolve(list(), server, login, group, security, symbol);
+  }
+
+  public static Match resolve(
+      List<Version> rules,
+      String server,
+      Long login,
+      String group,
+      String security,
+      String symbol) {
     String core = symbol.strip().toUpperCase(Locale.ROOT).split("[.#]", 2)[0];
     if (security.isBlank()) {
       security =
@@ -186,7 +196,7 @@ public class RoutingRules {
             default -> "Forex";
           };
     }
-    for (var version : list()) {
+    for (var version : rules) {
       var r = version.rule;
       if (r.enabled
           && (r.server == null || r.server.isBlank() || r.server.equalsIgnoreCase(server))
@@ -200,7 +210,7 @@ public class RoutingRules {
   }
 
   /** A literal backslash separates MT5 group components. Only * and ? are wildcards. */
-  private boolean match(String pattern, String value) {
+  private static boolean match(String pattern, String value) {
     if (pattern == null || pattern.isBlank()) return true;
     String mask = pattern.strip().toLowerCase(Locale.ROOT);
     String text = value.toLowerCase(Locale.ROOT);

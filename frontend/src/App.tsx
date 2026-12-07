@@ -1,4 +1,4 @@
-import TradingPageTitle from "./components/TradingPageTitle";
+import LiveLedgerWorkspace from "./pages/analytics/LiveLedgerWorkspace";
 import BalanceReport from "./pages/analytics/BalanceReport";
 import DealerRouting from "./pages/analytics/DealerRouting";
 import DealerPeriodReport from "./pages/analytics/DealerPeriodReport";
@@ -9,7 +9,7 @@ import type { Rule, RuleSchema } from "./api/types";
 import { TradingReportContext } from "./components/Results";
 import Brand from "./components/Brand";
 import RuleFamilyNavigation from "./components/RuleFamilyNavigation";
-import Routing from "./pages/admin/Routing";
+
 import { t } from "./i18n/locale";
 import Liquidity from "./pages/Liquidity";
 import Roles from "./pages/Roles";
@@ -341,27 +341,59 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         page =
           mode === "live" && route === "hub-account" ? (
             <LiveAccount key={locationRoute} search={routeSearch} />
-          ) : mode === "live" && route === "hub-abadmin" ? (
-            <>
-              <TradingPageTitle route={route} />
-              <div className="panel">
-                <Routing editable={session.permissions.includes("ROUTING_WRITE")} />
-              </div>
-            </>
-          ) : mode === "live" && route === "hub-country" ? (
-            <DealerPeriodReport kind="country" readProfiles={session.permissions.includes("SETTING_READ")} writeProfiles={session.permissions.includes("SETTING_WRITE")} />
+          ) : route === "hub-abadmin" ? (
+            <DealerRouting
+              editable={session.permissions.includes("ROUTING_WRITE")}
+            />
+          ) : route === "hub-nop" && (mode === "live" || !routeSearch) ? (
+            <NopOverview
+              readProfiles={session.permissions.includes("SETTING_READ")}
+              writeProfiles={session.permissions.includes("SETTING_WRITE")}
+            />
+          ) : route === "hub-symrisk" && (mode === "live" || !routeSearch) ? (
+            <DealerSymbolRisk
+              readProfiles={session.permissions.includes("SETTING_READ")}
+              writeProfiles={session.permissions.includes("SETTING_WRITE")}
+            />
+          ) : ["hub-sympnl", "hub-recent", "hub-country"].includes(route) &&
+            (mode === "live" || !routeSearch) ? (
+            <DealerPeriodReport
+              key={route}
+              kind={
+                route === "hub-country"
+                  ? "country"
+                  : route === "hub-recent"
+                    ? "recent"
+                    : "symbol"
+              }
+              readProfiles={session.permissions.includes("SETTING_READ")}
+              writeProfiles={session.permissions.includes("SETTING_WRITE")}
+            />
+          ) : route === "hub-clients" && (mode === "live" || !routeSearch) ? (
+            <ClientOverview
+              readProfiles={session.permissions.includes("SETTING_READ")}
+              writeProfiles={session.permissions.includes("SETTING_WRITE")}
+            />
+          ) : mode === "live" &&
+            [
+              "hub-risk",
+              "hub-currency",
+              "hub-daily",
+              "hub-open",
+              "hub-report",
+              "hub-eodpos",
+            ].includes(route) ? (
+            <LiveLedgerWorkspace
+              key={locationRoute}
+              route={route}
+              search={routeSearch}
+              alerts={canOpen(session, "alerts")}
+              editLp={session.permissions.includes("LP_WRITE")}
+              readProfiles={session.permissions.includes("SETTING_READ")}
+              writeProfiles={session.permissions.includes("SETTING_WRITE")}
+            />
           ) : mode === "live" && liveReports[route] ? (
             <LiveReport key={route} dataset={route} />
-          ) : mode === "demo" && route === "hub-abadmin" ? (
-            <DealerRouting editable={session.permissions.includes("ROUTING_WRITE")} />
-          ) : mode === "demo" && route === "hub-nop" && !routeSearch ? (
-            <NopOverview readProfiles={session.permissions.includes("SETTING_READ")} writeProfiles={session.permissions.includes("SETTING_WRITE")} />
-          ) : mode === "demo" && route === "hub-symrisk" && !routeSearch ? (
-            <DealerSymbolRisk readProfiles={session.permissions.includes("SETTING_READ")} writeProfiles={session.permissions.includes("SETTING_WRITE")} />
-          ) : mode === "demo" && ["hub-sympnl","hub-recent","hub-country"].includes(route) && !routeSearch ? (
-            <DealerPeriodReport key={route} kind={route === "hub-country" ? "country" : route === "hub-recent" ? "recent" : "symbol"} readProfiles={session.permissions.includes("SETTING_READ")} writeProfiles={session.permissions.includes("SETTING_WRITE")} />
-          ) : mode === "demo" && route === "hub-clients" && !routeSearch ? (
-            <ClientOverview readProfiles={session.permissions.includes("SETTING_READ")} writeProfiles={session.permissions.includes("SETTING_WRITE")} />
           ) : mode === "demo" && titles[route] ? (
             <Reports
               search={routeSearch}
@@ -538,7 +570,11 @@ export default function App() {
   return (
     <ConfigProvider
       locale={{ zh: zhCN, en: enUS }[language]}
-      spin={{ indicator: <span className="api-loading-indicator" aria-hidden="true" /> }}
+      spin={{
+        indicator: (
+          <span className="api-loading-indicator" aria-hidden="true" />
+        ),
+      }}
       theme={{
         algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: {

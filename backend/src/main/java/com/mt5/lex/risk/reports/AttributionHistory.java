@@ -46,11 +46,38 @@ public class AttributionHistory {
     }
   }
 
+  private String records() {
+    if (mode.name().equals("LIVE")) {
+      mode.requireSource(103);
+      return "live_attribution_record";
+    }
+    return "demo_attribution_record";
+  }
+
+  @PostMapping
+  public void create(@PathVariable String kind, @RequestBody ObjectNode changes, Principal actor) {
+    mode.require("LIVE");
+    mode.requireSource(103);
+    var row = mapper.createObjectNode();
+    validate(kind, changes, row);
+    row.put("source", "manual").put("createdBy", actor.getName());
+    jdbc.update(
+        "INSERT INTO live_attribution_record(kind,definition) VALUES(?,?)", kind, row.toString());
+    long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    row.put("id", id);
+    jdbc.update(
+        "UPDATE live_attribution_record SET definition=? WHERE record_id=?", row.toString(), id);
+    snapshots.capture(kind, null, row, false, actor.getName());
+    audit.record(actor.getName(), "attribution." + kind + ".create", id);
+  }
+
   @GetMapping
   public List<ObjectNode> rows(@PathVariable String kind) {
-    mode.require("DEMO");
+
     return jdbc.query(
-        "SELECT definition,revision FROM demo_attribution_record WHERE kind=? AND deleted=FALSE"
+        "SELECT definition,revision FROM "
+            + records()
+            + " WHERE kind=? AND deleted=FALSE"
             + " ORDER BY COALESCE(definition->>'$.eventTime',definition->>'$.effectiveFrom')"
             + " DESC,record_id DESC",
         (rs, i) -> parse(rs.getString(1)).put("revision", rs.getLong(2)),
@@ -73,7 +100,9 @@ public class AttributionHistory {
   private ObjectNode record(String kind, long id) {
     var values =
         jdbc.query(
-            "SELECT definition FROM demo_attribution_record WHERE kind=? AND record_id=? AND"
+            "SELECT definition FROM "
+                + records()
+                + " WHERE kind=? AND record_id=? AND"
                 + " deleted=FALSE",
             (rs, i) -> parse(rs.getString(1)),
             kind,
@@ -89,9 +118,15 @@ public class AttributionHistory {
       @RequestParam long revision,
       @RequestBody ObjectNode changes,
       Principal actor) {
-    mode.require("DEMO");
+
     var previous = record(kind, id);
     var row = previous.deepCopy();
+    validate(kind, changes, row);
+    commit(kind, id, revision, row, false, actor);
+    snapshots.capture(kind, previous, row, false, actor.getName());
+  }
+
+  private void validate(String kind, ObjectNode changes, ObjectNode row) {
     var isEvent = kind.equals("events");
     var keys = new HashSet<>(List.of("server", "login", "groupPattern", "symbolPattern", "note"));
     keys.addAll(
@@ -122,8 +157,6 @@ public class AttributionHistory {
       time(row.get("effectiveTo"));
       require(row.path("effectiveFrom").asText().compareTo(row.path("effectiveTo").asText()) <= 0);
     }
-    commit(kind, id, revision, row, false, actor);
-    snapshots.capture(kind, previous, row, false, actor.getName());
   }
 
   @DeleteMapping("/{id}")
@@ -132,7 +165,7 @@ public class AttributionHistory {
       @PathVariable long id,
       @RequestParam long revision,
       Principal actor) {
-    mode.require("DEMO");
+
     var previous = record(kind, id);
     commit(kind, id, revision, null, true, actor);
     snapshots.capture(kind, previous, null, true, actor.getName());
@@ -141,7 +174,9 @@ public class AttributionHistory {
   private void commit(
       String kind, long id, long revision, ObjectNode row, boolean deleted, Principal actor) {
     if (jdbc.update(
-            "UPDATE demo_attribution_record SET"
+            "UPDATE "
+                + records()
+                + " SET"
                 + " definition=COALESCE(?,definition),deleted=?,revision=revision+1 WHERE kind=?"
                 + " AND record_id=? AND revision=? AND deleted=FALSE",
             row == null ? null : row.toString(),

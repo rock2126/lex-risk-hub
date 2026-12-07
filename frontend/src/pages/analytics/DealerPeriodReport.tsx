@@ -26,6 +26,7 @@ import {
 import FinanceSeries from "./FinanceSeries";
 import "./dealerRisk.css";
 import { dataMode } from "../../api/mode";
+import { periodFacts, type DealerFact } from "./liveDealer";
 import { liveCountry, type CountrySnapshot } from "./liveCountry";
 
 type Kind = "symbol" | "recent" | "country";
@@ -110,6 +111,7 @@ function PeriodView({
     symbols: [] as string[],
     search: "",
   };
+  if (live && defaults.from < source.from) defaults.from = source.from;
   const [draft, setDraft] = useState(defaults),
     [query, setQuery] = useState(defaults),
     [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
@@ -131,7 +133,11 @@ function PeriodView({
   for (const key of ["groups", "symbols", "countries"] as const)
     for (const v of query[key]) params.append(key, v);
   const facts = useResource<Row[]>(
-    live ? null : "/reports/hub-clients/periods/report-facts?" + params,
+    live
+      ? country
+        ? null
+        : "/mt5/dealer/fills?" + params
+      : "/reports/hub-clients/periods/report-facts?" + params,
   );
   const global =
     !query.server &&
@@ -170,9 +176,13 @@ function PeriodView({
       ? "/reports/dealer-capture?name=country-daily-history"
       : null,
   );
-  const raw = facts.data ?? [];
+  const raw = live
+    ? periodFacts((facts.data ?? []) as DealerFact[], query).filter(
+        (r) => r.pnlUsd != null,
+      )
+    : (facts.data ?? []);
   const snapshot = useResource<CountrySnapshot>(
-    live ? "/mt5/country-analysis/facts?" + params : null,
+    live && country ? "/mt5/country-analysis/facts?" + params : null,
   );
   const native =
     live && snapshot.data
@@ -368,7 +378,7 @@ function PeriodView({
         ]
       : [
           ["品种数", rows.length],
-          ["总盈亏 (公司口径)", money(sum(rows, "intervalPnlUsd"))],
+          ["总盈亏 (公司口径)", money(sum(rows, pnlKey))],
           ["最赚品种", best ? best.symbol + " " + money(best.pnlUsd) : "—"],
           ["最亏品种", worst ? worst.symbol + " " + money(worst.pnlUsd) : "—"],
         ];
@@ -412,7 +422,9 @@ function PeriodView({
                         ]
                       : [
                           "所选期间内的品种",
-                          "公司口径 · 平仓盈亏加浮动变化",
+                          live
+                            ? "公司口径 · 已折算 USD 的平仓净盈亏"
+                            : "公司口径 · 平仓盈亏加浮动变化",
                           "按平仓盈亏排序",
                           "按平仓盈亏排序",
                         ])[i],
@@ -497,7 +509,11 @@ function PeriodView({
         "table",
         country ? "国家明细" : "品种盈亏明细",
         rows,
-        country ? visibleCountryCols : symbolCols,
+        country
+          ? visibleCountryCols
+          : live
+            ? symbolCols.filter(([k]) => !["intervalPnlUsd", "dpm"].includes(k))
+            : symbolCols,
         12,
         country ? (
           <Button onClick={() => csv("countries", rows, visibleCountryCols)}>
@@ -540,7 +556,13 @@ function PeriodView({
     <div className="balance-report client-overview dealer-risk">
       <div className="balance-heading">
         <h1>{t(titles[kind])}</h1>
-        <span>{t(subtitles[kind])}</span>
+        <span>
+          {t(
+            live && kind === "symbol"
+              ? "按所选期间的公司已实现平仓净盈亏统计"
+              : subtitles[kind],
+          )}
+        </span>
       </div>
       <form
         className="panel balance-filters"
@@ -628,6 +650,7 @@ function PeriodView({
               autoInsertSpace={false}
               onClick={() => {
                 const v = { ...draft, ...dates(name, source.to, recent) };
+                if (live && v.from < source.from) v.from = source.from;
                 setDraft(v);
                 run(v);
               }}
@@ -652,7 +675,15 @@ function PeriodView({
                       ],
                       [["board", "榜单"], ...clientCols],
                     )
-                  : csv("symbol-pnl", rows, symbolCols)
+                  : csv(
+                      "symbol-pnl",
+                      rows,
+                      live
+                        ? symbolCols.filter(
+                            ([k]) => !["intervalPnlUsd", "dpm"].includes(k),
+                          )
+                        : symbolCols,
+                    )
               }
             >
               ⬇ {t(recent ? "导出榜单 CSV" : "导出 CSV")}

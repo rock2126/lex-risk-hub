@@ -1,0 +1,277 @@
+package com.mt5.lex.risk.source;
+
+import com.mt5.lex.risk.DataMode;
+import com.mt5.lex.risk.reports.RoutingRules;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/mt5/dealer")
+public record LiveDealerLedger(
+    Mt5SnapshotDatabase db, DataMode mode, LiveBalanceLedger ledger, RoutingRules routing) {
+  // Resolve today's routing rules after aggregating by account and symbol.
+  private static final String IDENTITY =
+      """
+      CAST(t.Login AS CHAR) login,COALESCE(u.Name,'') name,COALESCE(u.`Group`,'') groupName,
+      COALESCE(NULLIF(TRIM(u.Country),''),'未填写') country,g.Currency currency,t.Symbol symbol
+      """;
+  private static final String FX = "CASE g.Currency WHEN 'USD' THEN 1 WHEN 'USC' THEN 0.01 END";
+
+  private String server() {
+    mode.require("LIVE");
+    return ledger.server();
+  }
+
+  private static boolean wildcard(String value) {
+    return value == null || value.isBlank() || value.equals("*");
+  }
+
+  private static String book(java.math.BigDecimal fraction) {
+    if (fraction.signum() == 0) return "b";
+    return fraction.compareTo(java.math.BigDecimal.ONE) == 0 ? "a" : "hybrid";
+  }
+
+  private void classify(
+      List<Map<String, Object>> rows, String server, List<RoutingRules.Version> rules) {
+    for (var row : rows) {
+      var match =
+          RoutingRules.resolve(
+              rules,
+              server,
+              Long.valueOf(row.get("login").toString()),
+              row.get("groupName").toString(),
+              "",
+              row.get("symbol").toString());
+      row.put("fractionA", match.fraction());
+      row.put("coreSymbol", match.coreSymbol());
+      row.put("server", server);
+      row.put("book", book(match.fraction()));
+      row.put("category", match.securityResolved());
+      row.put("group", row.remove("groupName"));
+    }
+  }
+
+  @GetMapping("/positions")
+  public List<Map<String, Object>> positions() {
+    String server = server();
+    var rules = routing.list();
+    return db.read(
+        conn -> {
+          var rows =
+              TradingDatabase.rows(
+                  conn,
+                  "SELECT "
+                      + IDENTITY
+                      + """
+,CAST(t.Position AS CHAR) ticket,t.TimeCreateMsc openTime,t.PriceOpen priceOpen,t.PriceCurrent priceCurrent,
+IF(t.Action=0,'buy','sell') side,t.VolumeExt/100000000 lots,
+IF(t.Action=0,1,-1)*t.ContractSize*(CAST(t.VolumeExt AS DECIMAL(30,8))/100000000) netUnits,
+t.ContractSize*(t.VolumeExt/100000000)*t.PriceCurrent*NULLIF(t.RateProfit,0)*(%1$s) notionalUsd,
+(t.Profit+t.Storage)*(%1$s) floatingUsd,s.CurrencyBase baseCurrency,s.CurrencyProfit quoteCurrency,
+NULLIF(t.RateProfit,0)*(%1$s) quoteUsdRate
+FROM mt5_positions t %2$s LEFT JOIN mt5_symbols s ON s.Symbol=t.Symbol WHERE t.Action IN (0,1)
+ORDER BY t.Position
+"""
+                          .formatted(FX, Mt5Tables.GROUPS));
+          classify(rows, server, rules);
+          return rows;
+        });
+  }
+
+  @GetMapping("/fills")
+  public List<Map<String, Object>> fills(
+      @RequestParam LocalDate from,
+      @RequestParam LocalDate to,
+      @RequestParam(defaultValue = "") String login,
+      @RequestParam(defaultValue = "false") boolean hourly) {
+    String server = server();
+    var rules = routing.list();
+    var dates = new ReportDates(from, to);
+    return db.read(
+        conn -> {
+          var result = new ArrayList<Map<String, Object>>();
+          for (String table : partitions(conn, dates)) {
+            var args = new ArrayList<Object>();
+            String time =
+                hourly
+                    ? "DATE_FORMAT(t.TimeMsc,'%Y-%m-%dT%H:00:00')"
+                    : "DATE_FORMAT(t.TimeMsc,'%Y-%m-%d')";
+            String where = dates.mt5(args);
+            if (!login.isBlank()) {
+              where += " AND t.Login=?";
+              args.add(login);
+            }
+            String query =
+                "SELECT "
+                    + IDENTITY
+                    + ", "
+                    + time
+                    + " AS period, "
+                    + """
+COUNT(*) executions,SUM(t.Entry IN(1,2,3)) trades,
+SUM(IF(t.Entry IN(1,2,3),IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt),0))/100000000 closedLots,
+SUM(t.VolumeExt)/100000000 tradedLots,
+SUM(IF(t.Entry IN(1,2,3),IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt)/100000000,0)
+    *t.Price*t.ContractSize*NULLIF(t.RateProfit,0)*(%1$s)) closedVolumeUsd,
+SUM(t.Price*t.ContractSize*(t.VolumeExt/100000000)*NULLIF(t.RateProfit,0)*(%1$s)) tradeVolumeUsd,
+-SUM(IF(t.Entry IN(1,2,3),t.Profit+t.Commission+t.Storage+t.Fee,0)*(%1$s)) pnlUsd,
+SUM(t.Entry IN(1,2,3) AND t.Profit+t.Commission+t.Storage+t.Fee>0) winningTrades
+FROM %2$s t %3$s WHERE t.Action IN(0,1)
+"""
+                        .formatted(FX, table, Mt5Tables.GROUPS)
+                    + where
+                    + " GROUP BY 1,2,3,4,5,6,7 ORDER BY 7,1,6";
+            result.addAll(TradingDatabase.rows(conn, query, args.toArray()));
+          }
+          classify(result, server, rules);
+          return result;
+        });
+  }
+
+  @GetMapping("/gateway-fills")
+  public List<Map<String, Object>> gateways(
+      @RequestParam LocalDate from, @RequestParam LocalDate to) {
+    server();
+    var dates = new ReportDates(from, to);
+    return db.read(
+        conn -> {
+          var result = new ArrayList<Map<String, Object>>();
+          for (String table : partitions(conn, dates)) {
+            var args = new ArrayList<Object>();
+            result.addAll(
+                TradingDatabase.rows(
+                    conn,
+                    """
+SELECT t.Gateway gateway,t.Symbol symbol,DATE_FORMAT(t.TimeMsc,'%%Y-%%m-%%d') day,
+COUNT(*) executions,SUM(t.VolumeExt)/100000000 lots,SUM(t.VolumeGatewayExt)/100000000 gatewayLots
+FROM %s t WHERE t.Action IN(0,1) AND NULLIF(TRIM(t.Gateway),'') IS NOT NULL
+"""
+                            .formatted(table)
+                        + dates.mt5(args)
+                        + " GROUP BY 1,2,3 ORDER BY day DESC,gateway,symbol",
+                    args.toArray()));
+          }
+          return result;
+        });
+  }
+
+  @GetMapping("/accounts")
+  public List<Map<String, Object>> accounts() {
+    String server = server();
+    var accountRules =
+        routing.list().stream()
+            .filter(
+                version ->
+                    wildcard(version.rule().symbolPattern())
+                        && wildcard(version.rule().securityPattern()))
+            .toList();
+    return db.read(
+        conn -> {
+          var rows =
+              TradingDatabase.rows(
+                  conn,
+                  """
+SELECT CAST(u.Login AS CHAR) login,CAST(u.ClientID AS CHAR) clientId,u.Name name,u.`Group` groupName,COALESCE(NULLIF(TRIM(u.Country),''),'未填写') country,
+g.Currency currency,t.Balance balance,t.Equity equity,t.Margin margin,t.MarginFree marginFree,t.Profit floating,
+t.Balance*(%1$s) balanceUsd,t.Equity*(%1$s) equityUsd,t.Margin*(%1$s) marginUsd,t.Profit*(%1$s) floatingUsd
+FROM mt5_users u LEFT JOIN mt5_accounts t ON t.Login=u.Login LEFT JOIN mt5_groups g ON g.`Group`=u.`Group` ORDER BY u.Login
+"""
+                      .formatted(FX));
+          for (var row : rows) {
+            var match =
+                RoutingRules.resolve(
+                    accountRules,
+                    server,
+                    Long.parseLong(row.get("login").toString()),
+                    Objects.toString(row.get("groupName"), ""),
+                    "",
+                    "");
+            row.put("book", book(match.fraction()));
+            row.put("server", server);
+            row.put("group", row.remove("groupName"));
+          }
+          return rows;
+        });
+  }
+
+  @GetMapping("/search")
+  public List<Map<String, Object>> search(@RequestParam String term) {
+    server();
+    if (term.isBlank()) return List.of();
+    return db.read(
+        conn ->
+            TradingDatabase.rows(
+                conn,
+                """
+SELECT CAST(u.Login AS CHAR) login,CAST(u.ClientID AS CHAR) clientId,u.Name name,u.`Group` groupName,u.Country country,g.Currency currency,t.Equity equity,t.Balance balance
+FROM mt5_users u LEFT JOIN mt5_groups g ON g.`Group`=u.`Group` LEFT JOIN mt5_accounts t ON t.Login=u.Login
+WHERE CAST(u.Login AS CHAR)=? OR CAST(u.ClientID AS CHAR)=? OR LOCATE(?,u.Name)>0 OR u.EMail=? OR u.ID=?
+ORDER BY u.Login
+""",
+                term,
+                term,
+                term,
+                term,
+                term));
+  }
+
+  @GetMapping("/eod")
+  public List<Map<String, Object>> eod(@RequestParam(required = false) LocalDate to) {
+    server();
+    return db.read(
+        conn -> {
+          var args = new ArrayList<Object>();
+          var report = EndOfDayPositions.mt5(conn, new ReportDates(null, to), db.zone(), args);
+          return TradingDatabase.rows(
+              conn, report.sql() + " ORDER BY " + report.order(), args.toArray());
+        });
+  }
+
+  @GetMapping("/cash")
+  public List<Map<String, Object>> cash(@RequestParam LocalDate from, @RequestParam LocalDate to) {
+    server();
+    var dates = new ReportDates(from, to);
+    return db.read(
+        conn -> {
+          var result = new ArrayList<Map<String, Object>>();
+          for (String table : partitions(conn, dates)) {
+            var args = new ArrayList<Object>();
+            String deals =
+                "SELECT DATE_FORMAT(t.TimeMsc,'%Y-%m-%d') period,CAST(t.Login AS CHAR)"
+                    + " login,u.`Group` groupName,t.Action action,t.Comment memo,t.Profit*("
+                    + FX
+                    + ") amount FROM "
+                    + table
+                    + " t "
+                    + Mt5Tables.GROUPS
+                    + " WHERE t.Action=2"
+                    + dates.mt5(args);
+            result.addAll(
+                TradingDatabase.rows(
+                    conn,
+                    "SELECT period,login,groupName,kind,SUM(amount) amount FROM (SELECT d.*,"
+                        + LiveBalanceLedger.KIND
+                        + " kind FROM ("
+                        + deals
+                        + ") d) c WHERE kind IN ('deposit','withdraw') GROUP BY 1,2,3,4",
+                    args.toArray()));
+          }
+          for (var row : result) row.put("group", row.remove("groupName"));
+          return result;
+        });
+  }
+
+  private static List<String> partitions(Connection conn, ReportDates dates) throws SQLException {
+    var tables = Mt5SnapshotDatabase.partitions(conn, "deals");
+    if (tables.isEmpty()) throw new SQLException("Missing MT5 deal history");
+    return tables.stream()
+        .filter(
+            t -> {
+              int y = Integer.parseInt(t.substring(10));
+              return y >= dates.from().getYear() && y <= dates.to().getYear();
+            })
+        .toList();
+  }
+}
