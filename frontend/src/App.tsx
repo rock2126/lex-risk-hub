@@ -7,7 +7,8 @@ import NopOverview from "./pages/analytics/NopOverview";
 import ClientOverview from "./pages/analytics/ClientOverview";
 import type { Rule, RuleSchema } from "./api/types";
 import { Failure, TradingReportContext } from "./components/Results";
-import TradingPageRequests from "./components/TradingPageRequests";
+import { ApiRequestStatus, BubbleRing } from "./components/ApiRequestStatus";
+import { handleCsvLink } from "./components/handleCsvLink";
 import Brand from "./components/Brand";
 import RuleFamilyNavigation from "./components/RuleFamilyNavigation";
 
@@ -33,7 +34,6 @@ import {
   Drawer,
   Dropdown,
   Menu,
-  Spin,
   theme,
 } from "antd";
 import {
@@ -528,13 +528,18 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
             </Dropdown>
           </div>
         </header>
-        <main data-route={route}>
-          <TradingReportContext.Provider value={areaFor(route) === "hub"}>
-            {areaFor(route) === "hub" ? (
-              <TradingPageRequests key={route}>{page}</TradingPageRequests>
-            ) : (
-              page
-            )}
+        <main
+          data-route={route}
+          onClick={(event) =>
+            handleCsvLink(event, (error) => message.error(messageOf(error)))
+          }
+        >
+          <ApiRequestStatus />
+          <TradingReportContext.Provider
+            key={areaFor(route) === "hub" ? route : "workspace"}
+            value={areaFor(route) === "hub"}
+          >
+            {page}
           </TradingReportContext.Provider>
         </main>
       </div>
@@ -563,7 +568,7 @@ function Workspace() {
       </div>
     );
   if (error) return <Failure error={error} retry={() => location.reload()} />;
-  if (session === undefined) return <Spin fullscreen />;
+  if (session === undefined) return <ApiRequestStatus />;
   return session ? (
     <Shell session={session} logout={() => setSession(null)} />
   ) : (
@@ -592,11 +597,7 @@ export default function App() {
   return (
     <ConfigProvider
       locale={{ zh: zhCN, en: enUS }[language]}
-      spin={{
-        indicator: (
-          <span className="api-loading-indicator" aria-hidden="true" />
-        ),
-      }}
+      spin={{ indicator: <BubbleRing /> }}
       theme={{
         algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: {

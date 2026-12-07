@@ -1,4 +1,5 @@
 import { t } from "../i18n/locale";
+import { ApiRequestStatus } from "../components/ApiRequestStatus";
 import Brand from "../components/Brand";
 import LanguageSelect from "../components/LanguageSelect";
 import { useState, type FormEvent } from "react";
@@ -41,6 +42,7 @@ export default function Login({
   }
   return (
     <main className="console-login">
+      <ApiRequestStatus />
       <div className="login-language">
         <LanguageSelect />
       </div>
@@ -73,13 +75,11 @@ export default function Login({
               />
             </label>
             <button type="submit" disabled={busy}>
-              {busy ? t("登录中…") : t("登录")}
+              {t("登录")}
             </button>
           </form>
         </section>
-        <div className="login-foot">
-          LEX Risk Console · {t("MT5 风控系统")}
-        </div>
+        <div className="login-foot">LEX Risk Console · {t("MT5 风控系统")}</div>
       </div>
     </main>
   );

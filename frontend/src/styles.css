@@ -36,24 +36,62 @@ body {
     Roboto,
     sans-serif;
 }
-.api-loading-indicator.ant-spin-dot {
+.api-request-status {
+  position: fixed;
+  inset: 64px 0 auto;
+  z-index: 1100;
+  height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: none;
+}
+.body main > .api-request-status {
+  position: sticky;
+  inset-inline: auto;
+}
+.bubble-ring,
+.bubble-ring.ant-spin-dot {
+  position: relative;
   display: inline-block;
   width: 1em;
   height: 1em;
-  border: 2px solid var(--line);
-  border-top-color: currentColor;
-  border-right-color: currentColor;
+  color: var(--ant-color-primary, #4f8cff);
+  animation: bubble-ring-turn 1s linear infinite;
+}
+.api-request-status > .bubble-ring {
+  font-size: 24px;
+  background: var(--panel);
   border-radius: 50%;
-  animation: api-loading-rotate 0.8s linear infinite;
+  box-shadow: 0 0 0 4px var(--panel);
+}
+.bubble-ring > i {
+  position: absolute;
+  inset: 0;
+  transform: rotate(calc(45deg * var(--bubble)));
+  opacity: calc(0.28 + 0.1 * var(--bubble));
+}
+.bubble-ring > i::before {
+  content: "";
+  display: block;
+  width: 21%;
+  height: 21%;
+  margin: 0 auto;
+  background: currentColor;
+  border-radius: 50%;
+}
+@keyframes bubble-ring-turn {
+  to { transform: rotate(1turn); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble-ring, .bubble-ring.ant-spin-dot { animation: none; }
+}
+/* The shared status already indicates all pending requests, including dialogs. */
+body:has(.api-request-status) :is(.ant-spin-dot, .ant-btn-loading-icon, .ant-select-arrow .anticon-loading) {
+  visibility: hidden;
 }
 .ant-spin-blur .ant-empty {
   visibility: hidden;
-}
-@keyframes api-loading-rotate {
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .api-loading-indicator.ant-spin-dot { animation: none; }
 }
 .shell {
   min-height: 100vh;

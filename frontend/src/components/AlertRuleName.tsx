@@ -33,7 +33,7 @@ export default function AlertRuleName({ value, onChange, product, sourceId, rule
       defaultActiveFirstOption={false}
       popupMatchSelectWidth={false}
       classNames={{ popup: { root: "full-label-popup" } }}
-      notFoundContent={names.loading ? t("加载中…") : names.error || t("暂无数据")}
+      notFoundContent={names.loading ? null : names.error || t("暂无数据")}
       suffixIcon={<DownOutlined />}
     />
   );

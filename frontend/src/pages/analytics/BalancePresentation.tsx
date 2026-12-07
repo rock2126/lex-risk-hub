@@ -306,7 +306,7 @@ export function BalanceDetails({
             {!rows.length && (
               <tr>
                 <td colSpan={columns.length} className="balance-empty">
-                  {loading ? t("加载中…") : t("暂无数据")}
+                  {loading ? null : t("暂无数据")}
                 </td>
               </tr>
             )}
