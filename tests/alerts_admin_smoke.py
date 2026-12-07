@@ -78,7 +78,7 @@ def administration(api, viewer):
         name="QA Company",
         active=True,
         products=["HUB", "RG"],
-        platforms=["MT5", "VTS"],
+        platforms=["MT5"],
         maxMt5Sources=2,
         revision=0,
     )

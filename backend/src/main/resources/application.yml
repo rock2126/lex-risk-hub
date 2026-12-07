@@ -33,20 +33,9 @@ risk:
     admin-password: ${LEX_ADMIN_PASSWORD:${FINCTRA_ADMIN_PASSWORD:}}
     admin-user: ${LEX_ADMIN_USER:${FINCTRA_ADMIN_USER:admin}}
     demo-file: ${LEX_DEMO_FILE:${FINCTRA_DEMO_FILE:}}
-    mt5-history-days: ${LEX_MT5_HISTORY_DAYS:${FINCTRA_MT5_HISTORY_DAYS:31}}
-    mt5-logins: ${LEX_MT5_LOGINS:${FINCTRA_MT5_LOGINS:}}
-    mt5-offset-minutes: ${LEX_MT5_OFFSET_MINUTES:${FINCTRA_MT5_OFFSET_MINUTES:}}
     mt5-server-zone: ${LEX_MT5_SERVER_ZONE:${FINCTRA_MT5_SERVER_ZONE:}}
     mt5-snapshot-jdbc-url: ${LEX_MT5_SNAPSHOT_JDBC_URL:${FINCTRA_MT5_SNAPSHOT_JDBC_URL:}}
     mt5-snapshot-password: ${LEX_MT5_SNAPSHOT_PASSWORD:${FINCTRA_MT5_SNAPSHOT_PASSWORD:}}
     mt5-snapshot-user: ${LEX_MT5_SNAPSHOT_USER:${FINCTRA_MT5_SNAPSHOT_USER:}}
-    mt5-token: ${LEX_MT5_TOKEN:${FINCTRA_MT5_TOKEN:}}
-    mt5-url: ${LEX_MT5_URL:${FINCTRA_MT5_URL:}}
     viewer-password: ${LEX_VIEWER_PASSWORD:${FINCTRA_VIEWER_PASSWORD:}}
     viewer-user: ${LEX_VIEWER_USER:${FINCTRA_VIEWER_USER:viewer}}
-    vts-db-password: ${LEX_VTS_DB_PASSWORD:${FINCTRA_VTS_DB_PASSWORD:}}
-    vts-db-user: ${LEX_VTS_DB_USER:${FINCTRA_VTS_DB_USER:}}
-    vts-history-days: ${LEX_VTS_HISTORY_DAYS:${FINCTRA_VTS_HISTORY_DAYS:31}}
-    vts-jdbc-url: ${LEX_VTS_JDBC_URL:${FINCTRA_VTS_JDBC_URL:}}
-    vts-token: ${LEX_VTS_TOKEN:${FINCTRA_VTS_TOKEN:}}
-    vts-url: ${LEX_VTS_URL:${FINCTRA_VTS_URL:}}

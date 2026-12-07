@@ -16,18 +16,12 @@ def latest_open(reader, platform):
     for page in range(1, 11):
         batch = reader.request(f"/{platform}/deals?mode=live&page={page}&size=50")
         for row in batch["rows"]:
-            if platform == "mt5":
-                if row["action"] not in (0, 1) or row["entryType"] != 0:
-                    continue
-                side = "buy" if row["action"] == 0 else "sell"
-                timestamp = canonical_time(
-                    row["dealTime"], ZoneInfo(batch["serverZone"])
-                )
-            else:
-                if row["kind"] != "open":
-                    continue
-                side = row["side"]
-                timestamp = canonical_time(row["timeUtc"], timezone.utc)
+            if row["action"] not in (0, 1) or row["entryType"] != 0:
+                continue
+            side = "buy" if row["action"] == 0 else "sell"
+            timestamp = canonical_time(
+                row["dealTime"], ZoneInfo(batch["serverZone"])
+            )
             if not 0.01 <= float(row["lots"]) <= 100000:
                 continue
             return dict(
@@ -77,63 +71,63 @@ def verify(base, project, receipt):
     assert not any(c["enabled"] for c in target.request("/admin/channels?mode=live"))
     schema = next(s for s in target.request("/rules/schemas") if s["type"] == 1)
     results = {}
-    for platform in ("mt5", "vts"):
-        event = latest_open(source, platform)
-        source_id = target.request(
-            "/admin/sources?mode=live",
-            "POST",
-            dict(name="Readback " + platform, platform=platform.upper()),
-        )["id"]
-        params = {f["key"]: f["default"] for f in schema["fields"]}
-        params.update(lotThreshold=event["lots"], ignoreDemoAccounts=False)
-        rule = dict(
-            type=1,
-            enabled=True,
-            priority="high",
-            name="Opening fill boundary " + platform,
-            dataSourceId=source_id,
-            params=params,
-            scopeLogins=[event["login"]],
-            **schema["throttle"],
+    platform = "mt5"
+    event = latest_open(source, platform)
+    source_id = target.request(
+        "/admin/sources?mode=live",
+        "POST",
+        dict(name="Readback " + platform, platform=platform.upper()),
+    )["id"]
+    params = {f["key"]: f["default"] for f in schema["fields"]}
+    params.update(lotThreshold=event["lots"], ignoreDemoAccounts=False)
+    rule = dict(
+        type=1,
+        enabled=True,
+        priority="high",
+        name="Opening fill boundary " + platform,
+        dataSourceId=source_id,
+        params=params,
+        scopeLogins=[event["login"]],
+        **schema["throttle"],
+    )
+    target.request("/rules?mode=live", "POST", rule)
+    path = f"/sources/{source_id}/events?mode=live"
+    sent = target.request(path, "POST", [event])
+    assert sent == dict(accepted=1, duplicates=0, alerts=1)
+    replay = target.request(path, "POST", [event])
+    assert replay == dict(accepted=0, duplicates=1, alerts=0)
+    selection = urlencode(
+        dict(mode="live", source=source_id, ruleName=rule["name"])
+    )
+    alerts = target.request("/alerts?" + selection)
+    assert alerts["total"] == 1
+    evidence = target.request(f"/alerts/{alerts['rows'][0]['id']}?mode=live")[
+        "event"
+    ]
+    assert all(
+        evidence[key] == event[key]
+        for key in (
+            "eventId",
+            "ticket",
+            "login",
+            "symbol",
+            "side",
+            "lots",
+            "timeUtc",
         )
-        target.request("/rules?mode=live", "POST", rule)
-        path = f"/sources/{source_id}/events?mode=live"
-        sent = target.request(path, "POST", [event])
-        assert sent == dict(accepted=1, duplicates=0, alerts=1)
-        replay = target.request(path, "POST", [event])
-        assert replay == dict(accepted=0, duplicates=1, alerts=0)
-        selection = urlencode(
-            dict(mode="live", source=source_id, ruleName=rule["name"])
-        )
-        alerts = target.request("/alerts?" + selection)
-        assert alerts["total"] == 1
-        evidence = target.request(f"/alerts/{alerts['rows'][0]['id']}?mode=live")[
-            "event"
-        ]
-        assert all(
-            evidence[key] == event[key]
-            for key in (
-                "eventId",
-                "ticket",
-                "login",
-                "symbol",
-                "side",
-                "lots",
-                "timeUtc",
-            )
-        )
-        results[platform] = dict(
-            sourceFillUtc=event["timeUtc"],
-            accepted=sent["accepted"],
-            alerts=sent["alerts"],
-            duplicateReplay=replay["duplicates"],
-            matchedEvidence=True,
-        )
+    )
+    results[platform] = dict(
+        sourceFillUtc=event["timeUtc"],
+        accepted=sent["accepted"],
+        alerts=sent["alerts"],
+        duplicateReplay=replay["duplicates"],
+        matchedEvidence=True,
+    )
     results["checkedAtUtc"] = datetime.now(timezone.utc).isoformat()
     receipt.parent.mkdir(parents=True, exist_ok=True)
     receipt.write_text(json.dumps(results, indent=2) + "\n")
     print(
-        "Passed: real MT5 and VTS opening fills, isolated threshold alerts, source evidence and replay deduplication"
+        "Passed: real MT5 opening fills, isolated threshold alerts, source evidence and replay deduplication"
     )
 
 

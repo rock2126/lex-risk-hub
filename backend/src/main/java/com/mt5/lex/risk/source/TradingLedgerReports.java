@@ -23,15 +23,7 @@ abstract class TradingLedgerReports {
       Connection conn, String kind, ReportDates dates, List<Object> params) throws SQLException;
 
   protected record Report(
-      String sql, String order, boolean login, boolean symbol, boolean exactDecimals) {
-    Report(String sql, String order, boolean login, boolean symbol) {
-      this(sql, order, login, symbol, false);
-    }
-
-    static Report accountStatement(String sql, String order, boolean filterBySymbol) {
-      return new Report(sql, order, true, filterBySymbol, true);
-    }
-  }
+      String sql, String order, boolean login, boolean symbol) {}
 
   @GetMapping("/{kind}")
   public Map<String, Object> page(
@@ -65,16 +57,6 @@ abstract class TradingLedgerReports {
                   conn,
                   "SELECT *" + where + " ORDER BY " + report.order() + " LIMIT ? OFFSET ?",
                   params.toArray());
-          if (report.exactDecimals()) {
-            // JavaScript cannot represent the full precision of the archived DECIMAL amounts.
-            rows.forEach(
-                row ->
-                    row.replaceAll(
-                        (key, value) ->
-                            value instanceof java.math.BigDecimal amount
-                                ? amount.toPlainString()
-                                : value));
-          }
           return Map.of(
               "rows",
               rows,

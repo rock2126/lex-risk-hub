@@ -6,9 +6,7 @@ import {
   Input,
   Form,
   Pagination,
-  Select,
   Space,
-  Tabs,
   Tag,
 } from "antd";
 import { apiUrl } from "../api/mode";
@@ -22,16 +20,6 @@ export const liveReports: Record<
   { kind: string; login?: boolean; symbol?: boolean }
 > = {
   "hub-eodpos": { kind: "eod", login: true, symbol: true },
-  "vts-daily-balances": { kind: "daily-balances", login: true },
-  "vts-overnight-fees": { kind: "overnight-fees", login: true, symbol: true },
-  "vts-allocation": { kind: "allocation", login: true, symbol: true },
-  "vts-close-allocations": {
-    kind: "close-allocations",
-    login: true,
-    symbol: true,
-  },
-  "vts-reconciliation": { kind: "reconciliation", login: true, symbol: true },
-  "vts-hedges": { kind: "hedges", login: true, symbol: true },
   "hub-currency": { kind: "currencies" },
   "hub-risk": { kind: "groups" },
   "hub-symrisk": { kind: "exposure", symbol: true },
@@ -50,59 +38,12 @@ export const liveReports: Record<
   "mt5-deals": { kind: "deals", login: true, symbol: true },
 };
 
-export function LiveEndOfDay() {
-  const views = [
-    { key: "hub-eodpos", label: t("日终持仓") },
-    { key: "vts-daily-balances", label: t("每日余额记录") },
-    { key: "vts-overnight-fees", label: t("隔夜费结算") },
-  ];
-  return (
-    <>
-      <TradingPageTitle route="hub-eodpos" />
-      <Tabs
-        items={views.map((view) => ({
-          ...view,
-          children: <LiveReport dataset={view.key} embedded />,
-        }))}
-      />
-    </>
-  );
-}
-
-export default function LiveReport({
-  dataset,
-  embedded = false,
-}: {
-  dataset: string;
-  embedded?: boolean;
-}) {
+export default function LiveReport({ dataset }: { dataset: string }) {
   const report = liveReports[dataset];
-  const ledgerOnly = dataset.startsWith("vts-");
-  const [platform, setPlatform] = useState(ledgerOnly ? "vts" : "mt5");
-  const endpoint =
-    "/" +
-    platform +
-    (platform === "vts" && (ledgerOnly || report.kind === "eod")
-      ? "/ledger/"
-      : "/") +
-    report.kind;
-  const hasVts = [
-    "eod",
-    "accounts",
-    "positions",
-    "deals",
-    "closed",
-    "exposure",
-    "pnl",
-    "company-pnl",
-    "daily",
-    "clients",
-  ].includes(report.kind);
+  const endpoint = "/mt5/" + report.kind;
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(50);
   const supportsDates = [
-    "daily-balances",
-    "overnight-fees",
     "deals",
     "closed",
     "cash",
@@ -124,7 +65,6 @@ export default function LiveReport({
     Page<Row> & {
       readAt: string;
       serverZone: string;
-      feed?: { collectedAt: string; latestTradeAt?: string };
     }
   >(endpoint + "?" + params);
   const data = resource.data,
@@ -133,23 +73,8 @@ export default function LiveReport({
   return (
     <>
       <div className="heading">
-        {!ledgerOnly && !embedded && <TradingPageTitle route={dataset} />}
-        {hasVts ? (
-          <Select
-            aria-label={t("交易平台")}
-            value={platform}
-            options={[
-              { value: "mt5", label: t("MT5 快照") },
-              { value: "vts", label: t("VTS 交易库") },
-            ]}
-            onChange={(p) => {
-              setPlatform(p);
-              setPage(1);
-            }}
-          />
-        ) : (
-          <Tag color="blue">{t(ledgerOnly ? "VTS 交易库" : "MT5 快照")}</Tag>
-        )}
+        <TradingPageTitle route={dataset} />
+        <Tag color="blue">{t("MT5 快照")}</Tag>
       </div>
       <div className="panel">
         <Form
@@ -218,26 +143,16 @@ export default function LiveReport({
             )}
           </p>
         )}
-        {report.kind === "daily-balances" && (
-          <p>{t("余额按 VTS 归档日期和账户原值展示，归档表未记录币种。")}</p>
-        )}
-        {report.kind === "overnight-fees" && (
-          <p>
-            {t(
-              "每条记录对应一笔持仓在结算日入账的隔夜费，原币和美元金额均来自结算账本。",
-            )}
-          </p>
-        )}
         <Failure error={resource.error} retry={resource.reload} />
         <ResultTable
-          key={platform + dataset}
+          key={dataset}
           cellLink={(key, row) =>
-            key === "login" ? accountPage(row, platform) : undefined
+            key === "login" ? accountPage(row, "mt5") : undefined
           }
           columnActions={report.kind === "eod" && rows.length ? exportButton : undefined}
           captions={report.kind === "eod" ? eodCaptions : undefined}
           formatCell={report.kind === "eod" ? eodCell : undefined}
-          preferenceKey={"live:" + platform + ":" + dataset}
+          preferenceKey={"live:mt5:" + dataset}
           rows={rows}
           fields={Object.keys(rows[0] || {})}
           loading={resource.loading}
@@ -261,18 +176,6 @@ export default function LiveReport({
             {t("。本次读取于")}{" "}
             {new Date(data.readAt).toLocaleString(
               language === "en" ? "en-GB" : "zh-CN",
-            )}
-            {data.feed && (
-              <>
-                {" "}
-                · {t("上次成功采集（UTC）")} {data.feed.collectedAt}
-                {data.feed.latestTradeAt && (
-                  <>
-                    {" "}
-                    · {t("最近成交时间（UTC）")} {data.feed.latestTradeAt}
-                  </>
-                )}
-              </>
             )}
           </p>
         )}

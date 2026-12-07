@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.SymbolCategories;
 import com.mt5.lex.risk.source.Mt5SymbolDirectory;
-import com.mt5.lex.risk.source.VtsSymbolDirectory;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.sql.Timestamp;
@@ -33,19 +32,16 @@ public class RiskEngine {
   private final JsonValues json;
   private final Mt5SymbolDirectory symbols;
   private final SymbolCategories categories;
-  private final VtsSymbolDirectory vtsSymbols;
 
   public RiskEngine(
       JdbcTemplate jdbc,
       ObjectMapper mapper,
       JsonValues json,
       Mt5SymbolDirectory symbols,
-      SymbolCategories categories,
-      VtsSymbolDirectory vtsSymbols) {
+      SymbolCategories categories) {
     this.jdbc = jdbc;
     this.symbols = symbols;
     this.categories = categories;
-    this.vtsSymbols = vtsSymbols;
     this.mapper = mapper;
     this.json = json;
   }
@@ -401,8 +397,8 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
             "SELECT payload FROM engine_inventory WHERE source_id=?",
             (rs, i) -> MarketEvent.from((ObjectNode) json.parse(rs.getString(1))),
             source);
-    if (source == 103 || source == 102) {
-      var paths = source == 103 ? symbols.paths() : vtsSymbols.paths();
+    if (source == 103) {
+      var paths = symbols.paths();
       for (var row : history) applySymbolPath(row, paths);
       for (var row : inventory) applySymbolPath(row, paths);
       applySymbolPath(event, paths);

@@ -110,7 +110,6 @@ def run():
                     str(options.replay_live.resolve()),
                 ]
             )
-        execute([sys.executable, "tests/markout_smoke.py", base])
         execute([sys.executable, "tests/notification_smoke.py", base, project])
         execute(["node", "tests/brand_ui.mjs", base])
         execute(["node", "tests/console_ui.mjs", base])

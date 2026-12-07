@@ -84,7 +84,7 @@ def run():
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith(("FINCTRA_", "SPRING_"))
+            if not k.startswith(("LEX_", "FINCTRA_", "SPRING_"))
         }
         env.update(
             SERVER_ADDRESS="127.0.0.1",
@@ -99,13 +99,6 @@ def run():
             FINCTRA_MT5_SNAPSHOT_PASSWORD="fixture_reader",
             FINCTRA_MT5_SERVER_ZONE="Europe/Helsinki",
             FINCTRA_POLL_MS="500",
-        )
-
-        mysql((ROOT / "tests/vts_ledger_fixture.sql").read_text())
-        env.update(
-            FINCTRA_VTS_JDBC_URL=jdbc + "vts_ledger",
-            FINCTRA_VTS_DB_USER="snapshot_reader",
-            FINCTRA_VTS_DB_PASSWORD="fixture_reader",
         )
 
         def ready():
@@ -130,76 +123,10 @@ def run():
             api = Browser(base)
             api.login("admin", password)
 
-            ledger = "/vts/ledger/"
-            balances = ledger + "daily-balances"
-            fees = ledger + "overnight-fees"
-            assert api.request(balances + "?mode=live&login=10&to=2026-01-01")[
-                "rows"
-            ] == [
-                {
-                    "tradingDay": "2026-01-01",
-                    "login": "10",
-                    "recordedBalance": "999999999999.12345678",
-                }
-            ]
-            second = api.request(balances + "?mode=live&from=2026-01-02&size=1&page=2")
-            assert (
-                second["total"] == 2
-                and second["rows"][0]["recordedBalance"] == "-12.34567891"
-            )
-            query = "?mode=live&login=10&symbol=EURUSD&from=2026-01-01&to=2026-01-01"
-            fee = api.request(fees + query)["rows"][0]
-            assert (
-                fee["nativeFees"] == "-1.12345678" and fee["usdFees"] == "-1.24681357"
-            )
-            header, row = api.request(fees + "/csv" + query)
-            assert dict(zip(header, row)) == fee
-            header, row = api.request(fees + "/csv?mode=live&login=10&from=2026-01-02")
-            assert dict(zip(header, row))["nativeFees"] == "0.00000000"
-            orphan = api.request(fees + "?mode=live&from=2026-01-02")["rows"][1]
-            assert (
-                orphan["positionId"] == "21"
-                and orphan["symbol"] is None
-                and orphan["login"] is None
-            )
-            for path in (balances, fees):
-                api.request(path + "?mode=demo", expected=404)
-                api.request(
-                    path + "?mode=live&from=2026-01-02&to=2026-01-01", expected=400
-                )
-            api.request(balances + "?mode=live&symbol=EURUSD", expected=400)
-            print(
-                "Passed: archived amounts retain eight decimals, orphan fees, range filters, pagination and CSV"
-            )
-            lots = api.request(ledger + "allocation?mode=live")["rows"]
-            assert [(r["book"], float(r["remainingLots"])) for r in lots] == [
-                ("B", 0),
-                ("A", 0.6),
-            ]
-            leg = api.request(ledger + "hedges?mode=live&login=10")["rows"][0]
-            assert float(leg["filledLots"]) == 0.4 and float(leg["requestedLots"]) == 1
-            close = api.request(ledger + "close-allocations?mode=live")["rows"][0]
-            assert (
-                close["ticket"] == "31"
-                and close["openingTicket"] == "30"
-                and float(close["closedLots"]) == 0.4
-            )
-            reconciliation = api.request(ledger + "reconciliation?mode=live")["rows"][0]
-            assert (
-                float(reconciliation["hedgedLots"]) == 0.4
-                and float(reconciliation["unhedgedLots"]) == 0.2
-            )
-            eod = api.request(ledger + "eod?mode=live")["rows"]
-            assert (
-                len(eod) == 1
-                and eod[0]["positionId"] == "20"
-                and float(eod[0]["lots"]) == 1
-            )
-            assert len(api.request(ledger + "allocation/csv?mode=live&login=10")) == 3
-            api.request(ledger + "hedges?mode=demo", expected=404)
-            print(
-                "Passed: sourced A/B allocations, partial LP fill, UTC midnight partial close and CSV"
-            )
+            live_sources = api.request("/sources?mode=live")
+            assert [s["id"] for s in live_sources if s["intake"] == "managed"] == [103]
+            for retired in (101, 102):
+                api.request(f"/sources/{retired}/events?mode=live", "POST", [], expected=404)
 
             def source():
                 return next(
@@ -241,6 +168,9 @@ def run():
                 "0,0,0,0,0,'2026-01-05 12:01:00',ContractSize,1,0,0,0 FROM mt5_deals_2026 WHERE Deal=10;"
             )
             eventually(lambda: alerts() == 1)
+            from markout_smoke import verify as verify_markout
+
+            verify_markout(api)
             assert api.request("/alerts?mode=demo")["total"] == 0
             alert = api.request("/alerts?mode=live")["rows"][0]
             api.request(f"/alerts/{alert['id']}?mode=demo", expected=404)

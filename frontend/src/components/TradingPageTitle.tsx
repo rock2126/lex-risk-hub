@@ -89,8 +89,8 @@ const liveDescriptions: Record<string, Description> = {
     "Review long, short and net positions by symbol to identify outstanding exposure in the snapshot.",
   ],
   "hub-account": [
-    "选择 MT5 或 VTS，输入交易账号，查看账户、持仓、成交、已实现盈亏和成交后价格变化。",
-    "Choose MT5 or VTS and enter a login to inspect the account, positions, deals, realised P&L and execution markouts.",
+    "输入 MT5 交易账号，查看账户、持仓、成交、已实现盈亏和成交后价格变化。",
+    "Enter an MT5 login to inspect the account, positions, deals, realised P&L and execution markouts.",
   ],
   "hub-currency": [
     "将持仓拆分为基础币种和盈利币种两侧，按各币种原始单位汇总净敞口。",

@@ -18,8 +18,6 @@ public class ProductCatalog {
   private final JdbcTemplate jdbc;
   private final Mt5SnapshotDatabase mt5;
   private final Mt5SymbolDirectory paths;
-  private final VtsTradingDatabase vts;
-  private final VtsSymbolDirectory vtsSymbols;
 
   private record CachedProducts(Optional<List<Product>> products, Instant expires) {}
 
@@ -29,15 +27,11 @@ public class ProductCatalog {
       DataMode mode,
       JdbcTemplate jdbc,
       Mt5SnapshotDatabase mt5,
-      Mt5SymbolDirectory paths,
-      VtsTradingDatabase vts,
-      VtsSymbolDirectory vtsSymbols) {
+      Mt5SymbolDirectory paths) {
     this.mode = mode;
     this.jdbc = jdbc;
     this.mt5 = mt5;
     this.paths = paths;
-    this.vts = vts;
-    this.vtsSymbols = vtsSymbols;
   }
 
   public record Product(
@@ -63,12 +57,12 @@ public class ProductCatalog {
   // connection.
   public Optional<List<Product>> categoryProducts(
       long source, String workspace, String intake, boolean engine) {
-    boolean nativeCatalog = source == 103 && mt5.configured() || source == 102 && vts.configured();
+    boolean nativeCatalog = source == 103 && mt5.configured();
     CachedProducts cached = categoryCache.get(source);
     if (cached != null && Instant.now().isBefore(cached.expires()) && (engine || nativeCatalog))
       return cached.products();
     if (nativeCatalog && engine) {
-      var directory = source == 103 ? paths.paths() : vtsSymbols.paths();
+      var directory = paths.paths();
       if (directory.isEmpty()) return Optional.empty();
       return Optional.of(
           directory.entrySet().stream()
@@ -132,8 +126,6 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                         })
                     .toList();
               }));
-    if (source == 102 && vts.configured())
-      return new Catalog("catalog", vts.read(vtsSymbols::read));
     // API sources can publish symbol metadata on their normal trading events. Only observed
     // symbols are listed until the source supplies its own full instrument catalog.
     return new Catalog(

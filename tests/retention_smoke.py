@@ -29,7 +29,7 @@ def verify(base, project):
     id = int(
         sql("""
         INSERT INTO risk_alert(source_id,status,priority,summary,occurred_at,detail,data_mode,received_at)
-        VALUES(102,'pending','high','Retention boundary',UTC_TIMESTAMP(6),JSON_OBJECT(),'LIVE',UTC_TIMESTAMP(6)-INTERVAL 2 DAY);
+        VALUES(103,'pending','high','Retention boundary',UTC_TIMESTAMP(6),JSON_OBJECT(),'LIVE',UTC_TIMESTAMP(6)-INTERVAL 2 DAY);
         SELECT LAST_INSERT_ID();
     """)
     )

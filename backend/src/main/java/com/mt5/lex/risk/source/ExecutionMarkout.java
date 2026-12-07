@@ -70,11 +70,11 @@ SELECT observed_at timeUtc,event_id eventId,payload->>'$.ticket' ticket,symbol,
       long source, String login, ReportDates dates, Map<String, Object> params) {
     mode.require("LIVE");
     mode.requireSource(source);
-    if ((source != 102 && source != 103) || !login.matches("[0-9]{1,20}"))
+    if (source != 103 || !login.matches("[0-9]{1,20}"))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a trading account");
     params.put("source", source);
     params.put("login", login);
-    return BASE + dates.vts(params);
+    return BASE + dates.observedAt(params);
   }
 
   private static String archive(String name, long source) {

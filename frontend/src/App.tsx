@@ -22,9 +22,8 @@ import Login, { type Session } from "./pages/Login";
 import Users, { ChangePassword } from "./pages/Users";
 
 import { changeMode, dataMode, type DataMode } from "./api/mode";
-import { Tabs as LedgerTabs } from "antd";
 import { NavigationIcon } from "./components/NavigationIcon";
-import LiveReport, { LiveEndOfDay, liveReports } from "./pages/LiveReport";
+import LiveReport, { liveReports } from "./pages/LiveReport";
 import {
   Alert,
   App as AntApp,
@@ -346,45 +345,9 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
             <>
               <TradingPageTitle route={route} />
               <div className="panel">
-                <LedgerTabs
-                  items={[
-                    {
-                      key: "rules",
-                      label: t("路由规则"),
-                      children: (
-                        <Routing
-                          editable={session.permissions.includes(
-                            "ROUTING_WRITE",
-                          )}
-                        />
-                      ),
-                    },
-                    {
-                      key: "allocation",
-                      label: t("实际分仓"),
-                      children: <LiveReport dataset="vts-allocation" />,
-                    },
-                    {
-                      key: "close-allocations",
-                      label: t("平仓分配"),
-                      children: <LiveReport dataset="vts-close-allocations" />,
-                    },
-                    {
-                      key: "reconciliation",
-                      label: t("对冲对账"),
-                      children: <LiveReport dataset="vts-reconciliation" />,
-                    },
-                    {
-                      key: "hedges",
-                      label: t("LP 对冲成交"),
-                      children: <LiveReport dataset="vts-hedges" />,
-                    },
-                  ]}
-                />
+                <Routing editable={session.permissions.includes("ROUTING_WRITE")} />
               </div>
             </>
-          ) : mode === "live" && route === "hub-eodpos" ? (
-            <LiveEndOfDay />
           ) : mode === "live" && liveReports[route] ? (
             <LiveReport key={route} dataset={route} />
           ) : mode === "demo" && route === "hub-abadmin" ? (

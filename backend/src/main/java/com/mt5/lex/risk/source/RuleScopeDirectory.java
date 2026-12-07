@@ -53,7 +53,7 @@ public class RuleScopeDirectory {
   @GetMapping("/scope-options")
   public Directory options(@RequestParam long source) {
     mode.requireSource(source);
-    if (mode.name().equals("LIVE") && (source == 102 || source == 103)) {
+    if (mode.name().equals("LIVE") && source == 103) {
       // Opening several rule editors shares one short-lived broker catalog read per source.
       return nativeChoices
           .compute(

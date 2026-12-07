@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.source.SourceAdapter;
-import com.mt5.lex.risk.source.VtsTradingReader;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -16,14 +15,12 @@ public class LiveRuleTemplates {
   private final JdbcTemplate jdbc;
   private final JsonValues json;
   private final List<SourceAdapter> feeds;
-  private final VtsTradingReader vts;
 
   public LiveRuleTemplates(
-      JdbcTemplate jdbc, JsonValues json, List<SourceAdapter> feeds, VtsTradingReader vts) {
+      JdbcTemplate jdbc, JsonValues json, List<SourceAdapter> feeds) {
     this.jdbc = jdbc;
     this.json = json;
     this.feeds = feeds;
-    this.vts = vts;
   }
 
   @Transactional
@@ -31,7 +28,7 @@ public class LiveRuleTemplates {
     boolean hasTradingFeed = false;
     for (var feed : feeds) {
       long source = feed.sourceId();
-      if (!feed.configured() || source == 102 && !vts.configured()) continue;
+      if (!feed.configured()) continue;
       var platforms =
           jdbc.queryForList(
               "SELECT platform FROM risk_source WHERE id=? AND mode='LIVE' AND active FOR UPDATE",

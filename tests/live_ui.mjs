@@ -28,7 +28,8 @@ try {
   await page.waitForURL((url) => url.searchParams.get("mode") === "live");
   const accounts = new Map();
   await page.goto(origin + "/?mode=live#/accounts");
-  for (const platform of ["MT5", "VTS"]) {
+  {
+    const platform = "MT5";
     const form = page.locator(".account-filters");
     await form.getByLabel("平台", { exact: true }).press("ArrowDown");
     await page
@@ -63,62 +64,44 @@ try {
     ["mt5-deals", "deals", "ticket"],
     ["mt5-orders", "orders", "ticket"],
   ]) {
-    for (const source of kind === "orders" ? ["mt5"] : ["mt5", "vts"]) {
-      const [fetched] = await Promise.all([
-        page.waitForResponse(
-          (res) => {
-            const u = new URL(res.url());
-            return (
-              u.pathname === "/api/" + source + "/" + kind &&
-              u.searchParams.get("mode") === "live"
-            );
-          },
-          { timeout: 65000 },
-        ),
-        (async () => {
-          if (source === "mt5")
-            await page.goto(origin + "/?mode=live#/" + route);
-          else {
-            await page.locator("main .heading .ant-select").click();
-            await page
-              .locator(".ant-select-dropdown:visible .ant-select-item-option")
-              .filter({ hasText: "VTS 交易库" })
-              .click();
-          }
-        })(),
-      ]);
-      assert.equal(fetched.status(), 200, source + "/" + kind);
-      const data = await fetched.json();
-      assert.equal(data.rows.length, Math.min(data.total, 50));
+    const source = "mt5";
+    const [fetched] = await Promise.all([
+      page.waitForResponse(
+        (res) => {
+          const u = new URL(res.url());
+          return (
+            u.pathname === "/api/" + source + "/" + kind &&
+            u.searchParams.get("mode") === "live"
+          );
+        },
+        { timeout: 65000 },
+      ),
+      page.goto(origin + "/?mode=live#/" + route),
+    ]);
+    assert.equal(fetched.status(), 200, source + "/" + kind);
+    const data = await fetched.json();
+    assert.equal(data.rows.length, Math.min(data.total, 50));
+    await page
+      .locator("main .table-toolbar strong")
+      .filter({ hasText: data.total.toLocaleString() + " 条记录" })
+      .waitFor();
+    if (data.rows.length)
       await page
-        .locator("main .table-toolbar strong")
-        .filter({ hasText: data.total.toLocaleString() + " 条记录" })
+        .locator("main tbody tr[data-row-key]")
+        .first()
+        .getByText(String(data.rows[0][field]), { exact: true })
+        .first()
         .waitFor();
-      if (data.rows.length)
-        await page
-          .locator("main tbody tr[data-row-key]")
-          .first()
-          .getByText(String(data.rows[0][field]), { exact: true })
-          .first()
-          .waitFor();
-      console.log(
-        source +
-          "/" +
-          kind +
-          " matched UI and authenticated API, total " +
-          data.total,
-      );
-    }
+    console.log(
+      source +
+        "/" +
+        kind +
+        " matched UI and authenticated API, total " +
+        data.total,
+    );
   }
   await page.goto(origin + "/?mode=live#/hub-account");
   for (const [platform, login] of accounts) {
-    if (platform === "vts") {
-      await page.locator("main form .ant-select").first().click();
-      await page
-        .locator(".ant-select-dropdown:visible .ant-select-item-option")
-        .filter({ hasText: "VTS" })
-        .click();
-    }
     await page.getByLabel("交易账号").fill(login);
     await page.getByRole("button", { name: /查\s*询/ }).click();
     await page
@@ -133,44 +116,22 @@ try {
       .waitFor();
     console.log(platform + " customer lookup matched the Live account");
   }
-  for (const [key, endpoint, tab] of [
-    ["hub-eodpos", "/mt5/eod", null],
-    ["hub-eodpos", "/vts/ledger/daily-balances", "每日余额记录"],
-    ["hub-eodpos", "/vts/ledger/overnight-fees", "隔夜费结算"],
-    ["hub-abadmin", "/vts/ledger/allocation", "实际分仓"],
-    ["hub-abadmin", "/vts/ledger/hedges", "LP 对冲成交"],
-    ["hub-abadmin", "/vts/ledger/close-allocations", "平仓分配"],
-    ["hub-abadmin", "/vts/ledger/reconciliation", "对冲对账"],
-  ]) {
-    if (tab) await page.goto(origin + "/?mode=live#/" + key);
+  {
+    const endpoint = "/mt5/eod";
     const [response] = await Promise.all([
       page.waitForResponse(
         (r) => new URL(r.url()).pathname === "/api" + endpoint,
       ),
-      tab
-        ? page.getByRole("tab", { name: tab, exact: true }).click()
-        : page.goto(origin + "/?mode=live#/" + key),
+      page.goto(origin + "/?mode=live#/hub-eodpos"),
     ]);
     assert.equal(response.status(), 200);
     const result = await response.json();
     assert.ok(Number.isInteger(result.total));
-    const panel = tab
-      ? page.getByRole("tabpanel", { name: tab, exact: true })
-      : page.locator("main");
+    const panel = page.locator("main");
     await panel
       .locator(".table-toolbar strong")
       .filter({ hasText: result.total.toLocaleString() + " 条记录" })
       .waitFor();
-    if (tab === "每日余额记录" || tab === "隔夜费结算") {
-      const field = tab === "每日余额记录" ? "recordedBalance" : "nativeFees";
-      if (result.rows.length)
-        await panel
-          .locator("tbody tr[data-row-key]")
-          .first()
-          .getByText(result.rows[0][field], { exact: true })
-          .first()
-          .waitFor();
-    }
     console.log(
       endpoint + " matched the authenticated Live view, total " + result.total,
     );

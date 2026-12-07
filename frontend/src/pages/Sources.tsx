@@ -102,11 +102,6 @@ export default function Sources({ editable }: { editable: boolean }) {
           {t("最近成功采集（UTC）")}
           {selected?.lastSuccessAt || "—"}
         </p>
-        {sourceId === 102 && !demo && (
-          <p>
-            {t("最近成交时间（UTC）")} {selected?.sourceAsOf || "—"}
-          </p>
-        )}
         {selected?.intake === "api" ? (
           <p>
             {t("事件接收地址")}{" "}

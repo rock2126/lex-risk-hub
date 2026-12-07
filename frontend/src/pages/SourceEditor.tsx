@@ -80,10 +80,7 @@ export default function SourceEditor({
           <AutoComplete
             maxLength={16}
             disabled={!!source}
-            options={["MT5", "VTS"].map((value) => ({
-              value,
-              label: value,
-            }))}
+            options={[{ value: "MT5" }]}
           />
         </Form.Item>
         {source && (

@@ -62,8 +62,7 @@ public class SecurityConfig {
                         HttpMethod.GET,
                         "/api/reports/**",
                         "/api/analysis/**",
-                        "/api/mt5/**",
-                        "/api/vts/**")
+                        "/api/mt5/**")
                     .hasAuthority("REPORT_READ")
                     .requestMatchers(HttpMethod.GET, "/api/alerts", "/api/alerts/**")
                     .hasAuthority("ALERT_READ")

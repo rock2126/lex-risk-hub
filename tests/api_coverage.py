@@ -16,8 +16,6 @@ MAPPINGS = ROOT / "backend/target/api-routes.json"
 REQUEST = re.compile(r'"(GET|POST|PUT|DELETE|PATCH) (/api/[^ ]*) HTTP/[\d.]+" (\d{3}) ')
 LIVE_REPORTS = {
     "mt5": "accounts positions orders symbols groups currencies exposure deals closed cash daily pnl company-pnl clients country eod",
-    "vts": "accounts positions exposure deals closed pnl company-pnl daily clients",
-    "vts/ledger": "daily-balances overnight-fees allocation close-allocations reconciliation hedges eod",
 }
 
 
@@ -123,12 +121,9 @@ def check_extra_reads(api):
     )
     if user:
         api.request(f"/users/{user['id']}/company-access")
-    for source, platform in ((102, "vts"), (103, "mt5")):
-        login = api.request(f"/{platform}/accounts?mode=live&size=1")["rows"][0][
-            "login"
-        ]
-        for suffix in ("", "/csv"):
-            api.request(f"/analysis/markout/{source}{suffix}?mode=live&login={login}")
+    login = api.request("/mt5/accounts?mode=live&size=1")["rows"][0]["login"]
+    for suffix in ("", "/csv"):
+        api.request(f"/analysis/markout/103{suffix}?mode=live&login={login}")
     with api.http.open(api.base + "/api/alerts/stream?mode=demo", timeout=15) as stream:
         assert stream.status == 200 and b"ready" in stream.readline()
 

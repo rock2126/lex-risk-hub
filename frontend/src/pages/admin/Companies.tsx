@@ -159,7 +159,6 @@ export default function Companies() {
                 options={[
                   ...new Set([
                     "MT5",
-                    "VTS",
                     ...(sources.data ?? []).map((s) => s.platform),
                     ...(editing?.platforms ?? []),
                   ]),

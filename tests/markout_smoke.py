@@ -1,17 +1,13 @@
 """Check markout signs, timestamp precision, staleness, idempotency and atomic rollback in an isolated ledger."""
 
-import sys
 from datetime import datetime, timedelta, timezone
-from http_smoke import Browser, setting
 
 
-def run(base):
-    api = Browser(base)
-    api.login(setting("ADMIN_USER", "admin"), setting("ADMIN_PASSWORD"))
-    # Use a current source watermark so this isolated trade follows earlier ingestion tests.
-    at = datetime.now(timezone.utc) - timedelta(minutes=5)
-    symbol = "MARKOUT-QA"
-    login = "917777"
+def verify(api):
+    # Opening buy 11 in the disposable MT5 snapshot fixture, executed at 1.05.
+    at = datetime(2026, 1, 5, 10, 1, tzinfo=timezone.utc)
+    symbol = "EURUSD"
+    login = "7"
 
     def ts(seconds):
         return (at + timedelta(seconds=seconds)).isoformat()
@@ -19,25 +15,7 @@ def run(base):
     def tick(second, bid, ask, seq=0):
         return dict(symbol=symbol, at=ts(second), sequence=seq, bid=bid, ask=ask)
 
-    api.request(
-        "/sources/102/events?mode=live",
-        "POST",
-        [
-            dict(
-                kind="open",
-                timeUtc=ts(0),
-                eventId="markout-qa",
-                login=login,
-                symbol=symbol,
-                ticket="900",
-                side="sell",
-                executionSide="sell",
-                priceOpen=10,
-                lots=1,
-            )
-        ],
-    )
-    endpoint = "/admin/quote-history/102?mode=live"
+    endpoint = "/admin/quote-history/103?mode=live"
     quotes = dict(
         ticks=[
             tick(5, 8, 10),
@@ -52,17 +30,13 @@ def run(base):
     api.request(
         endpoint, "POST", dict(ticks=[tick(120, 19, 21), tick(5, 9, 11)]), expected=409
     )
-    url = "/analysis/markout/102"
+    url = "/analysis/markout/103"
     row = api.request(url + "?mode=live&login=" + login)["rows"][0]
     assert (
-        row["markout5s"] == 1 and row["markout30s"] == -3 and row["markout120s"] is None
+        row["markout5s"] == 7.95 and row["markout30s"] == 11.95 and row["markout120s"] is None
     )
     assert len(api.request(url + "/csv?mode=live&login=" + login)) == 2
     api.request(url + "?login=" + login, expected=404)
     print(
         "Passed: signed execution markout, same-microsecond ordering, stale and future quote exclusion, duplicate and conflicting batches"
     )
-
-
-if __name__ == "__main__":
-    run(sys.argv[1])

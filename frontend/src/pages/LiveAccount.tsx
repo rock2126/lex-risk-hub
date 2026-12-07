@@ -8,7 +8,6 @@ import { Failure, ResultTable } from "../components/Results";
 import { t } from "../i18n/locale";
 
 interface Query {
-  platform: "mt5" | "vts";
   login: string;
   from?: string;
   to?: string;
@@ -25,9 +24,9 @@ const sections = [
 export default function LiveAccount({ search }: { search: string }) {
   const params = new URLSearchParams(search);
   const login = params.get("login") ?? "";
-  const platform = params.get("platform") === "vts" ? "vts" : "mt5";
-  const initial: Query | undefined = /^\d{1,20}$/.test(login)
-    ? { platform, login }
+  const platform = params.get("platform");
+  const initial: Query | undefined = (!platform || platform === "mt5") && /^\d{1,20}$/.test(login)
+    ? { login }
     : undefined;
   const [query, setQuery] = useState<Query | undefined>(initial);
   const [kind, setKind] = useState("accounts");
@@ -39,7 +38,7 @@ export default function LiveAccount({ search }: { search: string }) {
   const filters = new URLSearchParams();
   if (query) {
     filters.set("login", query.login);
-    if (kind === "markout" && query.platform === "mt5")
+    if (kind === "markout")
       filters.set("quotes", quotes);
     if (kind === "deals" || kind === "clients" || kind === "markout") {
       if (query.from) filters.set("from", query.from);
@@ -49,8 +48,8 @@ export default function LiveAccount({ search }: { search: string }) {
   const endpoint = !query
     ? null
     : kind === "markout"
-      ? "/analysis/markout/" + (query.platform === "mt5" ? 103 : 102)
-      : "/" + query.platform + "/" + kind;
+      ? "/analysis/markout/103"
+      : "/mt5/" + kind;
   const result = useResource<Page<Row>>(
     endpoint && endpoint + "?" + filters + "&page=" + page + "&size=50",
   );
@@ -65,21 +64,13 @@ export default function LiveAccount({ search }: { search: string }) {
           form={form}
           layout="inline"
           className="filters"
-          initialValues={initial ?? { platform }}
+          initialValues={initial}
           onFinish={(input: Query) => {
             setQuery(input);
             setPage(1);
             result.reload();
           }}
         >
-          <Form.Item name="platform" label={t("交易平台")}>
-            <Select
-              options={[
-                { value: "mt5", label: "MT5" },
-                { value: "vts", label: "VTS" },
-              ]}
-            />
-          </Form.Item>
           <Form.Item
             name="login"
             label={t("交易账号")}
@@ -115,13 +106,13 @@ export default function LiveAccount({ search }: { search: string }) {
             />
             <div className="table-toolbar">
               <strong>
-                {query.platform.toUpperCase()} · {query.login}
+                MT5 · {query.login}
               </strong>
               <Button href={apiUrl(endpoint + "/csv?" + filters)}>
                 {t("导出 CSV")}
               </Button>
             </div>
-            {kind === "markout" && query.platform === "mt5" && (
+            {kind === "markout" && (
               <Select
                 aria-label={t("报价来源")}
                 value={quotes}
@@ -144,7 +135,7 @@ export default function LiveAccount({ search }: { search: string }) {
             )}
             <Failure error={result.error} retry={result.reload} />
             <ResultTable
-              key={query.platform + kind}
+              key={kind}
               rows={rows}
               fields={Object.keys(rows[0] || {})}
               loading={result.loading}

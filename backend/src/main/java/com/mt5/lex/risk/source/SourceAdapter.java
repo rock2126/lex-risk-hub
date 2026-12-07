@@ -13,11 +13,7 @@ public interface SourceAdapter {
       ObjectNode cursor,
       Instant asOf,
       boolean hasMoreDeals,
-      boolean inventoryChanged) {
-    public Snapshot(List<Item> items, List<ObjectNode> events) {
-      this(items, events, null, null, false, true);
-    }
-  }
+      boolean inventoryChanged) {}
 
   long sourceId();
 

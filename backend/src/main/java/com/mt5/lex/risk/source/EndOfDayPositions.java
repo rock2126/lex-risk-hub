@@ -49,34 +49,6 @@ FROM %s WHERE Action IN (0,1) AND PositionID>0 AND TimeMsc>=?
     return balance(String.join(" UNION ALL ", movements));
   }
 
-  static TradingLedgerReports.Report vts(
-      Connection connection, ReportDates dates, List<Object> parameters) throws SQLException {
-    LocalDate day = completedDay(dates, ZoneOffset.UTC);
-    long end = day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
-    var earliest =
-        TradingDatabase.rows(
-                connection, "SELECT UNIX_TIMESTAMP(MIN(create_time)) firstFill FROM trade_records")
-            .get(0)
-            .get("firstFill");
-    if (earliest == null || new java.math.BigDecimal(earliest.toString()).longValue() >= end)
-      throw unavailable();
-    parameters.add(day);
-    parameters.add(end);
-    return balance(
-        """
-        SELECT p.trade_account_id login,p.id positionId,p.symbol,
-               IF(p.buy_sell='10',p.order_volume,-p.order_volume) lots
-        FROM trade_bag_order p JOIN trade_account a ON a.id=p.trade_account_id AND a.is_deleted=0
-        JOIN trade_account_group g ON g.id=a.account_group_id WHERE p.status='10'
-        UNION ALL
-        SELECT r.trade_account_id,r.bag_order_id,r.symbol,
-               IF(r.buy_sell='10',-r.trading_volume,r.trading_volume)
-        FROM trade_records r JOIN trade_account a ON a.id=r.trade_account_id AND a.is_deleted=0
-        JOIN trade_account_group g ON g.id=a.account_group_id
-        WHERE r.create_time>=FROM_UNIXTIME(?) AND r.in_out IN ('10','20')
-        """);
-  }
-
   private static TradingLedgerReports.Report balance(String movements) {
     return new TradingLedgerReports.Report(
         """

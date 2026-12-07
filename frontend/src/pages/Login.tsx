@@ -51,7 +51,7 @@ export default function Login({
         <div className="login-strap">{t("交易风控系统")}</div>
         <section className="login-card">
           <h1>{t("登录")}</h1>
-          <p>{t("MT5 / VTS 风控工作台")}</p>
+          <p>{t("MT5 风控工作台")}</p>
           {error && <p role="alert">{error}</p>}
           <form onSubmit={submit}>
             <label>
@@ -78,7 +78,7 @@ export default function Login({
           </form>
         </section>
         <div className="login-foot">
-          LEX Risk Console · {t("MT5/VTS 风控系统")}
+          LEX Risk Console · {t("MT5 风控系统")}
         </div>
       </div>
     </main>

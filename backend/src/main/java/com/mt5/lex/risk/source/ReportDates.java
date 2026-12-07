@@ -20,20 +20,6 @@ record ReportDates(LocalDate from, LocalDate to) {
     return from != null || to != null;
   }
 
-  /** Both VTS archives store the business date assigned by their writer. */
-  String archiveDays(String column, List<Object> parameters) {
-    String sql = "";
-    if (from != null) {
-      sql += " AND " + column + ">=?";
-      parameters.add(from.toString());
-    }
-    if (to != null) {
-      sql += " AND " + column + "<=?";
-      parameters.add(to.toString());
-    }
-    return sql;
-  }
-
   String mt5(List<Object> parameters) {
     String sql = "";
     if (from != null) {
@@ -47,7 +33,7 @@ record ReportDates(LocalDate from, LocalDate to) {
     return sql;
   }
 
-  String vts(Map<String, Object> parameters) {
+  String observedAt(Map<String, Object> parameters) {
     String sql = "";
     if (from != null) {
       sql += " AND observed_at>=:fromDate";
