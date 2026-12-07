@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Input, Space, Spin } from "antd";
+import { Button, Input, Space } from "antd";
 import { apiUrl } from "../../api/mode";
 import { useResource } from "../../api/client";
 import type { Row, Page } from "../../api/types";
@@ -25,18 +25,19 @@ export default function DailyOverview() {
     "/reports/hub-daily/rows?sort=date&directionOrder=desc&size=1",
   );
   const end = String(anchor.data?.rows[0]?.date ?? "");
-  return anchor.error ? (
-    <Failure error={anchor.error} retry={anchor.reload} />
-  ) : end ? (
-    <DailySeries end={end} />
-  ) : (
-    <Spin />
+  return (
+    <>
+      <Failure error={anchor.error} retry={anchor.reload} />
+      <DailySeries end={end} />
+    </>
   );
 }
 function DailySeries({ end }: { end: string }) {
-  const initial = periodEnding(end, "seven");
-  const [period, setPeriod] = useState<Period>(initial),
-    [draft, setDraft] = useState<Period>(initial);
+  const initial = end ? periodEnding(end, "seven") : { from: "", to: "" };
+  const [applied, setPeriod] = useState<Period>();
+  const [edit, setDraft] = useState<Period>();
+  const period = applied ?? initial,
+    draft = edit ?? initial;
   const [scope, setScope] = useState(allScope);
   const query = new URLSearchParams({
     ...period,
@@ -44,12 +45,16 @@ function DailySeries({ end }: { end: string }) {
     sort: "date",
     directionOrder: "desc",
   });
-  const data = useResource<Row[]>(base + "?" + query);
+  const data = useResource<Row[]>(
+    period.from && period.to ? base + "?" + query : null,
+  );
   const [server, group, selectedBook] = JSON.parse(scope);
   function bookPeriod(book: string) {
     const params = new URLSearchParams(query);
     params.set("scope", JSON.stringify([server, group, book]));
-    return selectedBook ? null : base + "?" + params;
+    return !period.from || !period.to || selectedBook
+      ? null
+      : base + "?" + params;
   }
   const bookA = useResource<Row[]>(bookPeriod("a"));
   const bookB = useResource<Row[]>(bookPeriod("b"));
@@ -107,6 +112,7 @@ function DailySeries({ end }: { end: string }) {
               key={k}
               aria-label={t(names[k])}
               size="small"
+              disabled={!end}
               onClick={() => choose(periodEnding(end, k))}
             >
               {t(names[k])}
@@ -120,7 +126,7 @@ function DailySeries({ end }: { end: string }) {
       <Failure error={data.error} retry={data.reload} />
       <ReportLayout
         name="demo-daily"
-        panels={dailyPanels(rows, data.loading)}
+        panels={dailyPanels(rows, !end || data.loading)}
       />
     </>
   );

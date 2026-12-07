@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Input, Select, Spin } from "antd";
+import { Button, Input, Select } from "antd";
 import { useResource } from "../../api/client";
 import TradingPageTitle from "../../components/TradingPageTitle";
 import ReportLayout from "../../components/ReportLayout";
@@ -40,13 +40,10 @@ export default function LiveLedgerWorkspace(props: Props) {
 }
 function LedgerPage(props: Props) {
   const dates = useResource<Options>("/mt5/country-analysis/options");
-  return dates.data ? (
-    <Workspace {...props} options={dates.data} />
-  ) : (
+  return (
     <>
-      <TradingPageTitle route={props.route} />
       <Failure error={dates.error} retry={dates.reload} />
-      {dates.loading && <Spin />}
+      <Workspace {...props} options={dates.data} />
     </>
   );
 }
@@ -72,16 +69,20 @@ function Workspace({
   options,
   alerts,
   ...access
-}: Props & { options: Options }) {
+}: Props & { options?: Options }) {
   const risk = route === "hub-risk",
     daily = route === "hub-daily",
     open = route === "hub-open",
     eod = route === "hub-eodpos";
   const initial = new URLSearchParams(search);
-  const [from, setFrom] = useState(
-      [options.from, shiftDay(options.to, -6)].sort()[1],
-    ),
-    [to, setTo] = useState(eod ? shiftDay(options.to, -1) : options.to);
+  const [selectedFrom, setFrom] = useState<string>();
+  const [selectedTo, setTo] = useState<string>();
+  const from =
+    selectedFrom ??
+    (options ? [options.from, shiftDay(options.to, -6)].sort()[1] : "");
+  const to =
+    selectedTo ??
+    (options ? (eod ? shiftDay(options.to, -1) : options.to) : "");
   const initialScope = readCurrencyScope(
     route === "hub-currency" ? initial.get("scope") : null,
   );
@@ -97,15 +98,17 @@ function Workspace({
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [trendDays, setTrendDays] = useState(7);
   const historical = risk || daily;
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: options.serverZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  const today = options
+    ? new Intl.DateTimeFormat("en-CA", {
+        timeZone: options.serverZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date())
+    : "";
   const data = useLiveLedger({
     route,
-    from: risk ? shiftDay(today, 1 - Math.max(21, trendDays)) : from,
+    from: risk && today ? shiftDay(today, 1 - Math.max(21, trendDays)) : from,
     to: risk ? today : to,
     login,
     symbol,
@@ -117,7 +120,7 @@ function Workspace({
     server,
     today,
   });
-  const { scope, loading, error, refresh } = data;
+  const { scope, error, refresh } = data;
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useEffect(() => {
@@ -125,7 +128,11 @@ function Workspace({
     const timer = window.setInterval(() => refreshRef.current(), 60_000);
     return () => window.clearInterval(timer);
   }, [risk, autoRefresh]);
-  const view = ledgerPresentation(route, setSymbol);
+  const view = ledgerPresentation(
+    route,
+    setSymbol,
+    eod ? !to || !data.ready.closing : !data.ready.positions,
+  );
   const props = { data, view };
   function selectedSection(): LedgerSection {
     switch (route) {
@@ -171,17 +178,7 @@ function Workspace({
             onAuto={setAutoRefresh}
           />
           <Failure error={error} />
-          {loading ? (
-            <Spin />
-          ) : (
-            !error && (
-              <ReportLayout
-                cellHeight={23}
-                name="live-hub-risk"
-                panels={panels}
-              />
-            )
-          )}
+          <ReportLayout cellHeight={23} name="live-hub-risk" panels={panels} />
         </div>
       </>
     );
@@ -207,8 +204,8 @@ function Workspace({
               <input
                 type="date"
                 value={to}
-                min={eod ? options.from : from}
-                max={eod ? shiftDay(options.to, -1) : options.to}
+                min={eod ? options?.from : from}
+                max={eod && options ? shiftDay(options.to, -1) : options?.to}
                 onChange={(e) => setTo(e.target.value)}
               />
             </label>
@@ -232,7 +229,7 @@ function Workspace({
                 showSearch
                 value={symbol || undefined}
                 onChange={(v) => setSymbol(v ?? "")}
-                options={options.symbols.map((value) => ({
+                options={(options?.symbols ?? []).map((value) => ({
                   value,
                   label: value,
                 }))}
@@ -291,21 +288,19 @@ function Workspace({
         {daily && <p>{t("出入金按账户归集。品种筛选作用于成交。")}</p>}
         {eod && (
           <p>
-            {t("持仓按日切时的剩余手数统计。手续费为该持仓截至日切已记账的成交佣金。缺少日终估值时，市价、库存费和盈亏显示为 —。")}
+            {t(
+              "持仓按日切时的剩余手数统计。手续费为该持仓截至日切已记账的成交佣金。缺少日终估值时，市价、库存费和盈亏显示为 —。",
+            )}
           </p>
         )}
       </section>
       <Failure error={error} retry={refresh} />
-      {loading ? (
-        <Spin />
-      ) : error ? null : (
-        <ReportLayout
-          cellHeight={46}
-          name={"live-" + route}
-          toolbarTarget={toolbar}
-          panels={panels}
-        />
-      )}
+      <ReportLayout
+        cellHeight={46}
+        name={"live-" + route}
+        toolbarTarget={toolbar}
+        panels={panels}
+      />
     </div>
   );
 }

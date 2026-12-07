@@ -164,16 +164,18 @@ export function LedgerBoard({
   dataset,
   query,
   details,
+  enabled,
   onSymbol,
 }: {
   dataset: string;
   query: string;
   details: ReactNode;
+  enabled: boolean;
   onSymbol: (value: string) => void;
 }) {
   const eod = dataset === "hub-eodpos";
   const chart = useResource<{ label: string; value: number }[]>(
-    eod ? "/reports/hub-eodpos/rows/chart?" + query : null,
+    enabled && eod ? "/reports/hub-eodpos/rows/chart?" + query : null,
   );
   const title = t("按品种 Σ盈亏 Top15");
   const points = [...(chart.data ?? [])].sort(
@@ -192,7 +194,7 @@ export function LedgerBoard({
             width: 12,
             height: eod ? 2 : 4,
             content: eod ? (
-              <EndOfDayMetrics query={query} />
+              <EndOfDayMetrics query={query} enabled={enabled} />
             ) : (
               <BalanceMetrics query={query} />
             ),

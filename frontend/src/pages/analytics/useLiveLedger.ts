@@ -219,9 +219,10 @@ export function useLiveLedger({
       volumeUsd: r.tradeVolumeUsd,
       dayPnlUsd: r.pnlUsd,
       withdrawalUsd: r.withdrawUsd,
-      netDepositUsd: unknownCashDays.has(r.period)
-        ? null
-        : Number(r.depositUsd ?? 0) + Number(r.withdrawUsd ?? 0),
+      netDepositUsd:
+        !cash.data || unknownCashDays.has(r.period)
+          ? null
+          : Number(r.depositUsd ?? 0) + Number(r.withdrawUsd ?? 0),
     }))
     .sort((a, b) => String(a.period).localeCompare(String(b.period)));
   const todayFills = grouped(
@@ -239,6 +240,14 @@ export function useLiveLedger({
     error = readers.find((r) => r.error)?.error;
 
   return {
+    ready: {
+      accounts: !!accounts.data,
+      positions: !!positions.data,
+      cash: !!cash.data,
+      fills: !!fills.data,
+      closing: !!closing.data,
+      exceptions: !!exceptions.data,
+    },
     bookDates: [
       ...new Set(
         (fills.data ?? [])

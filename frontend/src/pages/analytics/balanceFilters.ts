@@ -15,6 +15,13 @@ export interface BalanceOptions {
   offsetMinutes: number;
   asOf: string;
 }
+export const emptyBalanceOptions: BalanceOptions = {
+  servers: [],
+  currencies: [],
+  groups: [],
+  asOf: "",
+  offsetMinutes: 0,
+};
 export interface BalanceFilters {
   server: string;
   fromAt: string;
@@ -33,6 +40,7 @@ export function period(
   preset: Preset,
   { asOf, offsetMinutes }: BalanceOptions,
 ) {
+  if (!asOf) return { fromAt: "", toAt: "" };
   const end = new Date(Date.parse(asOf) + offsetMinutes * 60_000);
   const start = new Date(end);
   if (preset === "近 7 天" || preset === "近 30 天") {

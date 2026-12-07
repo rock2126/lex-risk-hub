@@ -1,5 +1,13 @@
-import { positionCaptions, positionCell, positionFields } from "../pages/analytics/reportNumbers";
-import { eodCaptions, eodCell, eodColumns } from "../pages/analytics/endOfDayCells";
+import {
+  positionCaptions,
+  positionCell,
+  positionFields,
+} from "../pages/analytics/reportNumbers";
+import {
+  eodCaptions,
+  eodCell,
+  eodColumns,
+} from "../pages/analytics/endOfDayCells";
 import { t } from "../i18n/locale";
 import { Button, Form, Input, Pagination, Select, Space, Spin } from "antd";
 import { DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -115,11 +123,13 @@ export default function SectionView({
   section,
   category,
   fixed = {},
+  enabled = true,
   initialFilters = {},
 }: {
   section: Section;
   category?: string;
   fixed?: Record<string, string>;
+  enabled?: boolean;
   initialFilters?: Record<string, string>;
 }) {
   const [filters, setFilters] =
@@ -138,7 +148,11 @@ export default function SectionView({
   });
   const [form] = Form.useForm();
   const base = "/reports/" + section.dataset + "/" + section.name;
-  const servers = useResource<string[]>(keys.server.some(k=>section.fields.includes(k)) && !("server" in fixed) ? base+"/server-options" : null);
+  const servers = useResource<string[]>(
+    keys.server.some((k) => section.fields.includes(k)) && !("server" in fixed)
+      ? base + "/server-options"
+      : null,
+  );
   const applied = {
     ...filters,
     ...fixed,
@@ -147,13 +161,15 @@ export default function SectionView({
   };
   const query = new URLSearchParams(applied);
   const result = useResource<Page<Row>>(
-    base +
-      "?" +
-      new URLSearchParams({
-        ...applied,
-        page: String(page),
-        size: String(size),
-      }),
+    enabled
+      ? base +
+          "?" +
+          new URLSearchParams({
+            ...applied,
+            page: String(page),
+            size: String(size),
+          })
+      : null,
   );
   function search(values: Record<string, string>) {
     setPage(1);
@@ -195,7 +211,23 @@ export default function SectionView({
         .filter((key) => !(key in fixed))
         .map((key) => (
           <Form.Item key={key} name={key} label={names[key]}>
-            {key === "server" ? <Select aria-label={names.server} allowClear showSearch placeholder={t("全部服务器")} style={{minWidth:150}} popupMatchSelectWidth={false} options={[{value:"",label:t("全部服务器")},...(servers.data??[]).map(value=>({value,label:value}))]} /> : choices[key] ? (
+            {key === "server" ? (
+              <Select
+                aria-label={names.server}
+                allowClear
+                showSearch
+                placeholder={t("全部服务器")}
+                style={{ minWidth: 150 }}
+                popupMatchSelectWidth={false}
+                options={[
+                  { value: "", label: t("全部服务器") },
+                  ...(servers.data ?? []).map((value) => ({
+                    value,
+                    label: value,
+                  })),
+                ]}
+              />
+            ) : choices[key] ? (
               <Select
                 allowClear
                 style={{ minWidth: 100 }}
@@ -244,34 +276,38 @@ export default function SectionView({
     </Form>
   );
   const exportButton = (
-    <Button href={apiUrl(base + "/csv?layout=console&" + query)} icon={<DownloadOutlined />} type={dealerColumns ? "primary" : "default"}>
+    <Button
+      href={apiUrl(base + "/csv?layout=console&" + query)}
+      icon={<DownloadOutlined />}
+      type={dealerColumns ? "primary" : "default"}
+    >
       {t("导出 CSV")}
     </Button>
   );
   const tools = (
-      <div className="table-toolbar">
-        <strong>
-          {result.data
-            ? result.data.total.toLocaleString() + t(" 条记录")
-            : t("记录")}
-        </strong>
-        <Space>
-          {section.dataset === "hub-open" && section.name === "positions" && (
-            <Button href={apiUrl(base + "/by-account.csv?" + query)}>
-              {t("按账户导出 CSV")}
-            </Button>
-          )}
-          <Button icon={<ReloadOutlined />} onClick={result.reload}>
-            {t("刷新")}
+    <div className="table-toolbar">
+      <strong>
+        {result.data
+          ? result.data.total.toLocaleString() + t(" 条记录")
+          : t("记录")}
+      </strong>
+      <Space>
+        {section.dataset === "hub-open" && section.name === "positions" && (
+          <Button href={apiUrl(base + "/by-account.csv?" + query)}>
+            {t("按账户导出 CSV")}
           </Button>
-          {!dealerColumns && exportButton}
-        </Space>
-      </div>
+        )}
+        <Button icon={<ReloadOutlined />} onClick={result.reload}>
+          {t("刷新")}
+        </Button>
+        {!dealerColumns && exportButton}
+      </Space>
+    </div>
   );
   const details = (
     <>
       {!dealerColumns && tools}
-      <Failure error={result.error??servers.error} retry={result.reload} />
+      <Failure error={result.error ?? servers.error} retry={result.reload} />
       <ResultTable
         sort={sort}
         onSort={(key, order) => {
@@ -287,44 +323,54 @@ export default function SectionView({
             ? accountPage(row)
             : undefined
         }
-        captions={eod ? eodCaptions : tradeBoard ? positionCaptions(closed) : undefined}
+        captions={
+          eod ? eodCaptions : tradeBoard ? positionCaptions(closed) : undefined
+        }
         columnActions={dealerColumns ? exportButton : undefined}
         toolbarLeading={dealerColumns ? tools : undefined}
         fields={
-          eod ? eodColumns.map(([key]) => key) : tradeBoard ? positionFields(closed) : balanceRows
-            ? [
-                "dealTimeUtc",
-                "server",
-                "login",
-                "dealId",
-                "group",
-                "kind",
-                "ccy",
-                "amount",
-                "amountUsd",
-                "comment",
-              ]
-            : section.fields
+          eod
+            ? eodColumns.map(([key]) => key)
+            : tradeBoard
+              ? positionFields(closed)
+              : balanceRows
+                ? [
+                    "dealTimeUtc",
+                    "server",
+                    "login",
+                    "dealId",
+                    "group",
+                    "kind",
+                    "ccy",
+                    "amount",
+                    "amountUsd",
+                    "comment",
+                  ]
+                : section.fields
         }
         formatCell={
-          eod ? eodCell : tradeBoard ? positionCell : balanceRows
-            ? (key, value) => {
-                if (key === "kind")
-                  return choices.kind.find(([id]) => id === value)?.[1];
-                if (
-                  (key === "amount" || key === "amountUsd") &&
-                  typeof value === "number"
-                ) {
-                  return value.toLocaleString("en-US", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                    ...(key === "amountUsd"
-                      ? { style: "currency", currency: "USD" }
-                      : {}),
-                  });
-                }
-              }
-            : undefined
+          eod
+            ? eodCell
+            : tradeBoard
+              ? positionCell
+              : balanceRows
+                ? (key, value) => {
+                    if (key === "kind")
+                      return choices.kind.find(([id]) => id === value)?.[1];
+                    if (
+                      (key === "amount" || key === "amountUsd") &&
+                      typeof value === "number"
+                    ) {
+                      return value.toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                        ...(key === "amountUsd"
+                          ? { style: "currency", currency: "USD" }
+                          : {}),
+                      });
+                    }
+                  }
+                : undefined
         }
         loading={result.loading}
       />
@@ -334,7 +380,11 @@ export default function SectionView({
         pageSize={size}
         total={result.data?.total || 0}
         showSizeChanger
-        pageSizeOptions={dealerColumns ? [200, 500, 1000, 2000] : [20, 50, 100, 200, 500, 1000, 2000]}
+        pageSizeOptions={
+          dealerColumns
+            ? [200, 500, 1000, 2000]
+            : [20, 50, 100, 200, 500, 1000, 2000]
+        }
         onChange={(next, newSize) => {
           setSize(newSize);
           setPage(size === newSize ? next : 1);
@@ -373,7 +423,7 @@ export default function SectionView({
         </Suspense>
       ) : ledgerBoard ? (
         <Suspense fallback={<Spin />}>
-          <LedgerBoard {...boardProps} />
+          <LedgerBoard {...boardProps} enabled={enabled} />
         </Suspense>
       ) : (
         <>

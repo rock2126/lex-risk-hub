@@ -2,6 +2,8 @@ import TradingPageTitle from "../components/TradingPageTitle";
 import Routing from "./admin/Routing";
 import { t } from "../i18n/locale";
 
+import { positionFields } from "./analytics/reportNumbers";
+import { eodColumns } from "./analytics/endOfDayCells";
 import SectionView from "../components/ReportSection";
 import { Empty, Spin, Tag } from "antd";
 import { lazy, Suspense } from "react";
@@ -73,7 +75,16 @@ export default function Reports({
     initialFilters.login = params.get("login")!;
     if (params.get("server")) initialFilters.server = params.get("server")!;
   }
-  const active = list.find((s) => s.name === section) || list[0];
+  const fields =
+    dataset === "hub-eodpos"
+      ? [...eodColumns.map(([key]) => key), "group", "snapshotDate", "platform"]
+      : section === "positions"
+        ? positionFields(dataset === "hub-report")
+        : [];
+  const active =
+    list.find((s) => s.name === section) ??
+    list[0] ??
+    (catalog.loading ? { dataset, name: section, fields } : undefined);
   return (
     <>
       <div className="heading">
@@ -81,9 +92,7 @@ export default function Reports({
         <Tag>{t("Demo 快照")}</Tag>
       </div>
       <Failure error={catalog.error} retry={catalog.reload} />
-      {catalog.loading ? (
-        <Spin />
-      ) : active ? (
+      {active ? (
         <div className={dataset === "hub-eodpos" ? "eod-workspace" : "panel"}>
           {section === "lookup" ? (
             <Suspense fallback={<Spin />}>

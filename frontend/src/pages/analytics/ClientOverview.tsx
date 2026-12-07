@@ -1,7 +1,7 @@
 import { dataMode } from "../../api/mode";
 import { clientSummaries, type DealerFact } from "./liveDealer";
 import { groupBook } from "./dealerFilters";
-import { Button, Select, Spin } from "antd";
+import { Button, Select } from "antd";
 import { useEffect, useState } from "react";
 import { useResource } from "../../api/client";
 import { Failure } from "../../components/Results";
@@ -32,6 +32,7 @@ const money = new Intl.NumberFormat("en-US", {
 const options = (items: string[]) =>
   items.map((value) => ({ value, label: value }));
 function startOf(period: string, day: string) {
+  if (!day) return "";
   const date = new Date(day + "T00:00:00Z");
   if (period === "近三日") date.setUTCDate(date.getUTCDate() - 2);
   if (period === "本周")
@@ -42,8 +43,10 @@ function startOf(period: string, day: string) {
 function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
   const live = dataMode() === "live";
   const latest = scopes.to;
-  const [from, setFrom] = useState(latest);
-  const [to, setTo] = useState(latest);
+  const [selectedFrom, setFrom] = useState<string>();
+  const from = selectedFrom ?? latest;
+  const [selectedTo, setTo] = useState<string>();
+  const to = selectedTo ?? latest;
   const [symbols, setSymbols] = useState<string[]>([]);
   const [server, setServer] = useState("");
   const [groups, setGroups] = useState<string[]>([]);
@@ -52,7 +55,7 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(
     null,
   );
-  const available = from >= scopes.from && from <= to && to <= latest;
+  const available = !!from && from >= scopes.from && from <= to && to <= latest;
   const data = useResource<(ClientRow & DealerFact)[]>(
     available
       ? (live ? "/mt5/dealer/fills?" : base + "/rows?") +
@@ -93,7 +96,9 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
   const net =
     Math.round(filtered.reduce((sum, r) => sum + r.todayPnlUsd, 0) * 100) / 100;
   const period =
-    (to === latest && presets.find((p) => startOf(p, latest) === from)) ||
+    (latest &&
+      to === latest &&
+      presets.find((p) => startOf(p, latest) === from)) ||
     "区间";
   const ready = available && !!data.data && !data.loading;
   const metrics = [
@@ -299,11 +304,10 @@ export default function ClientOverview(access: Access) {
   return (
     <>
       <Failure error={scopes.error} retry={scopes.reload} />
-      {scopes.data ? (
-        <ClientPeriodView scopes={scopes.data} {...access} />
-      ) : (
-        scopes.loading && <Spin />
-      )}
+      <ClientPeriodView
+        scopes={scopes.data ?? { from: "", to: "", symbols: [] }}
+        {...access}
+      />
     </>
   );
 }

@@ -6,7 +6,7 @@ import { t } from "../i18n/locale";
 import { useEffect, useState } from "react";
 import type { LiquidityAccount } from "./Liquidity";
 import ReportLayout from "../components/ReportLayout";
-import { Button, Switch, Spin } from "antd";
+import { Button, Switch } from "antd";
 import { usePolicy } from "../api/policy";
 import { ScopeFields, allScope } from "./analytics/ScopeSelect";
 import { apiUrl } from "../api/mode";
@@ -53,12 +53,7 @@ export default function RiskSummary() {
     );
     return () => window.clearInterval(timer);
   }, [automatic, policy?.refreshSec, totals.reload, history.reload, lp.reload]);
-  if (sources.some((s) => s.loading)) return <Spin />;
   const error = sources.find((s) => s.error)?.error;
-  if (error)
-    return (
-      <Failure error={error} retry={() => sources.forEach((s) => s.reload())} />
-    );
   const row = totals.data?.rows[0] ?? {};
   const actual =
     lp.data?.length && lp.data.every((r) => r.pnl !== null)
@@ -107,6 +102,7 @@ export default function RiskSummary() {
           {t("刷新")}
         </Button>
       </div>
+      <Failure error={error} retry={() => sources.forEach((s) => s.reload())} />
       <Failure error={available.error} retry={available.reload} />
       <ServerStatus server={risk.server} />
       <ReportLayout

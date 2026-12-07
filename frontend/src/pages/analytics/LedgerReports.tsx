@@ -1,4 +1,4 @@
-import { Empty, Form, Input, Select, Spin, Button } from "antd";
+import { Form, Input, Select, Button } from "antd";
 import { useState } from "react";
 import { useResource } from "../../api/client";
 import type { Section } from "../../api/types";
@@ -27,14 +27,13 @@ export function EndOfDay({ section }: { section: Section }) {
   const [date, setDate] = useState("");
   const [server, setServer] = useState("");
   const [scope, setScope] = useState({ group: "", groups: "", book: "" });
-  if (days.error) return <Failure error={days.error} retry={days.reload} />;
-  if (!days.data?.length) return days.loading ? <Spin /> : <Empty />;
+  const records = days.data ?? [];
 
-  const platforms = [...new Set(days.data.map((d) => d.platform))];
-  const currentPlatform = platform || platforms[0];
-  const available = days.data.filter((d) => d.platform === currentPlatform);
+  const platforms = [...new Set(records.map((d) => d.platform))];
+  const currentPlatform = platform || platforms[0] || "";
+  const available = records.filter((d) => d.platform === currentPlatform);
   const dates = [...new Set(available.map((d) => d.day))];
-  const day = dates.includes(date) ? date : dates[0];
+  const day = dates.includes(date) ? date : (dates[0] ?? "");
   const servers = available.filter((d) => d.day === day).map((d) => d.server);
   const currentServer = servers.includes(server) ? server : "";
   const fixed = {
@@ -47,6 +46,7 @@ export function EndOfDay({ section }: { section: Section }) {
 
   return (
     <div className="eod-report">
+      <Failure error={days.error} retry={days.reload} />
       <div className="dealer-query">
         <label>
           {t("平台")}
@@ -108,6 +108,7 @@ export function EndOfDay({ section }: { section: Section }) {
       </div>
       <SectionView
         key={JSON.stringify(fixed)}
+        enabled={!!day}
         section={section}
         fixed={fixed}
       />

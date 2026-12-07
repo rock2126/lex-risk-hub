@@ -200,6 +200,7 @@ export function metrics(items: [string, unknown][]) {
 export function ledgerPresentation(
   route: string,
   setSymbol: (value: string) => void,
+  pending = false,
 ) {
   const detailTable = (
     title: string,
@@ -261,7 +262,7 @@ export function ledgerPresentation(
     ...panel(
       route === "hub-risk" ? title : "kpi",
       route === "hub-risk" ? title : "",
-      metrics(items),
+      metrics(pending ? items.map(([key]) => [key, null]) : items),
       w,
       height,
     ),

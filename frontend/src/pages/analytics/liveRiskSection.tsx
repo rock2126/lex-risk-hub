@@ -49,7 +49,7 @@ export function riskSection({
   const todayTrades = trades.filter((r) => r.period === today);
   const todayCash = data.cashFlows.filter((r) => r.period === today);
   const trend = days.filter(
-    (r) => String(r.period) >= shiftDay(today, 1 - trendDays),
+    (r) => today && String(r.period) >= shiftDay(today, 1 - trendDays),
   );
   const profitSymbols = grouped(todayTrades, ["symbol"], executionFields);
   const cashTotals = metricTotals(todayCash, ["depositUsd", "withdrawUsd"]);
@@ -65,7 +65,7 @@ export function riskSection({
     );
     return {
       key,
-      available: types.length > 0,
+      available: data.ready.exceptions && types.length > 0,
       count: totals(
         rows.filter((r) => Number(r.currentWindow) === 1),
         "objects",
@@ -79,21 +79,36 @@ export function riskSection({
   return [
     ...riskIndicatorPanels(
       {
-        equity: totals(accountBalances, "equityUsd"),
-        netEquity,
-        balance: totals(accountBalances, "balanceUsd"),
-        margin: totals(accountBalances, "marginUsd"),
-        marginFree: totals(accountBalances, "marginFreeUsd"),
-        accountCount: accountBalances.length,
-        openPositionCount: openPositions.length,
-        deposit: cashTotals[0][1],
-        withdrawal: cashTotals[1][1],
-        netDeposit: todayCash.some((r) => r.amount == null)
-          ? null
-          : totals(todayCash, "amount"),
-        floatingProfit: metricTotals(accountBalances, ["floatingUsd"])[0][1],
-        todayClosedPnl: metricTotals(todayTrades, ["pnlUsd"])[0][1],
-        todayTurnoverUsd: metricTotals(todayTrades, ["tradeVolumeUsd"])[0][1],
+        equity: data.ready.accounts
+          ? totals(accountBalances, "equityUsd")
+          : null,
+        netEquity: data.ready.accounts ? netEquity : null,
+        balance: data.ready.accounts
+          ? totals(accountBalances, "balanceUsd")
+          : null,
+        margin: data.ready.accounts
+          ? totals(accountBalances, "marginUsd")
+          : null,
+        marginFree: data.ready.accounts
+          ? totals(accountBalances, "marginFreeUsd")
+          : null,
+        accountCount: data.ready.accounts ? accountBalances.length : null,
+        openPositionCount: data.ready.positions ? openPositions.length : null,
+        deposit: data.ready.cash ? cashTotals[0][1] : null,
+        withdrawal: data.ready.cash ? cashTotals[1][1] : null,
+        netDeposit:
+          !data.ready.cash || todayCash.some((r) => r.amount == null)
+            ? null
+            : totals(todayCash, "amount"),
+        floatingProfit: data.ready.accounts
+          ? metricTotals(accountBalances, ["floatingUsd"])[0][1]
+          : null,
+        todayClosedPnl: data.ready.fills
+          ? metricTotals(todayTrades, ["pnlUsd"])[0][1]
+          : null,
+        todayTurnoverUsd: data.ready.fills
+          ? metricTotals(todayTrades, ["tradeVolumeUsd"])[0][1]
+          : null,
       },
       days
         .filter((r) => String(r.period) < today)

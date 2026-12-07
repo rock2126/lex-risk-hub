@@ -6,7 +6,12 @@ import TradingPageTitle from "../../components/TradingPageTitle";
 import { Failure } from "../../components/Results";
 import ReportLayout from "../../components/ReportLayout";
 import { t } from "../../i18n/locale";
-import { period, type BalanceOptions, type Preset } from "./balanceFilters";
+import {
+  emptyBalanceOptions,
+  period,
+  type BalanceOptions,
+  type Preset,
+} from "./balanceFilters";
 import BalanceGroups from "./BalanceGroups";
 import { BookFilter, type ProfileAccess } from "./dealerFilters";
 import {
@@ -28,6 +33,7 @@ import { buckets, totals } from "./liveDealer";
 
 type Range = Preset | "近 1 小时";
 function rangeFor(range: Range, options: BalanceOptions) {
+  if (!options.asOf) return { fromAt: "", toAt: "" };
   if (range !== "近 1 小时") return period(range, options);
   const { toAt } = period("当日", options);
   const fromAt = new Date(Date.parse(toAt + "Z") - 3600000)
@@ -51,12 +57,14 @@ function ClosedForm({
   ...access
 }: ProfileAccess & { options: BalanceOptions; search: string }) {
   const params = new URLSearchParams(search);
-  const [draft, setDraft] = useState<ClosedFilters>(() => ({
+  const [edits, setDraft] = useState<Partial<ClosedFilters>>({});
+  const draft: ClosedFilters = {
     ...initialFilters,
     ...rangeFor("近 1 小时", options),
     login: params.get("login") ?? "",
     symbol: params.get("symbol") ?? "",
-  }));
+    ...edits,
+  };
   const [applied, setApplied] = useState<ClosedFilters>();
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const resource = useResource<Row[]>(applied ? reportPath(applied) : null);
@@ -86,6 +94,7 @@ function ClosedForm({
     setDraft((f) => ({ ...f, [key]: value }));
   }
   function run(next: ClosedFilters) {
+    if (!next.fromAt || !next.toAt) return;
     if (applied && reportPath(next) === reportPath(applied)) resource.reload();
     setApplied(next);
   }
@@ -210,6 +219,7 @@ function ClosedForm({
           ).map((range) => (
             <Button
               key={range}
+              disabled={!options.asOf}
               onClick={() => {
                 const next = { ...draft, ...rangeFor(range, options) };
                 setDraft(next);
@@ -308,12 +318,10 @@ function ClosedForm({
 }
 export function LiveClosedReport(props: ProfileAccess & { search: string }) {
   const options = useResource<BalanceOptions>("/reports/hub-balance/options");
-  if (options.data) return <ClosedForm {...props} options={options.data} />;
   return (
     <>
-      <TradingPageTitle route="hub-report" />
       <Failure error={options.error} />
-      {options.loading && <Spin />}
+      <ClosedForm {...props} options={options.data ?? emptyBalanceOptions} />
     </>
   );
 }

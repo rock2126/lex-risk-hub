@@ -144,6 +144,7 @@ function historyRows(rows: Row[], carry: boolean) {
   }));
 }
 const shortDate = (day: string, n: number) => {
+  if (!day) return "";
   const d = new Date(day + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() - n);
   return d.toISOString().slice(0, 10);
@@ -187,8 +188,10 @@ function LiveRoutingReport({
   today: string;
   gateway: boolean;
 }) {
-  const [from, setFrom] = useState(shortDate(today, 29)),
-    [to, setTo] = useState(today);
+  const [start, setFrom] = useState<string>(),
+    [end, setTo] = useState<string>();
+  const from = start ?? shortDate(today, 29),
+    to = end ?? today;
   const resource = useResource<Row[]>(
     from && to && from <= to
       ? "/mt5/dealer/" +
@@ -281,8 +284,10 @@ function LiveRoutingReport({
 function ReconView({ today }: { today: string }) {
   const a = useResource<Capture>(base + "ab-recon"),
     b = useResource<Row[]>(base + "ab-daily");
-  const [q, setQ] = useState([shortDate(today, 30), today]),
-    [draft, setDraft] = useState(q);
+  const [submitted, setQ] = useState<string[]>(),
+    [edit, setDraft] = useState<string[]>();
+  const q = submitted ?? [shortDate(today, 30), today],
+    draft = edit ?? q;
   const sliced = (rows: Row[]) =>
     rows.filter(
       (r) => String(r.tradeDate) >= q[0] && String(r.tradeDate) <= q[1],
@@ -417,7 +422,7 @@ function Snapshots({ today }: { today: string }) {
         ...positions.map(([, l]) => l),
       ]
     : (data.data?.headers ?? []);
-  const [q, set] = useState({
+  const defaults = {
     from: shortDate(today, 29),
     to: today,
     server: "",
@@ -428,7 +433,9 @@ function Snapshots({ today }: { today: string }) {
     groups: [] as string[],
     book: "",
     open: false,
-  });
+  };
+  const [edits, set] = useState<Partial<typeof defaults>>({});
+  const q = { ...defaults, ...edits };
   const [detail, show] = useState<Row>();
   const local = useResource<Row[]>("/reports/hub-abadmin/local-snapshots");
   const raw = [
@@ -688,19 +695,16 @@ export default function DealerRouting({ editable }: { editable: boolean }) {
         ) : tab === "logs" || tab === "events" ? (
           <>
             <HistoryView carry={tab === "events"} editable={editable} />
-            {live && tab === "logs" && opts.data && (
-              <LiveRoutingReport today={opts.data.to} gateway />
+            {live && tab === "logs" && (
+              <LiveRoutingReport today={opts.data?.to ?? ""} gateway />
             )}
           </>
+        ) : tab === "snap" ? (
+          <Snapshots today={opts.data?.to ?? ""} />
+        ) : live ? (
+          <LiveRoutingReport today={opts.data?.to ?? ""} gateway={false} />
         ) : (
-          opts.data &&
-          (tab === "snap" ? (
-            <Snapshots today={opts.data.to} />
-          ) : live ? (
-            <LiveRoutingReport today={opts.data.to} gateway={false} />
-          ) : (
-            <ReconView today={opts.data.to} />
-          ))
+          <ReconView today={opts.data?.to ?? ""} />
         )}
       </div>
       <Failure error={threshold.error ?? opts.error} />

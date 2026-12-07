@@ -3,21 +3,44 @@ import { Failure } from "../../components/Results";
 import { t } from "../../i18n/locale";
 import { eodDecimal, eodTone } from "./endOfDayCells";
 import { Kpis, money } from "./Kpis";
-export function EndOfDayMetrics({ query }: { query: string }) {
+export function EndOfDayMetrics({
+  query,
+  enabled,
+}: {
+  query: string;
+  enabled: boolean;
+}) {
   const result = useResource<{
     positions: number;
     accounts: number;
     lots: number | null;
     profit: number | null;
     currency: string | null;
-  }>("/reports/hub-eodpos/totals?" + query);
+  }>(enabled ? "/reports/hub-eodpos/totals?" + query : null);
   const data = result.data;
   const profit = data?.profit;
   const metrics = [
-    { label: "持仓数", value: data?.positions.toLocaleString("en-US"), detail: "该日在仓" },
-    { label: "账户数", value: data?.accounts.toLocaleString("en-US"), detail: "distinct login · 全部持仓" },
-    { label: "总盈亏 (原币·美分未÷100)", value: profit == null ? undefined : eodDecimal.format(profit), detail: "全部持仓", tone: profit == null ? undefined : eodTone(profit) },
-    { label: "总手数", value: data?.lots == null ? undefined : eodDecimal.format(data.lots), detail: "全部持仓" },
+    {
+      label: "持仓数",
+      value: data?.positions.toLocaleString("en-US"),
+      detail: "该日在仓",
+    },
+    {
+      label: "账户数",
+      value: data?.accounts.toLocaleString("en-US"),
+      detail: "distinct login · 全部持仓",
+    },
+    {
+      label: "总盈亏 (原币·美分未÷100)",
+      value: profit == null ? undefined : eodDecimal.format(profit),
+      detail: "全部持仓",
+      tone: profit == null ? undefined : eodTone(profit),
+    },
+    {
+      label: "总手数",
+      value: data?.lots == null ? undefined : eodDecimal.format(data.lots),
+      detail: "全部持仓",
+    },
   ];
   return (
     <>
@@ -26,7 +49,9 @@ export function EndOfDayMetrics({ query }: { query: string }) {
         {metrics.map(({ label, value, detail, tone }) => (
           <div key={label} data-tone={tone}>
             <small>{t(label)}</small>
-            <b className="eod-value" data-tone={tone}>{value ?? "—"}</b>
+            <b className="eod-value" data-tone={tone}>
+              {value ?? "—"}
+            </b>
             <span>{t(detail)}</span>
           </div>
         ))}

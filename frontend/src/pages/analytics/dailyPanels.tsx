@@ -5,7 +5,11 @@ import { t } from "../../i18n/locale";
 import { dailyColumns, translatedColumns } from "./tradingColumns";
 import { reportNumber } from "./reportNumbers";
 import FinanceSeries, { type Series } from "./FinanceSeries";
-export function dailyPanels(rows: Row[], loading: boolean): ReportPanel[] {
+export function dailyPanels(
+  rows: Row[],
+  loading: boolean,
+  completePeriod = !loading,
+): ReportPanel[] {
   const chronological = [...rows].sort((a, b) =>
     String(a.date).localeCompare(String(b.date)),
   );
@@ -76,7 +80,7 @@ export function dailyPanels(rows: Row[], loading: boolean): ReportPanel[] {
         ? null
         : amount("netDepositUsd"),
     ],
-    [t("覆盖天数"), rows.length],
+    [t("覆盖天数"), completePeriod ? rows.length : null],
   ] as const;
   return [
     {

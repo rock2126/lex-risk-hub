@@ -1,4 +1,4 @@
-import { Button, Input, Spin } from "antd";
+import { Button, Input } from "antd";
 import { useState } from "react";
 import { useResource } from "../../api/client";
 import { apiUrl, dataMode } from "../../api/mode";
@@ -15,6 +15,7 @@ import {
 } from "./BalancePresentation";
 import BalanceGroups from "./BalanceGroups";
 import {
+  emptyBalanceOptions,
   period,
   presets,
   queryFor,
@@ -30,7 +31,7 @@ function BalanceView({
   options,
   ...access
 }: { options: BalanceOptions } & Access) {
-  const [draft, setDraft] = useState<BalanceFilters>(() => ({
+  const defaults: BalanceFilters = {
     server: "",
     ...period("近 30 天", options),
     kind: "",
@@ -40,26 +41,39 @@ function BalanceView({
     login: "",
     comment: "",
     commentNot: "",
-  }));
+  };
+  const [edits, setDraft] = useState<Partial<BalanceFilters>>({});
+  const draft = { ...defaults, ...edits };
   const scoped = useResource<BalanceOptions>(
-    draft.server ? base + "/options?" + new URLSearchParams({ server: draft.server }) : null,
+    draft.server
+      ? base + "/options?" + new URLSearchParams({ server: draft.server })
+      : null,
   );
-  const groupOptions = draft.server ? scoped.data?.groups ?? [] : options.groups;
-  const [applied, setApplied] = useState(draft);
-  const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
+  const groupOptions = draft.server
+    ? (scoped.data?.groups ?? [])
+    : options.groups;
+  const [submitted, setApplied] = useState<BalanceFilters>();
+  const applied = submitted ?? defaults;
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(1000);
   const [sort, setSort] = useState("dealTimeUtc");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
   const filters = queryFor(applied, dataMode() === "live");
-  const totals = useResource<CashFlow[]>(base + "/totals?" + filters);
+  const totals = useResource<CashFlow[]>(
+    options.asOf ? base + "/totals?" + filters : null,
+  );
   const sorted = new URLSearchParams(filters);
   sorted.set("sort", sort);
   sorted.set("directionOrder", direction);
   const pageQuery = new URLSearchParams(sorted);
   pageQuery.set("page", String(page));
   pageQuery.set("size", String(pageSize));
-  const rows = useResource<Page<Row>>(base + "/rows?" + pageQuery);
+  const rows = useResource<Page<Row>>(
+    options.asOf ? base + "/rows?" + pageQuery : null,
+  );
   const csv = new URLSearchParams(sorted);
   csv.set("layout", "console");
 
@@ -70,13 +84,17 @@ function BalanceView({
     setDraft((prev) => ({ ...prev, [key]: value }));
   }
   function run(next: BalanceFilters) {
+    if (!options.asOf) return;
     const selected = new Set(next.groups);
-    const allSelected = selected.size > 0 && selected.size === groupOptions.length &&
+    const allSelected =
+      selected.size > 0 &&
+      selected.size === groupOptions.length &&
       groupOptions.every((group) => selected.has(group));
     const effective = allSelected ? { ...next, groups: [] } : next;
     if (
       page === 1 &&
-      queryFor(effective, dataMode() === "live").toString() === filters.toString()
+      queryFor(effective, dataMode() === "live").toString() ===
+        filters.toString()
     ) {
       totals.reload();
       rows.reload();
@@ -190,6 +208,7 @@ function BalanceView({
           {presets.map((preset) => (
             <Button
               key={preset}
+              disabled={!options.asOf}
               onClick={() => {
                 const next = { ...draft, ...period(preset, options) };
                 setDraft(next);
@@ -269,11 +288,7 @@ export default function BalanceReport(access: Access) {
         <span>{t("出入金 / 信用调整明细（时间为服务器时间）")}</span>
       </div>
       <Failure error={options.error} retry={options.reload} />
-      {options.data ? (
-        <BalanceView options={options.data} {...access} />
-      ) : (
-        options.loading && <Spin />
-      )}
+      <BalanceView options={options.data ?? emptyBalanceOptions} {...access} />
     </div>
   );
 }

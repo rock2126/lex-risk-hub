@@ -50,6 +50,7 @@ function offset(day: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 function dates(name: string, today: string, recent: boolean) {
+  if (!today) return { from: "", to: "" };
   const to = recent || name === "当日" ? today : offset(today, -1),
     wd = new Date(today + "T00:00:00Z").getUTCDay();
   const from =
@@ -63,7 +64,7 @@ function dates(name: string, today: string, recent: boolean) {
   return { from: from > to ? to : from, to };
 }
 function capture(name: string, from: string, to: string, active: boolean) {
-  return active
+  return active && from && to
     ? "/reports/dealer-capture?" + new URLSearchParams({ name, from, to })
     : null;
 }
@@ -82,10 +83,14 @@ export default function DealerPeriodReport(
       ? "/mt5/country-analysis/options"
       : "/reports/hub-clients/periods",
   );
-  return opts.data ? (
-    <PeriodView {...props} source={opts.data} />
-  ) : (
-    <Failure error={opts.error} retry={opts.reload} />
+  return (
+    <>
+      <Failure error={opts.error} retry={opts.reload} />
+      <PeriodView
+        {...props}
+        source={opts.data ?? { from: "", to: "", symbols: [] }}
+      />
+    </>
   );
 }
 function PeriodView({
@@ -112,9 +117,11 @@ function PeriodView({
     search: "",
   };
   if (live && defaults.from < source.from) defaults.from = source.from;
-  const [draft, setDraft] = useState(defaults),
-    [query, setQuery] = useState(defaults),
+  const [edits, setDraft] = useState<Partial<typeof defaults>>({}),
+    [applied, setQuery] = useState<typeof defaults>(),
     [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const draft = { ...defaults, ...edits },
+    query = applied ?? defaults;
   const field = <K extends keyof typeof draft>(k: K, v: (typeof draft)[K]) =>
     setDraft((p) => ({ ...p, [k]: v }));
   const options = useResource<{ servers: string[]; groups: string[] }>(
@@ -133,11 +140,13 @@ function PeriodView({
   for (const key of ["groups", "symbols", "countries"] as const)
     for (const v of query[key]) params.append(key, v);
   const facts = useResource<Row[]>(
-    live
-      ? country
-        ? null
-        : "/mt5/dealer/fills?" + params
-      : "/reports/hub-clients/periods/report-facts?" + params,
+    !query.from || !query.to
+      ? null
+      : live
+        ? country
+          ? null
+          : "/mt5/dealer/fills?" + params
+        : "/reports/hub-clients/periods/report-facts?" + params,
   );
   const global =
     !query.server &&
@@ -182,7 +191,9 @@ function PeriodView({
       )
     : (facts.data ?? []);
   const snapshot = useResource<CountrySnapshot>(
-    live && country ? "/mt5/country-analysis/facts?" + params : null,
+    live && country && query.from && query.to
+      ? "/mt5/country-analysis/facts?" + params
+      : null,
   );
   const native =
     live && snapshot.data
@@ -306,6 +317,8 @@ function PeriodView({
             order(name === "country-symbols" ? "symtable" : "table"),
           ),
     );
+  const metricsReady =
+    live && country ? !!snapshot.data : !!(exact.data ?? facts.data);
   const pnlKey = live ? "pnlUsd" : "intervalPnlUsd";
   if (recent) {
     panels.push(
@@ -328,7 +341,7 @@ function PeriodView({
             ].map(([caption, value]) => (
               <div key={caption} className="balance-metric">
                 <h2>{t(String(caption))}</h2>
-                <strong>{value}</strong>
+                <strong>{metricsReady ? value : "—"}</strong>
               </div>
             ))}
           </div>
@@ -422,7 +435,7 @@ function PeriodView({
                 }
               >
                 <h2>{t(String(label))}</h2>
-                <strong>{val}</strong>
+                <strong>{metricsReady ? val : "—"}</strong>
                 <small>
                   {t(
                     (country

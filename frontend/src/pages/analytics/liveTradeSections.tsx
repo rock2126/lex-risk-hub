@@ -51,7 +51,11 @@ export function currencySection({
   ];
 }
 export function dailySection({ data }: LedgerSectionProps): LedgerSection {
-  return dailyPanels([...data.days].reverse(), data.loading);
+  return dailyPanels(
+    [...data.days].reverse(),
+    !data.ready.fills && !data.ready.cash,
+    data.ready.fills && data.ready.cash,
+  );
 }
 export function eodSection({ data, view }: LedgerSectionProps): LedgerSection {
   const { closing: actual } = data;
