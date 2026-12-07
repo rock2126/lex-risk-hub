@@ -10,10 +10,10 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.trade.market.mt5.mt5.MT5API;
-import org.trade.market.mt5.mt5.ProcessEvents;
-import org.trade.market.mt5.mt5.Quote;
-import org.trade.market.mt5.mt5.SymbolSessions;
+import org.trade.market.mt5.MT5API;
+import org.trade.market.mt5.ProcessEvents;
+import org.trade.market.mt5.Quote;
+import org.trade.market.mt5.SymbolSessions;
 
 /** Read-only client of the broker terminal. SQL remains the authority for trades and inventory. */
 @Component

@@ -46,7 +46,6 @@ services:
       LEX_MT5_QUOTE_SYMBOLS: ${LEX_MT5_QUOTE_SYMBOLS:-}
       LEX_MT5_SERVER_ZONE: ${LEX_MT5_SERVER_ZONE:-${FINCTRA_MT5_SERVER_ZONE:-}}
     volumes:
-      - ${LEX_MT5_WORKER_DIR:-./data/mt5-worker}:/app/native/mt5-worker:ro
       - ${LEX_FIXTURE_DIR:-${FINCTRA_FIXTURE_DIR:-./fixtures/bundle}}:/fixtures:ro
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:4180/api/health/ready"]

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.*;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
-import org.trade.market.mt5.mt5.*;
+import org.trade.market.mt5.*;
 
 class NativeQuotesTest {
   @Test
