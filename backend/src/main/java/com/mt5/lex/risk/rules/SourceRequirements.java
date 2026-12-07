@@ -10,6 +10,14 @@ public final class SourceRequirements {
   private SourceRequirements() {}
 
   public static Map<Integer, String> missing(long source) {
+    if (source == 105) {
+      var missing = new java.util.LinkedHashMap<Integer, String>();
+      for (int type :
+          java.util.List.of(
+              1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 19, 20, 21, 22, 23, 64, 65, 66, 67, 68, 69, 70,
+              71, 72, 73, 74, 75, 76, 77, 78, 79)) missing.put(type, "该原生 MT5 行情源仅提供 Tick 报价");
+      return missing;
+    }
     if (source == 103) return sqlRequirements;
     return Map.of();
   }

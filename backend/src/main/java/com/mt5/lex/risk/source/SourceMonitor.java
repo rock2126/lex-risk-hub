@@ -12,6 +12,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sources")
 public class SourceMonitor {
   private final com.mt5.lex.risk.DataMode mode;
+
+  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_QUOTE_HOST:}")
+  private String quoteHost;
+
   private final List<SourceAdapter> adapters;
   private final JdbcTemplate jdbc;
   private final JsonValues json;
@@ -56,9 +60,25 @@ public class SourceMonitor {
                 "SELECT partition_name AS partitionName,CAST(last_deal AS CHAR) AS"
                     + " lastDeal,CAST(through_deal AS CHAR) AS throughDeal,complete FROM"
                     + " mt5_history_cursor ORDER BY partition_name"));
+      if (id == 105) {
+        var states =
+            jdbc.queryForList(
+                "SELECT state,heartbeat,heartbeat>=UTC_TIMESTAMP(3)-INTERVAL 15 SECOND AS"
+                    + " fresh,subscribed,tick_count AS tickCount FROM native_quote_feed WHERE"
+                    + " id=1");
+        if (!states.isEmpty()) {
+          row.put("quoteFeed", states.get(0));
+          if (!"STREAMING".equals(states.get(0).get("state")))
+            row.put("lastError", states.get(0).get("state"));
+          else if (Boolean.FALSE.equals(states.get(0).get("fresh"))
+              || (states.get(0).get("fresh") instanceof Number flag && flag.intValue() == 0))
+            row.put("lastError", "STALE_FEED");
+        }
+      }
       row.put(
           "configured",
           "api".equals(row.get("intake"))
+              || id == 105 && !quoteHost.isBlank()
               || adapters.stream().anyMatch(a -> a.sourceId() == id && a.configured()));
     }
     return records;
@@ -72,7 +92,7 @@ public class SourceMonitor {
     mode.requireSource(source);
     if (page < 1 || size < 1 || size > 200)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
-    String table = source == 103 ? "engine_inventory" : "source_snapshot";
+    String table = source == 103 || source == 105 ? "engine_inventory" : "source_snapshot";
     var rows =
         jdbc.query(
             "SELECT kind,payload FROM "

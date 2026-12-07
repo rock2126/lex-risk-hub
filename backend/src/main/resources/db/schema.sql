@@ -479,3 +479,25 @@ CREATE OR REPLACE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `alert_console` 
 CREATE OR REPLACE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `visible_company_rule_type` AS select `s`.`user_id` AS `user_id`,`s`.`source_id` AS `source_id`,`t`.`rule_type` AS `rule_type` from (`visible_company_source` `s` join `company_reader_rule_type` `t` on(((`t`.`user_id` = `s`.`user_id`) and (`t`.`company_id` = `s`.`company_id`))));
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+CREATE TABLE IF NOT EXISTS native_quote_feed (
+  id tinyint PRIMARY KEY,
+  owner varchar(36) NOT NULL,
+  generation varchar(36) NOT NULL,
+  state varchar(32) NOT NULL,
+  heartbeat datetime(3) NOT NULL,
+  subscribed int NOT NULL DEFAULT 0,
+  tick_count bigint NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS native_quote_tick (
+  generation varchar(36) NOT NULL,
+  seq bigint NOT NULL,
+  symbol varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  received_ms bigint NOT NULL,
+  broker_ms bigint NOT NULL,
+  bid double NOT NULL,
+  ask double NOT NULL,
+  PRIMARY KEY(generation,seq),
+  KEY quote_window(generation,symbol,broker_ms),
+  KEY quote_expiry(received_ms)
+);

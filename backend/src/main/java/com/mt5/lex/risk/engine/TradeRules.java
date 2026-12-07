@@ -6,6 +6,21 @@ import com.mt5.lex.risk.SymbolCategories;
 import java.util.*;
 
 final class TradeRules {
+  static double quoteMove(
+      com.fasterxml.jackson.databind.JsonNode params, double low, double high, double point) {
+    boolean percent = "percent".equals(params.path("mode").asText());
+    double divisor = percent ? low : point;
+    if (!(divisor > 0)
+        || !Double.isFinite(low)
+        || !Double.isFinite(high)
+        || !Double.isFinite(divisor)) return Double.NaN;
+    var range = java.math.BigDecimal.valueOf(high).subtract(java.math.BigDecimal.valueOf(low));
+    if (percent) range = range.movePointRight(2);
+    return range
+        .divide(java.math.BigDecimal.valueOf(divisor), java.math.MathContext.DECIMAL64)
+        .doubleValue();
+  }
+
   static List<Hit> evaluate(int type, RuleWindow w, SymbolCategories.Rules mappings) {
     MarketEvent e = w.event();
     if (!RuleScope.matches(w.config(), e, false)) return List.of();
@@ -129,11 +144,7 @@ final class TradeRules {
                 r -> r.kind().equals("tick") && r.symbol().equals(e.symbol()));
         if (ticks.size() < w.threshold("minTicksInWindow")) break;
         var bids = ticks.stream().mapToDouble(r -> r.number("bid")).summaryStatistics();
-        double range = bids.getMax() - bids.getMin();
-        double move =
-            w.option("mode").equals("percent")
-                ? range / bids.getMin() * 100
-                : range / e.number("point");
+        double move = quoteMove(p, bids.getMin(), bids.getMax(), e.number("point"));
         if (move >= w.threshold("maxFluctuation")) hit(out, e.symbol(), move, e, "报价波动");
       }
       case 19 -> grid(w, out, dimension);

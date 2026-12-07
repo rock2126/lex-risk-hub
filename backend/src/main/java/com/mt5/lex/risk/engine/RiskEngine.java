@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.SymbolCategories;
 import com.mt5.lex.risk.source.Mt5SymbolDirectory;
+import com.mt5.lex.risk.source.NativeQuotes;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.sql.Timestamp;
@@ -186,6 +187,146 @@ VALUES(?,?,?,?,?,?,?,?)
                 mappings);
     }
     return new Result(accepted, duplicates, alerts);
+  }
+
+  @Transactional
+  public boolean nativeQuotes(
+      String owner,
+      String generation,
+      int subscribed,
+      List<NativeQuotes.Tick> batch,
+      List<NativeQuotes.Watch> watches,
+      Instant now) {
+    long source = NativeQuotes.SOURCE;
+    if (!lockSource(source)) return false;
+    if (!owner.equals(
+        jdbc.queryForObject(
+            "SELECT owner FROM native_quote_feed WHERE id=1 FOR UPDATE", String.class)))
+      return false;
+    var active = rules(source);
+    var latest = new LinkedHashMap<String, MarketEvent>();
+    var rows = new ArrayList<Object[]>();
+    for (var tick : batch) {
+      var node =
+          mapper
+              .createObjectNode()
+              .put("eventId", "quote:" + generation + ":" + tick.seq())
+              .put("kind", "tick")
+              .put("symbol", tick.symbol())
+              .put("timeUtc", tick.broker().toString())
+              .put("receivedUtc", tick.received().toString())
+              .put("point", tick.point())
+              .put("bid", tick.bid())
+              .put("ask", tick.ask());
+      var event = MarketEvent.from(node);
+      latest.put(tick.symbol(), event);
+      rows.add(
+          new Object[] {
+            generation,
+            tick.seq(),
+            tick.symbol(),
+            tick.received().toEpochMilli(),
+            tick.broker().toEpochMilli(),
+            tick.bid(),
+            tick.ask()
+          });
+    }
+    jdbc.batchUpdate(
+        "INSERT INTO native_quote_tick(generation,seq,symbol,received_ms,broker_ms,bid,ask)"
+            + " VALUES(?,?,?,?,?,?,?)",
+        rows);
+    for (var event : latest.values()) project(source, event);
+    var clock =
+        MarketEvent.from(
+            mapper
+                .createObjectNode()
+                .put("eventId", "clock")
+                .put("kind", "clock")
+                .put("timeUtc", now.toString()));
+    for (var rule : active) {
+      if (rule.type() == 6) {
+        for (var watch : watches) {
+          var since = watch.silenceStart();
+          var data =
+              mapper
+                  .createObjectNode()
+                  .put("symbol", watch.symbol())
+                  .put("timeUtc", since.toString())
+                  .put("kind", "tick");
+          var sample = new MarketEvent("quote-clock", "tick", since, "", watch.symbol(), data);
+          var w = new RuleWindow(rule.data(), List.of(), List.of(sample), clock);
+          for (var hit : PortfolioRules.evaluate(6, w)) report(source, rule, now, hit);
+        }
+      } else if (rule.type() == 11) {
+        long window = rule.data().path("params").path("timeWindowSec").asLong() * 1000L;
+        for (var event : latest.values()) {
+          if (!RuleScope.matches(rule.data(), event, false)) continue;
+          // Evaluate each received tick, including bursts sharing a millisecond; exclude later
+          // sequence numbers.
+          for (var tick : batch) {
+            if (!event.symbol().equals(tick.symbol())) continue;
+            var range =
+                jdbc.queryForMap(
+                    """
+SELECT COUNT(*) n,MIN(bid) lo,MAX(bid) hi FROM native_quote_tick WHERE generation=? AND symbol=?
+  AND broker_ms BETWEEN ? AND ? AND seq<=?
+""",
+                    generation,
+                    tick.symbol(),
+                    tick.broker().toEpochMilli() - window,
+                    tick.broker().toEpochMilli(),
+                    tick.seq());
+            var params = rule.data().path("params");
+            if (((Number) range.get("n")).intValue() < params.path("minTicksInWindow").asInt(1))
+              continue;
+            double lo = ((Number) range.get("lo")).doubleValue(),
+                hi = ((Number) range.get("hi")).doubleValue();
+            double move = TradeRules.quoteMove(params, lo, hi, tick.point());
+            if (move >= params.path("maxFluctuation").asDouble()) {
+              var data =
+                  event
+                      .data()
+                      .deepCopy()
+                      .put("eventId", "quote:" + generation + ":" + tick.seq())
+                      .put("timeUtc", tick.broker().toString())
+                      .put("receivedUtc", tick.received().toString())
+                      .put("bid", tick.bid())
+                      .put("ask", tick.ask())
+                      .put("windowMinBid", lo)
+                      .put("windowMaxBid", hi)
+                      .put("windowTicks", ((Number) range.get("n")).intValue());
+              report(
+                  source,
+                  rule,
+                  tick.broker(),
+                  new RuleWindow.Hit(tick.symbol(), move, MarketEvent.from(data), "报价波动"));
+            }
+          }
+        }
+      }
+    }
+    jdbc.update(
+        """
+UPDATE native_quote_feed SET state=IF(?=0 AND (generation<>? OR state='WAITING_TICK'),'WAITING_TICK','STREAMING'),generation=?,
+heartbeat=UTC_TIMESTAMP(3),subscribed=?,tick_count=tick_count+? WHERE id=1
+""",
+        batch.size(),
+        generation,
+        generation,
+        subscribed,
+        batch.size());
+    jdbc.update(
+        """
+UPDATE risk_source SET last_success_at=UTC_TIMESTAMP(3),last_error=NULL,
+source_as_of=COALESCE(GREATEST(COALESCE(source_as_of,'1970-01-01'),?),source_as_of) WHERE id=?
+""",
+        batch.stream()
+            .map(NativeQuotes.Tick::broker)
+            .max(Instant::compareTo)
+            .map(Timestamp::from)
+            .orElse(null),
+        source);
+    return true;
   }
 
   @Transactional

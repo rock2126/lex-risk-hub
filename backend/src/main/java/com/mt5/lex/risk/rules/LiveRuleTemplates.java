@@ -63,6 +63,55 @@ public class LiveRuleTemplates {
     if (hasTradingFeed) provisionRouting();
   }
 
+  @Transactional
+  public void provisionNative(String server) {
+    String name = "MT5 Quotes · " + server;
+    jdbc.update(
+        "INSERT IGNORE INTO risk_source(id,name,platform,mode,intake)"
+            + " VALUES(105,?,'MT5','LIVE','mt5-quotes')",
+        name);
+    var identity =
+        jdbc.queryForObject(
+            "SELECT name FROM risk_source WHERE id=105 AND intake='mt5-quotes' FOR UPDATE",
+            String.class);
+    if (!name.equals(identity)) throw new IllegalStateException("Quote source identity mismatch");
+    for (int type : List.of(6, 11)) {
+      if (Boolean.TRUE.equals(
+          jdbc.queryForObject(
+              "SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=105 AND"
+                  + " template_id=?)",
+              Boolean.class,
+              type))) continue;
+      var schema =
+          json.parse(
+              jdbc.queryForObject(
+                  "SELECT definition FROM rule_schema WHERE rule_type=?", String.class, type));
+      var rule =
+          com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+              .objectNode()
+              .put("type", type)
+              .put("dataSourceId", 105)
+              .put("name", schema.path("nameZh").asText())
+              .put("priority", "high")
+              .put("enabled", true)
+              .put("reportIntervalSec", 60)
+              .put("maxRemindCount", 0)
+              .put("resetOnValueChange", true);
+      rule.putObject("params");
+      RuleValidator.validate(rule, schema, "MT5");
+      long id = RuleDefinition.insert(jdbc, rule);
+      jdbc.update(
+          "INSERT INTO live_rule_template(source_id,template_id,template_revision,rule_id)"
+              + " VALUES(105,?,1,?)",
+          type,
+          id);
+      jdbc.update(
+          "INSERT INTO risk_audit(actor,action,entity_id,data_mode)"
+              + " VALUES('system','rule.from_template',?,'LIVE')",
+          id);
+    }
+  }
+
   // Only restore originally provisioned, untouched rules. Clearing the old capability
   // marker makes this upgrade idempotent and preserves subsequent operator edits.
   private void upgradeSnapshotTemplates() {

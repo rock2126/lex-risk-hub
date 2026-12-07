@@ -26,9 +26,9 @@ public class EventController {
   @PostMapping("/{source}/events")
   public RiskEngine.Result events(@PathVariable long source, @RequestBody List<ObjectNode> events) {
     mode.requireSource(source);
-    if (source == 103)
+    if (source == 103 || source == 105)
       throw new ResponseStatusException(
-          HttpStatus.METHOD_NOT_ALLOWED, "MT5 events are collected from the snapshot");
+          HttpStatus.METHOD_NOT_ALLOWED, "MT5 events are collected by the managed source");
     try {
       var result = engine.ingest(source, events);
       if (result.accepted() > 0) {
@@ -55,10 +55,10 @@ public class EventController {
     var live =
         jdbc.queryForList(
             """
-            SELECT s.id FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE AND s.id<>103
-            AND EXISTS(SELECT 1 FROM engine_inventory i WHERE i.source_id=s.id)
-            AND EXISTS(SELECT 1 FROM risk_rule r WHERE r.source_id=s.id AND r.enabled=true)
-            """,
+SELECT s.id FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE AND s.id NOT IN (103,105)
+AND EXISTS(SELECT 1 FROM engine_inventory i WHERE i.source_id=s.id)
+AND EXISTS(SELECT 1 FROM risk_rule r WHERE r.source_id=s.id AND r.enabled=true)
+""",
             Long.class);
     for (long id : live) engine.tick(id, Instant.now());
   }

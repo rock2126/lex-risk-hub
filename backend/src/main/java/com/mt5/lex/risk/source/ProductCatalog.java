@@ -126,6 +126,13 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                         })
                     .toList();
               }));
+    if (source == 105)
+      return new Catalog(
+          "native",
+          jdbc.query(
+              "SELECT item_key FROM engine_inventory WHERE source_id=105 AND kind='tick' ORDER BY"
+                  + " item_key",
+              (rs, i) -> new Product(rs.getString(1), null, null, null, null, null)));
     // API sources can publish symbol metadata on their normal trading events. Only observed
     // symbols are listed until the source supplies its own full instrument catalog.
     return new Catalog(

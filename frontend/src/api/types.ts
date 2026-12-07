@@ -9,7 +9,7 @@ export interface Page<T> {
   total: number;
 }
 export interface Source {
-  intake?: "managed" | "api";
+  intake?: "managed" | "api" | "mt5-quotes";
   ruleCount?: number;
   alertCount?: number;
   active?: boolean;
