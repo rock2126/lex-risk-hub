@@ -484,9 +484,24 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                     label: t("个人资料"),
                     icon: <UserOutlined aria-hidden="true" />,
                   },
+                  {
+                    key: "logout",
+                    label: t("退出"),
+                    icon: <LogoutOutlined aria-hidden="true" />,
+                    danger: true,
+                  },
                 ],
-                onClick: () => {
-                  location.hash = "/profile";
+                onClick: async ({ key }) => {
+                  if (key === "profile") {
+                    location.hash = "/profile";
+                    return;
+                  }
+                  try {
+                    await write("/session/logout", "POST");
+                    logout();
+                  } catch (e) {
+                    message.error(messageOf(e));
+                  }
                 },
               }}
             >
@@ -495,19 +510,6 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                 <DownOutlined aria-hidden="true" />
               </Button>
             </Dropdown>
-            <Button
-              type="text"
-              aria-label={t("退出")}
-              icon={<LogoutOutlined />}
-              onClick={async () => {
-                try {
-                  await write("/session/logout", "POST");
-                  logout();
-                } catch (e) {
-                  message.error(messageOf(e));
-                }
-              }}
-            />
           </div>
         </header>
         <main data-route={route}>
