@@ -76,6 +76,11 @@ def check_extra_reads(api):
     special = {
         **{"/mt5/dealer/" + kind: "?mode=live" + dates for kind in ("fills", "gateway-fills", "cash")},
         **{"/mt5/dealer/" + kind: "?mode=live" for kind in ("accounts", "positions", "eod")},
+        "/reports/hub-account/customers": "?q=100001",
+        "/reports/hub-account/customers/csv": "?q=100001",
+        "/reports/dealer-capture": "?name=ab-recon",
+        "/reports/hub-clients/periods/rows": "?" + dates[1:],
+        "/reports/hub-clients/periods/report-facts": "?" + dates[1:],
         "/mt5/dealer/search": "?mode=live&term=7",
         "/mt5/country-analysis/options": "?mode=live",
         "/mt5/country-analysis/facts": "?mode=live" + dates,
