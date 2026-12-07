@@ -221,8 +221,8 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
       ].map((title, i) => ({
         id: i ? "srvpnl" : "abpnl",
         title: t(title),
-        width: 6,
-        height: 9,
+        width: 12,
+        height: 8,
         content: (
           <FinanceSeries
             title={t(title)}
@@ -391,7 +391,7 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
             id: "kpi",
             title: "",
             width: 12,
-            height: 4,
+            height: 2,
             fitSummary: true,
             content: (
               <div className="symbol-cards panel-handle">
@@ -419,16 +419,19 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
           {
             id: "chart",
             title: t("净 USD 敞口（前 15 品种）"),
-            width: 12,
-            height: 8,
+            width: 5,
+            height: 9,
             content: (
               <FinanceSeries
+                horizontal
                 title={t("净 USD 敞口（前 15 品种）")}
-                labels={top.map((r) => String(r.symbol))}
+                labels={[...top].reverse().map((r) => String(r.symbol))}
                 series={[
                   {
                     name: "USD",
-                    values: top.map((r) => Number(r.netNotionalUsd)),
+                    values: [...top]
+                      .reverse()
+                      .map((r) => Number(r.netNotionalUsd)),
                     color: "#508bff",
                     signed: true,
                   },
@@ -444,8 +447,8 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
                 {rows.length} {t("个品种")}
               </small>
             ),
-            width: 12,
-            height: 16,
+            width: 7,
+            height: 9,
             content: (
               <div className="symbol-table">
                 <table>
@@ -454,6 +457,7 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
                       {columns.map(([k, l]) => (
                         <th
                           key={k}
+                          data-numeric={k !== "symbol" && k !== "category"}
                           aria-sort={
                             sort === k
                               ? desc
@@ -479,7 +483,10 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
                     {rows.map((r) => (
                       <tr key={String(r.symbol)}>
                         {columns.map(([k]) => (
-                          <td key={k}>
+                          <td
+                            key={k}
+                            data-numeric={k !== "symbol" && k !== "category"}
+                          >
                             {reportNumber(
                               k === "volumeAUsd" || k === "volumeBUsd"
                                 ? "tradeVolumeUsd"

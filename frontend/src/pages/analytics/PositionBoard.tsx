@@ -85,9 +85,9 @@ export function PositionBoard({
     {
       id: "kpi",
       fitSummary: true,
-      title: t("汇总"),
+      title: "",
       width: 12,
-      height: 3,
+      height: 2,
       content: <PositionMetrics dataset={dataset} query={query} />,
     },
     {
@@ -188,9 +188,9 @@ export function LedgerBoard({
           {
             id: "kpi",
             fitSummary: true,
-            title: t("汇总"),
+            title: "",
             width: 12,
-            height: eod ? 4 : 5,
+            height: eod ? 2 : 4,
             content: eod ? (
               <EndOfDayMetrics query={query} />
             ) : (
@@ -203,7 +203,7 @@ export function LedgerBoard({
                   id: "chart",
                   title,
                   width: 12,
-                  height: 10,
+                  height: 7,
                   content: (
                     <FinanceSeries
                       title={title}
@@ -230,7 +230,7 @@ export function LedgerBoard({
             id: "table",
             title: eod ? t("持仓明细") : t("明细"),
             width: 12,
-            height: eod ? 19 : 13,
+            height: 13,
             content: details,
           },
         ]}

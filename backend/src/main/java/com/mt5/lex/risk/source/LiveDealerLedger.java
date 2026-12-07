@@ -87,6 +87,7 @@ public record LiveDealerLedger(
                       + IDENTITY
                       + """
 ,CAST(t.Position AS CHAR) ticket,t.TimeCreateMsc openTime,t.PriceOpen priceOpen,t.PriceCurrent priceCurrent,
+t.PriceSL priceSL,t.PriceTP priceTP,t.Storage swap,t.Profit profit,t.Comment comment,
 IF(t.Action=0,'buy','sell') side,t.VolumeExt/100000000 lots,
 IF(t.Action=0,1,-1)*t.ContractSize*(CAST(t.VolumeExt AS DECIMAL(30,8))/100000000) netUnits,
 t.ContractSize*(t.VolumeExt/100000000)*t.PriceCurrent*NULLIF(t.RateProfit,0)*(%1$s) notionalUsd,
@@ -229,13 +230,17 @@ ORDER BY u.Login
 
   @GetMapping("/eod")
   public List<Map<String, Object>> eod(@RequestParam(required = false) LocalDate to) {
-    server();
+    String server = server();
     return db.read(
         conn -> {
           var args = new ArrayList<Object>();
           var report = EndOfDayPositions.mt5(conn, new ReportDates(null, to), db.zone(), args);
-          return TradingDatabase.rows(
-              conn, report.sql() + " ORDER BY " + report.order(), args.toArray());
+          var rows = TradingDatabase.rows(conn,
+              "SELECT e.*,u.Name name,u.Country country,g.Currency currency FROM (" + report.sql()
+                  + ") e LEFT JOIN mt5_users u ON u.Login=e.login LEFT JOIN mt5_groups g ON g.`Group`=u.`Group` ORDER BY e.login,e.symbol,e.positionId",
+              args.toArray());
+          rows.forEach(row -> row.put("server", server));
+          return rows;
         });
   }
 

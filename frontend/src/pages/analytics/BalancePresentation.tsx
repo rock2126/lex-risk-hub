@@ -89,7 +89,7 @@ function BalanceMetric({
 }) {
   const count = metric.id === "count";
   const rows = (totals ?? []).filter(
-    (r) => count || metric.kinds.includes(r.kind)
+    (r) => count || metric.kinds.includes(r.kind),
   );
   const entries = rows.reduce((sum, r) => sum + r.entries, 0);
   const unconverted = rows.reduce((sum, r) => sum + r.unconverted, 0);
@@ -99,8 +99,8 @@ function BalanceMetric({
   const tone = count
     ? "neutral"
     : sum < 0 || (sum === 0 && ["withdraw", "transfer-out"].includes(metric.id))
-    ? "negative"
-    : "positive";
+      ? "negative"
+      : "positive";
   let detail = metric.formula ? t(metric.formula) : entryCount(entries);
   if (count) detail = t("全部");
   else if (unconverted)
@@ -132,6 +132,7 @@ const columns = [
   ["dealTimeUtc", "时间"],
   ["server", "服务器"],
   ["login", "账号"],
+  ["name", "姓名"],
   ["dealId", "订单号"],
   ["group", "组"],
   ["kind", "类型"],
@@ -193,12 +194,14 @@ function balanceCell(row: Row, key: Key) {
     );
   }
   if (key === "dealTimeUtc") {
-    return String(row.dealTimeServer ?? value).slice(0, 19).replace("T", " ");
+    return String(row.dealTimeServer ?? value)
+      .slice(0, 19)
+      .replace("T", " ");
   }
   if (key === "login") {
     const link = accountPage(
       row,
-      typeof row.platform === "string" ? row.platform.toLowerCase() : undefined
+      typeof row.platform === "string" ? row.platform.toLowerCase() : undefined,
     );
     if (link) return <a href={link}>{String(value)}</a>;
   }
@@ -246,10 +249,10 @@ export function BalanceDetails({
                     ? "desc"
                     : "asc"
                   : ["amount", "amountUsd", "login", "dealTimeUtc"].includes(
-                      key
-                    )
-                  ? "desc"
-                  : "asc";
+                        key,
+                      )
+                    ? "desc"
+                    : "asc";
                 return (
                   <th
                     key={key}

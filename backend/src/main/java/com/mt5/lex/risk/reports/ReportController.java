@@ -256,7 +256,7 @@ public class ReportController {
         && ("asc".equals(direction) || "desc".equals(direction))) {
       return " ORDER BY " + HOLDING_SECONDS + ("desc".equals(direction) ? " DESC" : " ASC") + ",id";
     }
-    boolean valid = false;
+    boolean valid = balance && "name".equals(sort);
     for (var field : fields)
       if (field.asText().equals(sort)) {
         valid = true;

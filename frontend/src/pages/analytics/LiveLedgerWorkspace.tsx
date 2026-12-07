@@ -250,7 +250,9 @@ function Workspace({
               </Checkbox>
             </>
           )}
-          <Button onClick={refresh}>{t(risk ? "立即刷新" : "刷新")}</Button>
+          <Button onClick={refresh}>
+            {t(risk ? "立即刷新" : historical || open || eod ? "查询" : "刷新")}
+          </Button>
           <div ref={setToolbar} />
         </div>
         {daily && <p>{t("出入金按账户归集。品种筛选作用于成交。")}</p>}
@@ -272,6 +274,7 @@ function Workspace({
         <Spin />
       ) : error ? null : (
         <ReportLayout
+          cellHeight={risk ? 23 : 46}
           name={"live-" + route}
           toolbarTarget={toolbar}
           panels={panels}

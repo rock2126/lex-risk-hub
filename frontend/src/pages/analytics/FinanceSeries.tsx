@@ -53,7 +53,12 @@ export default function FinanceSeries({
       };
       const valueAxis = {
         type: "value",
-        axisLabel: { color: muted },
+        axisLabel: {
+          color: muted,
+          hideOverlap: true,
+          formatter: (v: number) =>
+            Intl.NumberFormat("en", { notation: "compact" }).format(v),
+        },
         splitLine: { lineStyle: { color: line } },
       };
       chart.setOption(

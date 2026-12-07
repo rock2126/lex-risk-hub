@@ -8,9 +8,9 @@ export async function verifyBalance(page, origin, capture) {
   const to = field("结束时间");
   const button = (name) => report.getByRole("button", { name, exact: true });
   const table = report.getByRole("table");
-  const records = table.locator("tbody tr").filter({ has: page.locator("td:nth-child(10)") });
+  const records = table.locator("tbody tr").filter({ has: page.locator("td:nth-child(11)") });
   const headers = [
-    "时间", "服务器", "账号", "订单号", "组", "类型", "CCY", "金额(原币)", "金额(USD)", "备注",
+    "时间", "服务器", "账号", "姓名", "订单号", "组", "类型", "CCY", "金额(原币)", "金额(USD)", "备注",
   ];
   const load = async (action, predicate) => {
     const pending = page.waitForResponse((res) => {
@@ -100,7 +100,7 @@ export async function verifyBalance(page, origin, capture) {
   const chunks = [];
   for await (const bytes of await download.createReadStream()) chunks.push(bytes);
   const csv = Buffer.concat(chunks).toString("utf8").trim().split(/\r?\n/);
-  assert.equal(csv[0], "Time,Server,Account,Order #,Group,Type,CCY,Amount (orig),Amount (USD),Comment");
+  assert.equal(csv[0], "Time,Server,Account,Name,Order #,Group,Type,CCY,Amount (orig),Amount (USD),Comment");
   assert.equal(csv.length, selected.total + 1);
   for (const r of selected.rows) assert.ok(csv.some((line) => line.includes('"' + r.dealId + '"')));
 

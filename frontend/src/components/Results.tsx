@@ -30,7 +30,8 @@ export function Failure({
   ) : null;
 }
 export function display(value: unknown, field?: string): string {
-  if (field && /book/i.test(field) && String(value).toLowerCase() === "hybrid") return "Hybrid";
+  if (field && /book/i.test(field) && String(value).toLowerCase() === "hybrid")
+    return "Hybrid";
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number")
     return value.toLocaleString("zh-CN", {
@@ -129,6 +130,13 @@ export function ResultTable({
     setHidden(next);
     localStorage.setItem(storageKey, JSON.stringify(next));
   }
+  const identifierFields = new Set([
+    "login",
+    "ticket",
+    "positionId",
+    "order",
+    "clientId",
+  ]);
   const columns = (visible.length ? visible : fields).map((key) => ({
     title: captions?.[key] ?? label(key),
     key,
@@ -144,8 +152,14 @@ export function ResultTable({
               : null,
         }
       : {}),
-    ellipsis: true,
-    width: 150,
+    ellipsis: !trading,
+    width: trading ? undefined : 150,
+    align:
+      trading &&
+      !identifierFields.has(key) &&
+      typeof rows.find((r) => r[key] != null)?.[key] === "number"
+        ? ("right" as const)
+        : ("left" as const),
     render: (value: unknown, row: Row) => {
       const href = cellLink?.(key, row);
       const text = formatCell?.(key, value, row) ?? display(value, key);
@@ -171,16 +185,30 @@ export function ResultTable({
   return (
     <>
       {preferenceKey && fields.length > 0 && (
-        <div className={columnActions ? "column-options eod-column-actions" : "column-options"}>
+        <div
+          className={
+            columnActions
+              ? "column-options eod-column-actions"
+              : "column-options"
+          }
+        >
           {toolbarLeading}
           <Popover
             trigger="click"
             placement={columnActions ? "bottomLeft" : "bottomRight"}
             arrow={!columnActions}
             content={
-              <div className={columnActions ? "column-list eod-column-menu" : "column-list"}>
+              <div
+                className={
+                  columnActions ? "column-list eod-column-menu" : "column-list"
+                }
+              >
                 {columnActions && (
-                  <Button type="link" size="small" onClick={() => selectColumns(fields)}>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => selectColumns(fields)}
+                  >
                     {t("全部显示")}
                   </Button>
                 )}
@@ -193,7 +221,9 @@ export function ResultTable({
                   }))}
                 />
                 {columnActions ? (
-                  <small>{t("保存在本浏览器。导出 CSV 始终包含全部列。")}</small>
+                  <small>
+                    {t("保存在本浏览器。导出 CSV 始终包含全部列。")}
+                  </small>
                 ) : (
                   <Button size="small" onClick={() => selectColumns(fields)}>
                     {t("恢复全部列")}
@@ -236,7 +266,9 @@ export function ResultTable({
             : false
         }
         locale={{ emptyText: <Empty description={t("没有匹配的记录")} /> }}
-        scroll={columnActions ? { x: "max-content", y: 360 } : { x: "max-content" }}
+        scroll={
+          columnActions ? { x: "max-content", y: 360 } : { x: "max-content" }
+        }
         columns={
           expansion || trading
             ? columns

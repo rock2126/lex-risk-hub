@@ -2,7 +2,7 @@ import { useResource } from "../../api/client";
 import type { Row, Source } from "../../api/types";
 import type { LiquidityAccount } from "../Liquidity";
 import type { DealerFact } from "./liveDealer";
-import { grouped, currencyLegs } from "./liveDealer";
+import { grouped, currencyLegs, buckets, totals } from "./liveDealer";
 export const executionFields = [
   "executions",
   "trades",
@@ -128,17 +128,89 @@ export function useLiveLedger({
       assets.includes(String(r.baseCurrency)) ||
       assets.includes(String(r.quoteCurrency)),
   );
-  const symbolExposure = grouped(matchedPositions, ["symbol"], exposureFields);
-  const currencies = grouped(legs, ["asset"], ["netUnits", "netUsd"]);
+  const positionsBySymbol = buckets(matchedPositions, "symbol");
+  const symbolExposure = grouped(
+    matchedPositions,
+    ["symbol"],
+    exposureFields,
+  ).map((row): Row => {
+    const positions = positionsBySymbol.get(String(row.symbol))!;
+    function average(side: string) {
+      const held = positions.filter((p) => p.side === side);
+      const lots = totals(held, "lots");
+      return lots
+        ? held.reduce(
+            (sum, p) => sum + Number(p.lots) * Number(p.priceOpen),
+            0,
+          ) / lots
+        : null;
+    }
+    return {
+      ...row,
+      absUsd:
+        row.netNotionalUsd == null
+          ? null
+          : Math.abs(Number(row.netNotionalUsd)),
+      accounts: new Set(positions.map((p) => p.login)).size,
+      servers: new Set(positions.map((p) => p.server)).size,
+      longVolume: row.longLots,
+      shortVolume: row.shortLots,
+      netVolume: row.netLots,
+      netNotional: row.netNotionalUsd,
+      longAvgPrice: average("buy"),
+      shortAvgPrice: average("sell"),
+      currentPrice: positions[0].priceCurrent,
+    };
+  });
+  const currencies = grouped(legs, ["asset"], ["netUnits", "netUsd"]).map(
+    (row): Row => ({
+      ...row,
+      currency: row.asset,
+      netVolume: row.netUnits,
+      rate:
+        row.netUsd != null && Number(row.netUnits) !== 0
+          ? Number(row.netUsd) / Number(row.netUnits)
+          : null,
+      exposureM: row.netUsd == null ? null : Number(row.netUsd) / 1e6,
+    }),
+  );
   const cashFlows = (cash.data ?? []).filter(selected).map((r) => ({
     ...r,
     [r.kind === "deposit" ? "depositUsd" : "withdrawUsd"]: r.amount,
   }));
   const days = grouped(
-    [...trades, ...cashFlows],
+    [
+      ...trades.map((r) => ({
+        ...r,
+        volumeAUsd:
+          r.tradeVolumeUsd == null
+            ? null
+            : Number(r.tradeVolumeUsd) * r.turnoverFractionA,
+        volumeBUsd:
+          r.tradeVolumeUsd == null
+            ? null
+            : Number(r.tradeVolumeUsd) * (1 - r.turnoverFractionA),
+      })),
+      ...cashFlows,
+    ],
     ["period"],
-    [...executionFields, "depositUsd", "withdrawUsd"],
-  ).sort((a, b) => String(a.period).localeCompare(String(b.period)));
+    [
+      ...executionFields,
+      "volumeAUsd",
+      "volumeBUsd",
+      "depositUsd",
+      "withdrawUsd",
+    ],
+  )
+    .map((r): Row => ({
+      ...r,
+      date: r.period,
+      volumeUsd: r.tradeVolumeUsd,
+      dayPnlUsd: r.pnlUsd,
+      withdrawalUsd: r.withdrawUsd,
+      netDepositUsd: Number(r.depositUsd ?? 0) + Number(r.withdrawUsd ?? 0),
+    }))
+    .sort((a, b) => String(a.period).localeCompare(String(b.period)));
   const detailQuery = new URLSearchParams({ from, to, login, symbol });
   for (const g of groups) detailQuery.append("groups", g);
   const loading = readers.some((r) => r.loading),

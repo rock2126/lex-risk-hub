@@ -58,8 +58,8 @@ enum DealerCsv {
           + " commission taxes agentCommission swap profit currency comment",
       false),
   BALANCE(
-      "Time|Server|Account|Order #|Group|Type|CCY|Amount (orig)|Amount (USD)|Comment",
-      "dealTimeUtc server login dealId group kind ccy amount amountUsd comment",
+      "Time|Server|Account|Name|Order #|Group|Type|CCY|Amount (orig)|Amount (USD)|Comment",
+      "dealTimeUtc server login name dealId group kind ccy amount amountUsd comment",
       false),
   RECENT(
       "Server|Account|Name|Country|Range Realised P&L (client)",

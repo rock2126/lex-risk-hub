@@ -54,6 +54,18 @@ export function DealerTable({
     initial ? { key: initial, ascending } : undefined,
   );
   const sorting = order ?? local;
+  const textFields = new Set([
+    "symbol",
+    "category",
+    "server",
+    "country",
+    "name",
+    "group",
+    "login",
+    "date",
+    "alertKey",
+    "note",
+  ]);
   const ordered = orderRows(rows, sorting);
   return (
     <div className="symbol-table">
@@ -61,7 +73,7 @@ export function DealerTable({
         <thead>
           <tr>
             {columns.map(([k, l]) => (
-              <th key={k}>
+              <th key={k} data-numeric={!textFields.has(k)}>
                 <button
                   onClick={() => {
                     const next = {
@@ -84,7 +96,7 @@ export function DealerTable({
           {ordered.map((r, i) => (
             <tr key={i}>
               {columns.map(([k]) => (
-                <td key={k}>
+                <td key={k} data-numeric={!textFields.has(k)}>
                   {reportNumber(k, r[k]) ?? (r[k] == null ? "—" : String(r[k]))}
                 </td>
               ))}

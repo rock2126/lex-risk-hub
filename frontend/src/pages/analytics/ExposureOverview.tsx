@@ -1,3 +1,8 @@
+import {
+  currencyColumns,
+  symbolExposureColumns,
+  translatedColumns,
+} from "./tradingColumns";
 import { reportNumber } from "./reportNumbers";
 import { useSymbolHistory } from "./SymbolHistory";
 import { useCountryPanels } from "./CountryPanels";
@@ -187,9 +192,9 @@ export function SymbolOverview({ dataset }: { dataset: AnalyticsDataset }) {
           {
             id: "kpi",
             fitSummary: true,
-            title: t("汇总"),
+            title: "",
             width: 12,
-            height: 3,
+            height: 2,
             content: <Kpis items={headline} />,
           },
           {
@@ -223,7 +228,10 @@ export function SymbolOverview({ dataset }: { dataset: AnalyticsDataset }) {
               <ResultTable
                 formatCell={reportNumber}
                 rows={rows}
-                fields={cfg.columns.filter((key) => key !== "category" || rows.some((r) => r.category != null))}
+                fields={cfg.columns.filter(
+                  (key) =>
+                    key !== "category" || rows.some((r) => r.category != null),
+                )}
                 loading={data.loading}
                 preferenceKey={dataset + "-overview"}
               />
@@ -303,9 +311,9 @@ export function CurrencyOverview({ search = "" }: { search?: string }) {
           {
             id: "kpi",
             fitSummary: true,
-            title: t("汇总"),
+            title: "",
             width: 12,
-            height: 3,
+            height: 2,
             content: (
               <Kpis
                 items={[
@@ -319,7 +327,7 @@ export function CurrencyOverview({ search = "" }: { search?: string }) {
           },
           {
             id: "chart",
-            title: t("货币净敞口（USD）"),
+            title: t("净 USD 敞口"),
             width: 5,
             height: 9,
             content: (
@@ -347,16 +355,9 @@ export function CurrencyOverview({ search = "" }: { search?: string }) {
               <ResultTable
                 formatCell={reportNumber}
                 rows={rows}
-                fields={[
-                  "currency",
-                  "netVolume",
-                  "rate",
-                  "netUsd",
-                  "exposureM",
-                  "coverage",
-                ]}
+                fields={Object.keys(currencyColumns)}
                 loading={data.loading}
-                captions={{ netUsd: t("净敞口（美元）") }}
+                captions={translatedColumns(currencyColumns)}
                 preferenceKey="currency-positions"
               />
             ),
@@ -380,8 +381,15 @@ function CurrencySymbols({ query }: { query: string }) {
       <Failure error={data.error} />
       <ResultTable
         formatCell={reportNumber}
-        rows={data.data ?? []}
-        fields={["symbol", "netLots", "netNotionalUsd"]}
+        rows={(data.data ?? []).map((row) => ({
+          ...row,
+          absUsd:
+            row.netNotionalUsd == null
+              ? null
+              : Math.abs(Number(row.netNotionalUsd)),
+        }))}
+        fields={Object.keys(symbolExposureColumns)}
+        captions={translatedColumns(symbolExposureColumns)}
         loading={data.loading}
         preferenceKey="currency-symbols"
       />

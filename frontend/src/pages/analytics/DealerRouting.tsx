@@ -704,14 +704,16 @@ export default function DealerRouting({ editable }: { editable: boolean }) {
         )}
       </div>
       <Failure error={threshold.error ?? opts.error} />
-      {!live && (
-        <ReportBlock
-          title="LP 告警阈值"
-          actions={<Button onClick={threshold.reload}>{t("刷新")}</Button>}
-        >
-          <DealerTable rows={threshold.data?.rows ?? []} columns={thresholds} />
-        </ReportBlock>
-      )}
+      <ReportBlock
+        title="LP 告警阈值"
+        actions={
+          live ? undefined : (
+            <Button onClick={threshold.reload}>{t("刷新")}</Button>
+          )
+        }
+      >
+        <DealerTable rows={threshold.data?.rows ?? []} columns={thresholds} />
+      </ReportBlock>
     </div>
   );
 }

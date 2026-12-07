@@ -339,7 +339,7 @@ export default function NopOverview({
             id: "kpi",
             title: "",
             width: 12,
-            height: 4,
+            height: 3,
             fitSummary: true,
             content: lpRows.length ? (
               <LpCards rows={lpRows} />
@@ -356,7 +356,7 @@ export default function NopOverview({
               </small>
             ),
             width: 8,
-            height: 17,
+            height: 12,
             content: (
               <ResultTable
                 rows={rows}
@@ -405,7 +405,7 @@ export default function NopOverview({
             title: t("Diff 历史"),
             headerAction: <small>{core || t("点击某个 core 行")}</small>,
             width: 4,
-            height: 17,
+            height: 12,
             content: selected.length ? (
               <FinanceSeries
                 title={t("Diff 历史")}

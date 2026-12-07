@@ -89,28 +89,36 @@ export default function LiveAccount({ search }: { search: string }) {
         <TradingPageTitle route="hub-account" />
       </div>
       <div className="panel">
-        <Tabs
-          activeKey={tab}
-          onChange={(v) => {
-            setTab(v);
-            setKind("accounts");
-            setPage(1);
-          }}
-          items={["客户查询", "账户明细", "按成交重算"].map((key) => ({
-            key,
-            label: t(key),
-          }))}
-        />
+        {(query || searched || tab !== "客户查询") && (
+          <Tabs
+            activeKey={tab}
+            onChange={(v) => {
+              setTab(v);
+              setKind("accounts");
+              setPage(1);
+            }}
+            items={["客户查询", "账户明细", "按成交重算"].map((key) => ({
+              key,
+              label: t(key),
+            }))}
+          />
+        )}
         {tab === "客户查询" ? (
           <>
-            <Input.Search
-              aria-label={t("客户查询")}
-              placeholder={t("交易账号、客户 ID、证件号、姓名或邮箱")}
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              onSearch={(v) => setSearched(v.trim())}
-              enterButton={t("查询")}
-            />
+            <label className="lookup-label">
+              {t("证件号 / 邮箱 / 姓名 / 交易账号")}
+              <Input.Search
+                aria-label={t("客户查询")}
+                placeholder={t("交易账号、客户 ID、证件号、姓名或邮箱")}
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                onSearch={(v) => setSearched(v.trim())}
+                enterButton={t("查询")}
+              />
+            </label>
+            {!searched && (
+              <p>{t("输入证件号、邮箱、姓名或交易账号查询客户")}</p>
+            )}
             <Failure error={directory.error} />
             {searched &&
               dataTable("client-search", directory.data ?? [], [

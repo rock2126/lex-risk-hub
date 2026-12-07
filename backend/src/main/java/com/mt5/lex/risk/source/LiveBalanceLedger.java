@@ -29,6 +29,7 @@ public class LiveBalanceLedger {
                   "dealTimeUtc",
                   "server",
                   "login",
+                  "name",
                   "dealId",
                   "group",
                   "kind",
@@ -146,7 +147,7 @@ public class LiveBalanceLedger {
             }
             selects.add(
                 "SELECT t.Deal id,t.TimeMsc deal_server,t.Login login,t.Action action,t.Profit"
-                    + " amount,u.`Group` group_name,g.Currency ccy,"
+                    + " amount,u.Name account_name,u.`Group` group_name,g.Currency ccy,"
                     + utc
                     + " deal_utc,"
                     + comment
@@ -167,7 +168,7 @@ public class LiveBalanceLedger {
 (SELECT id,'hub-balance' dataset,'rows' section_name,:balanceServer server_name,login account_login,
 group_name,book_group,NULL symbol,DATE(deal_utc) event_day,
 JSON_OBJECT('server',:balanceServer,'login',CAST(login AS CHAR),'dealId',CAST(id AS CHAR),
-'group',group_name,'ccy',ccy,'amount',amount,'amountUsd',%s,'kind',%s,'comment',memo,
+'name',account_name,'group',group_name,'ccy',ccy,'amount',amount,'amountUsd',%s,'kind',%s,'comment',memo,
 'dealTimeServer',DATE_FORMAT(deal_server,'%%Y-%%m-%%dT%%H:%%i:%%s.%%f'),
           'dealTimeUtc',DATE_FORMAT(deal_utc,'%%Y-%%m-%%dT%%H:%%i:%%s.%%fZ')) payload
 FROM (%s) deals) balance_rows

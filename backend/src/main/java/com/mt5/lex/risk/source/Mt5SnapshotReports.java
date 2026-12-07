@@ -94,6 +94,9 @@ WITH positions AS (
           case "cash" -> " WHERE t.Action>1";
           default -> " WHERE t.Action IN (0,1) AND t.Entry IN (1,2,3)";
         };
+    String closedFields = kind.equals("closed")
+        ? ",u.Name name,u.`Group` groupName,t.PricePosition priceOpen,t.PriceSL priceSL,t.PriceTP priceTP,t.Comment comment"
+        : "";
     String all =
         String.join(
             " UNION ALL ",
@@ -102,6 +105,7 @@ WITH positions AS (
                     t ->
                         "SELECT "
                             + DEAL_FIELDS
+                            + closedFields
                             + ",g.Currency currency,u.Country country FROM "
                             + t
                             + " t"

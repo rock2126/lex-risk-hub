@@ -1,3 +1,4 @@
+import { exposureColumns } from "./tradingColumns";
 import RiskExceptions from "./RiskExceptions";
 import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
 import { TurnoverRanking, ServerCards } from "./RiskServerPanels";
@@ -6,7 +7,6 @@ import type { ReportPanel } from "../../components/ReportLayout";
 import { panel, type LedgerPresentation } from "./liveLedgerPanels";
 import {
   executionFields,
-  exposureFields,
   accountFields,
   type LiveLedger,
 } from "./useLiveLedger";
@@ -38,6 +38,12 @@ export function riskSection({
   const todayTrades = trades.filter((r) => r.period === today);
   const todayCash = data.cashFlows.filter((r) => r.period === today);
   const profitSymbols = grouped(todayTrades, ["symbol"], executionFields);
+  const todaysSymbols = new Map(profitSymbols.map((row) => [row.symbol, row]));
+  const detail = symbolExposure.map((row) => ({
+    ...row,
+    closedPnl: todaysSymbols.get(row.symbol)?.pnlUsd,
+    tradeVolumeUsd: todaysSymbols.get(row.symbol)?.tradeVolumeUsd,
+  }));
   const cashTotals = metricTotals(todayCash, ["depositUsd", "withdrawUsd"]);
   const netEquity = metricTotals(accountBalances, ["netEquityUsd"])[0][1];
   const turnover = todayTrades.map((r) => ({
@@ -80,37 +86,51 @@ export function riskSection({
         "netEquityUsd",
         "balanceUsd",
       ]),
-      6,
+      4,
+      8,
     ),
     kpi(
       "保证金与风险",
       metricTotals(accountBalances, ["marginUsd", "marginFreeUsd"]),
-      6,
+      3,
+      8,
     ),
-    kpi("账户与出入金", [
-      ["accounts", accountBalances.length],
-      ["positionCount", openPositions.length],
-      ...cashTotals,
-      ["净入金", cashTotals.reduce((n, [, v]) => n + Number(v ?? 0), 0)],
-    ]),
-    kpi("盈亏表现", [
-      ...metricTotals(accountBalances, ["floatingUsd"]),
-      ["总浮动盈亏变化", null],
-      ["今日平仓盈亏", metricTotals(todayTrades, ["pnlUsd"])[0][1]],
+    kpi(
+      "账户与出入金",
       [
-        "LP 实际盈亏",
-        data.lp.length && data.lp.every((r) => r.pnl != null)
-          ? data.lp.reduce((n, r) => n + Number(r.pnl), 0)
-          : null,
+        ["accounts", accountBalances.length],
+        ["positionCount", openPositions.length],
+        ...cashTotals,
+        ["净入金", cashTotals.reduce((n, [, v]) => n + Number(v ?? 0), 0)],
       ],
-      ["归因 B-book 盈亏", null],
-      ["总盈亏", null],
-      ["交易量(今日)", metricTotals(todayTrades, ["tradeVolumeUsd"])[0][1]],
-      ["LP 成本", null],
-    ]),
+      5,
+      8,
+    ),
+    kpi(
+      "盈亏表现",
+      [
+        ...metricTotals(accountBalances, ["floatingUsd"]),
+        ["总浮动盈亏变化", null],
+        ["今日平仓盈亏", metricTotals(todayTrades, ["pnlUsd"])[0][1]],
+        [
+          "LP 实际盈亏",
+          data.lp.length && data.lp.every((r) => r.pnl != null)
+            ? data.lp.reduce((n, r) => n + Number(r.pnl), 0)
+            : null,
+        ],
+        ["归因 B-book 盈亏", null],
+        ["总盈亏", null],
+        ["交易量(今日)", metricTotals(todayTrades, ["tradeVolumeUsd"])[0][1]],
+        ["LP 成本", null],
+      ],
+      12,
+      8,
+    ),
     kpi(
       "A / B Book 成交额",
       metricTotals(turnover, ["volumeAUsd", "volumeBUsd"]),
+      6,
+      12,
     ),
     panel(
       "exceptions",
@@ -124,14 +144,16 @@ export function riskSection({
         <p>{t("没有告警读取权限")}</p>
       ),
       6,
-      7,
+      12,
     ),
     chart(
       "按品种净敞口（多服务器叠加）",
       ranked(symbolExposure, "netNotionalUsd").slice(0, 15),
       "symbol",
-      ["longLots", "shortLots"],
+      ["netNotionalUsd"],
       6,
+      false,
+      19,
     ),
     panel(
       "currency",
@@ -142,23 +164,23 @@ export function riskSection({
         equity={typeof netEquity === "number" ? netEquity : undefined}
       />,
       6,
-      11,
+      19,
     ),
-    chart("已实现盈亏趋势", days, "period", ["pnlUsd"], 6, true),
+    chart("已实现盈亏趋势", days, "period", ["pnlUsd"], 6, true, 19),
     panel(
       "liquidity",
       "LP Breakdown",
       <LiquidityBreakdown accounts={data.lp} />,
-      12,
-      9,
+      6,
+      19,
     ),
-    table("敞口明细", symbolExposure, ["symbol", ...exposureFields]),
+    table("敞口明细", detail, exposureColumns, 12, 27),
     panel(
       "top-turnover",
       "成交额前 20 品种",
       <TurnoverRanking rows={profitSymbols} loading={false} />,
-      6,
-      10,
+      12,
+      20,
     ),
     panel(
       "servers",
@@ -179,8 +201,8 @@ export function riskSection({
               : null,
         }))}
       />,
-      6,
-      10,
+      12,
+      17,
     ),
   ];
 }

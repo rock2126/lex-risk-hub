@@ -47,8 +47,8 @@ export function useDealerHistory(
     {
       id: "abpnl",
       title: t("过去24小时盈亏 (A/B)"),
-      width: 6,
-      height: 9,
+      width: 12,
+      height: 8,
       content: (
         <>
           <Failure error={data.error} />
@@ -72,8 +72,8 @@ export function useDealerHistory(
     {
       id: "srvpnl",
       title: t("服务器过去24小时盈亏"),
-      width: 6,
-      height: 9,
+      width: 12,
+      height: 8,
       content: (
         <FinanceSeries
           title={t("服务器过去24小时盈亏")}

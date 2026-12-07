@@ -1,0 +1,239 @@
+main[data-route^="hub-"] {
+  --report-head: #101927;
+  --report-positive: #35d99b;
+  --report-negative: #ff8291;
+  font-family:
+    "Segoe UI Variable Text",
+    "Segoe UI",
+    -apple-system,
+    system-ui,
+    Roboto,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+}
+[data-theme="light"] main[data-route^="hub-"] {
+  --report-head: #f7f9fc;
+  --report-positive: #087c53;
+  --report-negative: #bd3149;
+}
+@media (min-width: 801px) {
+  .body main[data-route^="hub-"] {
+    padding-inline: 32px;
+  }
+}
+main[data-route^="hub-"] :is(.page-introduction, .balance-heading) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+main[data-route^="hub-"] .page-introduction:has(.page-title-row) {
+  display: block;
+}
+main[data-route^="hub-"] h1 {
+  font-size: 22px;
+  line-height: 32px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+main[data-route^="hub-"] .page-introduction p {
+  margin: 0;
+  font-size: 13px;
+}
+main[data-route^="hub-"] .report-layout .grid-stack-item-content {
+  background: linear-gradient(var(--panel-top), var(--panel) 180px);
+  border-radius: 12px;
+  padding: 20px;
+}
+main[data-route^="hub-"] .report-layout [gs-id="kpi"] .grid-stack-item-content {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+main[data-route^="hub-"] .report-layout h2.panel-handle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+  padding: 11px 16px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+main[data-route^="hub-"]
+  .report-layout
+  .grid-stack-item-content:has(> .finance-series),
+main[data-route^="hub-"]
+  .report-layout
+  .grid-stack-item-content:has(> .symbol-table) {
+  display: flex;
+  flex-direction: column;
+}
+main[data-route^="hub-"] .grid-stack-item-content > .finance-series,
+main[data-route^="hub-"] .grid-stack-item-content > .symbol-table {
+  flex: 1;
+  min-height: 0;
+}
+main[data-route^="hub-"] .report-layout .ledger-metrics,
+main[data-route^="hub-"] .report-layout .dealer-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+main[data-route="hub-risk"] .report-layout .ledger-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+  gap: 6px;
+}
+main[data-route="hub-risk"] .ledger-metrics .balance-metric {
+  padding: 10px 8px;
+}
+main[data-route="hub-risk"] .ledger-metrics strong {
+  font-size: clamp(12px, 4.4cqw, 22px);
+  overflow-wrap: anywhere;
+}
+main[data-route^="hub-"] .dealer-kpis > div {
+  background: linear-gradient(#4f8cff17, transparent), var(--panel);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+main[data-route^="hub-"] .dealer-kpis small {
+  font-size: 11px;
+  font-weight: 600;
+}
+main[data-route^="hub-"] .dealer-kpis b {
+  font-size: 24px;
+}
+main[data-route^="hub-"]
+  :is(.symbol-table, .client-board-scroll, .ant-table)
+  :is(td, th) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+main[data-route^="hub-"]
+  :is(.symbol-table, .client-board-scroll, .ant-table)
+  thead
+  th {
+  padding: 9px 12px;
+  color: var(--muted);
+  background: var(--report-head);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+main[data-route^="hub-"]
+  :is(.symbol-table, .client-board-scroll, .ant-table)
+  tbody
+  td {
+  font-size: 13px;
+  padding: 9px 12px;
+}
+main[data-route^="hub-"] .symbol-table [data-numeric="true"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+main[data-route^="hub-"] .symbol-table [data-numeric="false"] {
+  text-align: left;
+}
+main[data-route^="hub-"]
+  .grid-stack-item:has(.lp-shares)
+  :is(thead, tbody)
+  :is(td, th) {
+  padding: 7px 8px;
+}
+main[data-route^="hub-"] .report-number[data-sign="1"] {
+  color: var(--report-positive);
+}
+main[data-route^="hub-"] .report-number[data-sign="-1"] {
+  color: var(--report-negative);
+}
+main[data-route^="hub-"] .balance-metric small {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+main[data-route^="hub-"] :is(.symbol-cards, .client-metrics) .balance-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 2px 8px;
+  padding: 10px 14px;
+}
+main[data-route^="hub-"]
+  :is(.symbol-cards, .client-metrics)
+  .balance-metric
+  h2 {
+  width: 100%;
+}
+main[data-route^="hub-"]
+  :is(.symbol-cards, .client-metrics)
+  .balance-metric
+  small {
+  flex: 1 1 32px;
+}
+main[data-route^="hub-"]
+  :is(.symbol-cards, .client-metrics, .ledger-metrics)
+  .balance-metric {
+  min-height: 78px;
+}
+
+.shell[data-workspace="hub"] .sidebar-navigation .ant-menu-item {
+  height: 43px;
+  line-height: 41px;
+  width: calc(100% - 28px);
+  margin: 0 14px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.shell[data-workspace="hub"] .sidebar-navigation .ant-menu-item-selected {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+.shell[data-workspace="hub"] .sidebar-navigation .ant-menu-item-group-title {
+  padding-inline: 26px;
+}
+main[data-route^="hub-"] .report-summary-content > .panel-handle:last-child,
+main[data-route^="hub-"] [gs-id="kpi"] .metrics {
+  margin: 0;
+}
+main[data-route="hub-risk"] .report-layout .risk-indicator {
+  min-height: 90px;
+}
+main[data-route="hub-risk"] .report-summary-content > h2.panel-handle {
+  padding: 0 0 8px;
+}
+main[data-route="hub-risk"] .report-layout .ledger-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(68px, 100%), 1fr));
+}
+main[data-route="hub-risk"] .report-layout .ledger-metrics .balance-metric {
+  min-height: 72px;
+}
+main[data-route^="hub-"] .report-layout .ledger-metrics .balance-metric strong {
+  overflow-wrap: anywhere;
+}
+main[data-route^="hub-"]
+  .report-summary-content
+  > .ledger-metrics
+  .balance-metric
+  strong {
+  font-size: clamp(14px, 3cqw, 24px);
+}
+
+main[data-route="hub-account"] .lookup-label {
+  display: grid;
+  gap: 5px;
+  max-width: 580px;
+  color: var(--muted);
+  font-size: 12px;
+}
+main[data-route="hub-account"] .lookup-label + p {
+  color: var(--muted);
+  font-size: 13px;
+}

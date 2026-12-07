@@ -69,7 +69,7 @@ export function clientBoard(
     title: t(title),
     icon: <span aria-hidden="true">{side === "profit" ? "🟢" : "🔴"}</span>,
     width: 6,
-    height: 18,
+    height: 14,
     headerAction: (
       <>
         <small>

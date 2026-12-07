@@ -409,7 +409,10 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
           );
     }
   return (
-    <div className={"shell" + (collapsed ? " nav-collapsed" : "")}>
+    <div
+      data-workspace={areaFor(route)}
+      className={"shell" + (collapsed ? " nav-collapsed" : "")}
+    >
       <aside>{menu}</aside>
       <button
         className="sidebar-toggle"

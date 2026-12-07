@@ -1,3 +1,5 @@
+import { exposureColumns, translatedColumns } from "./tradingColumns";
+import { positionCell } from "./reportNumbers";
 import { ServerCards, TurnoverRanking } from "./RiskServerPanels";
 import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
 import { WarningOutlined, RiseOutlined } from "@ant-design/icons";
@@ -24,8 +26,14 @@ export function ServerStatus({ server }: { server?: string }) {
         .map((r) => (
           <span key={String(r.server)} title={String(r.lastSnapUtc)}>
             {["ok", "online"].includes(String(r.state).toLowerCase()) ? (
-              <i className="server-online-dot" role="img" aria-label={t("在线")} />
-            ) : <Tag color="gold">{String(r.state)}</Tag>}
+              <i
+                className="server-online-dot"
+                role="img"
+                aria-label={t("在线")}
+              />
+            ) : (
+              <Tag color="gold">{String(r.state)}</Tag>
+            )}
             {String(r.server)} <small>{Number(r.ageSec)} s</small>
           </span>
         ))}
@@ -67,6 +75,12 @@ export function useRiskPanels(
       bbook: totals.abBookB,
       settledLp: null,
     });
+  const ranked = [...(exposure.data?.rows ?? [])]
+    .sort(
+      (a, b) =>
+        Math.abs(Number(b.netNotional)) - Math.abs(Number(a.netNotional)),
+    )
+    .slice(0, 15);
   const panels: ReportPanel[] = [
     {
       id: "exceptions",
@@ -74,7 +88,7 @@ export function useRiskPanels(
       subtitle: t("（近 24 小时）"),
       icon: <WarningOutlined />,
       width: 6,
-      height: 8,
+      height: 12,
       fitSummary: true,
       headerAction: <a href="#/alerts?status=">{t("查看全部告警")} →</a>,
       content: (
@@ -85,12 +99,50 @@ export function useRiskPanels(
       ),
     },
     {
+      id: "symbol-chart",
+      title: t("按品种净敞口（多服务器叠加）"),
+      width: 6,
+      height: 19,
+      content: (
+        <FinanceSeries
+          title={t("按品种净敞口（多服务器叠加）")}
+          labels={ranked.map((r) => String(r.symbol))}
+          series={[
+            {
+              name: t("净敞口 (USD)"),
+              values: ranked.map((r) =>
+                r.netNotional == null ? null : Number(r.netNotional),
+              ),
+              color: "#508bff",
+              signed: true,
+            },
+          ]}
+        />
+      ),
+    },
+    {
+      id: "currency",
+      title: t("货币敞口"),
+      width: 6,
+      height: 19,
+      content: (
+        <>
+          <Failure error={currencies.error} />
+          <CurrencyExposureCard
+            rows={currencies.data?.rows ?? []}
+            scope={selection}
+            equity={netEquity}
+          />
+        </>
+      ),
+    },
+    {
       id: "trend",
       title: t("盈亏趋势"),
       subtitle: t("（近 N 天）").replace("N", String(days)),
       icon: <RiseOutlined />,
       width: 6,
-      height: 8,
+      height: 19,
       headerAction: (
         <Select
           aria-label={t("趋势天数")}
@@ -127,33 +179,17 @@ export function useRiskPanels(
       ),
     },
     {
-      id: "currency",
-      title: t("货币敞口"),
-      width: 6,
-      height: 11,
-      content: (
-        <>
-          <Failure error={currencies.error} />
-          <CurrencyExposureCard
-            rows={currencies.data?.rows ?? []}
-            scope={selection}
-            equity={netEquity}
-          />
-        </>
-      ),
-    },
-    {
       id: "liquidity",
-      title: t("LP 资金"),
+      title: "LP Breakdown",
       width: 6,
-      height: 9,
+      height: 19,
       content: <LiquidityBreakdown accounts={accounts} />,
     },
     {
       id: "exposure",
-      title: t("品种敞口"),
+      title: t("敞口明细"),
       width: 12,
-      height: 10,
+      height: 27,
       content: (
         <>
           <Failure error={exposure.error} />
@@ -181,17 +217,13 @@ export function useRiskPanels(
                 </div>
               ),
             }}
-            rows={exposure.data?.rows ?? []}
-            fields={[
-              "symbol",
-              "longVolume",
-              "shortVolume",
-              "netVolume",
-              "netNotional",
-              "positionCount",
-              "floatingUsd",
-              "todayPnl",
-            ]}
+            rows={(exposure.data?.rows ?? []).map((r) => ({
+              ...r,
+              servers: Array.isArray(r.perServer) ? r.perServer.length : null,
+            }))}
+            fields={Object.keys(exposureColumns)}
+            captions={translatedColumns(exposureColumns)}
+            formatCell={positionCell}
             loading={exposure.loading}
             preferenceKey="risk-exposure"
             pageSize={25}
@@ -203,8 +235,8 @@ export function useRiskPanels(
       id: "turnover",
       title: t("今日成交额前 20 个品种"),
       subtitle: t("成交额（USD），从高到低"),
-      width: 6,
-      height: 17,
+      width: 12,
+      height: 20,
       fitSummary: true,
       content: exposure.error ? (
         <Failure error={exposure.error} retry={exposure.reload} />
@@ -217,9 +249,9 @@ export function useRiskPanels(
     },
     {
       id: "servers",
-      title: t("服务器明细"),
-      width: 6,
-      height: 12,
+      title: t("各服务器明细"),
+      width: 12,
+      height: 17,
       fitSummary: true,
       content: (
         <ServerCards rows={(totals?.servers as Row[] | undefined) ?? []} />

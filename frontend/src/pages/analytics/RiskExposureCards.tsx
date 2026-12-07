@@ -118,11 +118,12 @@ export function LiquidityBreakdown({
         loading={false}
         captions={{
           label: "LP",
-          beginning: t("期初净值"),
-          current: t("当前净值"),
+          beginning: "Beginning",
+          current: "Current",
           marginUtilPct: t("保证金使用率"),
-          netDeposit: t("净入金"),
-          pnl: t("A 仓盈亏"),
+          netDeposit: "Net Deposit",
+          pnl: "A-Book P/L",
+          action: "Action",
         }}
         fields={[
           "label",
@@ -131,16 +132,21 @@ export function LiquidityBreakdown({
           "marginUtilPct",
           "netDeposit",
           "pnl",
+          "action",
         ]}
-        formatCell={(key, value) =>
-          typeof value === "number"
-            ? key === "marginUtilPct"
-              ? value.toFixed(2) + "%"
-              : value.toLocaleString("en-US", {
-                  style: "currency",
-                  currency: "USD",
-                })
-            : undefined
+        formatCell={(key, value, row) =>
+          key === "action" && row.id ? (
+            <a href="#/liquidity">{t("查看")}</a>
+          ) : typeof value === "number" ? (
+            key === "marginUtilPct" ? (
+              value.toFixed(2) + "%"
+            ) : (
+              value.toLocaleString("en-US", {
+                style: "currency",
+                currency: "USD",
+              })
+            )
+          ) : undefined
         }
       />
       <a href="#/liquidity">{t("流动性提供商")} →</a>

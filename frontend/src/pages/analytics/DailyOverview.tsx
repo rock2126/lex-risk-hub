@@ -1,3 +1,4 @@
+import { dailyColumns, translatedColumns } from "./tradingColumns";
 import { reportNumber } from "./reportNumbers";
 import { useState } from "react";
 import { Button, Input, Space, Spin } from "antd";
@@ -20,19 +21,6 @@ const names: Record<Preset, string> = {
   seven: "近七日",
   thirty: "近三十日",
 };
-const columns = [
-  "date",
-  "volumeUsd",
-  "trades",
-  "depositUsd",
-  "withdrawalUsd",
-  "netDepositUsd",
-  "floatingUsd",
-  "dayPnlUsd",
-  "floatingChangeUsd",
-  "dayTotalUsd",
-  "dpm",
-];
 type Period = { from: string; to: string };
 export default function DailyOverview() {
   const anchor = useResource<Page<Row>>(
@@ -59,7 +47,24 @@ function DailySeries({ end }: { end: string }) {
     directionOrder: "desc",
   });
   const data = useResource<Row[]>(base + "?" + query);
-  const rows = data.data ?? [];
+  const [server, group, selectedBook] = JSON.parse(scope);
+  function bookPeriod(book: string) {
+    const params = new URLSearchParams(query);
+    params.set("scope", JSON.stringify([server, group, book]));
+    return selectedBook ? null : base + "?" + params;
+  }
+  const bookA = useResource<Row[]>(bookPeriod("a"));
+  const bookB = useResource<Row[]>(bookPeriod("b"));
+  function bookVolume(day: Row, book: string, breakdown?: Row[]) {
+    if (selectedBook === book) return day.volumeUsd;
+    if (selectedBook && selectedBook !== "hybrid") return 0;
+    return breakdown?.find((row) => row.date === day.date)?.volumeUsd ?? null;
+  }
+  const rows: Row[] = (data.data ?? []).map((day) => ({
+    ...day,
+    volumeAUsd: bookVolume(day, "a", bookA.data),
+    volumeBUsd: bookVolume(day, "b", bookB.data),
+  }));
   const chronological = [...rows].reverse();
   const labels = chronological.map((r) => String(r.date).slice(5));
   const line = (
@@ -109,6 +114,14 @@ function DailySeries({ end }: { end: string }) {
     rows.reduce((value, r) => value + Number(r[key] ?? 0), 0);
   const kpis = [
     [t("区间成交额（USD）"), amount("volumeUsd")],
+    [
+      t("A Book 成交额"),
+      rows.some((r) => r.volumeAUsd != null) ? amount("volumeAUsd") : null,
+    ],
+    [
+      t("B Book 成交额"),
+      rows.some((r) => r.volumeBUsd != null) ? amount("volumeBUsd") : null,
+    ],
     [t("区间盈亏"), amount("dayTotalUsd")],
     [t("区间净入金（USD）"), amount("netDepositUsd")],
     [t("覆盖天数"), rows.length],
@@ -173,18 +186,18 @@ function DailySeries({ end }: { end: string }) {
           {
             id: "kpi",
             fitSummary: true,
-            title: t("日度趋势"),
+            title: "",
             width: 12,
-            height: 3,
+            height: 4,
             content: (
               <div className="dealer-kpis">
                 {kpis.map(([name, n], i) => (
                   <div key={name}>
                     <small>{name}</small>
                     <b title={String(n)}>
-                      {data.loading
+                      {data.loading || n == null
                         ? "—"
-                        : i === 3
+                        : i === 5
                           ? n
                           : new Intl.NumberFormat("en-US", {
                               style: "currency",
@@ -202,7 +215,7 @@ function DailySeries({ end }: { end: string }) {
             id: c.id,
             title: c.title,
             width: 4,
-            height: 9,
+            height: 8,
             content: (
               <FinanceSeries
                 labels={labels}
@@ -215,12 +228,13 @@ function DailySeries({ end }: { end: string }) {
             id: "table",
             title: t("日度汇总"),
             width: 12,
-            height: 11,
+            height: 9,
             content: (
               <ResultTable
                 formatCell={reportNumber}
-                rows={rows}
-                fields={columns}
+                rows={rows.map((r) => ({ ...r, executions: r.trades }))}
+                fields={Object.keys(dailyColumns)}
+                captions={translatedColumns(dailyColumns)}
                 loading={data.loading}
                 preferenceKey="daily-overview"
               />

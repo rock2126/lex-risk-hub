@@ -40,13 +40,21 @@ function savedPositions(key: string, ids: Set<string>): GridStackWidget[] {
   }
 }
 
-function LayoutSwitch({ checked, onChange }: {
+function LayoutSwitch({
+  checked,
+  onChange,
+}: {
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
     <label className="report-layout-switch">
-      <Switch size="small" checked={checked} onChange={onChange} aria-label={t("编辑布局")} />
+      <Switch
+        size="small"
+        checked={checked}
+        onChange={onChange}
+        aria-label={t("编辑布局")}
+      />
       {t("编辑布局")}
     </label>
   );
@@ -56,8 +64,8 @@ export default function ReportLayout({
   name,
   panels,
   toolbarTarget,
-  cellHeight = 32,
-  margin = 5,
+  cellHeight = 46,
+  margin = 7,
 }: {
   name: string;
   panels: ReportPanel[];
@@ -107,7 +115,7 @@ export default function ReportLayout({
           parseFloat(style.paddingBottom) +
           2 * instance.getMargin();
         const minH = Math.max(
-          3,
+          2,
           Math.ceil(
             (target.getBoundingClientRect().height + chrome) /
               instance.getCellHeight(true),
@@ -194,7 +202,7 @@ export default function ReportLayout({
               gs-id={p.id}
               gs-w={p.width}
               gs-h={p.height}
-              gs-min-h="3"
+              gs-min-h={Math.min(p.height, 2)}
             >
               <section className="grid-stack-item-content">
                 {p.fitSummary ? (

@@ -6,6 +6,9 @@ import type { ReportPanel } from "../../components/ReportLayout";
 import { accountPage, ResultTable } from "../../components/Results";
 import { downloadTable } from "./dealerTable";
 import FinanceSeries from "./FinanceSeries";
+import { positionCell, reportNumber } from "./reportNumbers";
+import { translatedColumns } from "./tradingColumns";
+import { money } from "./Kpis";
 import { totals } from "./liveDealer";
 
 export const captions: Record<string, string> = {
@@ -28,6 +31,17 @@ export const captions: Record<string, string> = {
   shortLots: "空头手数",
   netLots: "净手数",
   lots: "手数",
+  direction: "类型",
+  volume: "手数",
+  openTimeUtc: "开仓时间",
+  priceSL: "S/L",
+  priceTP: "T/P",
+  swap: "Swap",
+  profit: "盈亏",
+  comment: "备注",
+  dayTotalUsd: "区间盈亏",
+  floatingChangeUsd: "浮动变化（公司）",
+  netDepositUsd: "净入金",
   side: "方向",
   priceOpen: "开仓价",
   priceCurrent: "当前价",
@@ -93,14 +107,19 @@ export function dataTable(
   rows: Row[],
   fields: string[],
   expansion?: { field: string; render: (r: Row) => ReactNode },
+  headings?: Record<string, string>,
 ) {
+  const titles = headings
+    ? translatedColumns(headings)
+    : Object.fromEntries(fields.map((k) => [k, label(k)]));
   return (
     <ResultTable
       preferenceKey={"mt5:" + name}
       loading={false}
       rows={rows}
       fields={fields}
-      captions={Object.fromEntries(fields.map((k) => [k, label(k)]))}
+      captions={titles}
+      formatCell={positionCell}
       pageSize={25}
       cellLink={(key, r) =>
         key === "login" ? accountPage(r, "mt5") : undefined
@@ -112,7 +131,7 @@ export function dataTable(
           onClick={() =>
             downloadTable(
               name,
-              fields.map((k) => [k, label(k)]),
+              fields.map((k) => [k, titles[k]]),
               rows,
             )
           }
@@ -157,16 +176,20 @@ export function series(
 }
 export function metrics(items: [string, unknown][]) {
   return (
-    <div className="symbol-cards panel-handle">
+    <div className="ledger-metrics panel-handle">
       {items.map(([k, v]) => (
         <article key={k} className="balance-metric">
           <h2>{label(k)}</h2>
           <strong>
             {v == null
               ? "—"
-              : typeof v === "number"
-                ? v.toLocaleString(undefined, { maximumFractionDigits: 2 })
-                : String(v)}
+              : typeof v === "number" &&
+                  (k.endsWith("Usd") || k.includes("USD"))
+                ? money(v)
+                : (reportNumber(k, v) ??
+                  (typeof v === "number"
+                    ? v.toLocaleString(undefined, { maximumFractionDigits: 2 })
+                    : String(v)))}
           </strong>
         </article>
       ))}
@@ -183,8 +206,28 @@ export function ledgerPresentation(
     fields: string[],
     expansion?: { field: string; render: (r: Row) => ReactNode },
   ) => dataTable(route + "-" + title, rows, fields, expansion);
-  const table = (title: string, rows: Row[], fields: string[], width = 12) =>
-    panel(title, title, detailTable(title, rows, fields), width, 12);
+  const table = (
+    title: string,
+    rows: Row[],
+    columns: string[] | Record<string, string>,
+    width = 12,
+    height = 9,
+  ) => {
+    const fields = Array.isArray(columns) ? columns : Object.keys(columns);
+    return panel(
+      title,
+      title,
+      dataTable(
+        route + "-" + title,
+        rows,
+        fields,
+        undefined,
+        Array.isArray(columns) ? undefined : columns,
+      ),
+      width,
+      height,
+    );
+  };
   const chart = (
     title: string,
     rows: Row[],
@@ -192,6 +235,7 @@ export function ledgerPresentation(
     fields: string[],
     width = 12,
     line = false,
+    height = 8,
   ) =>
     panel(
       title,
@@ -205,10 +249,21 @@ export function ledgerPresentation(
         key === "symbol" ? setSymbol : undefined,
       ),
       width,
-      8,
+      height,
     );
-  const kpi = (title: string, items: [string, unknown][], w = 12) => ({
-    ...panel(title, title, metrics(items), w, 4),
+  const kpi = (
+    title: string,
+    items: [string, unknown][],
+    w = 12,
+    height = 2,
+  ) => ({
+    ...panel(
+      route === "hub-risk" ? title : "kpi",
+      route === "hub-risk" ? title : "",
+      metrics(items),
+      w,
+      height,
+    ),
     fitSummary: true,
   });
   const sum = (rows: Row[], field: string) =>

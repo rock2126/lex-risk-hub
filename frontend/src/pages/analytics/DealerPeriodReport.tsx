@@ -202,7 +202,9 @@ function PeriodView({
   const symbols = [
     ...(native?.symbols ??
       (country ? sub.data : exact.data) ??
-      groupedFacts(raw, "symbol")),
+      groupedFacts(raw, "symbol").map((row) =>
+        live ? { ...row, intervalPnlUsd: null, dpm: null } : row,
+      )),
   ].sort((a, b) => Number(b.pnlUsd) - Number(a.pnlUsd));
   const countrySymbols = live
     ? symbols
@@ -251,7 +253,7 @@ function PeriodView({
       id,
       title: t(title),
       width,
-      height: 8,
+      height: id === "chart" ? (recent ? 7 : 9) : 8,
       content: (
         <FinanceSeries
           horizontal={axis !== "date"}
@@ -281,7 +283,7 @@ function PeriodView({
       title: t(title),
       headerAction: action ?? <small>{list.length}</small>,
       width,
-      height: 14,
+      height: recent ? 13 : 9,
       content: (
         <DealerTable
           rows={list}
@@ -292,19 +294,6 @@ function PeriodView({
       ),
     };
   }
-  const visibleCountryCols: Columns = live
-    ? [
-        ...countryCols.filter(
-          ([k]) =>
-            !["intervalPnlUsd", "dayPnlUsd", "dpm", "realisedUsd"].includes(k),
-        ),
-        ["positions", "平仓笔数"],
-        ["unpriced", "缺少美元换算的平仓笔数"],
-      ]
-    : countryCols;
-  const visibleSymbolCols = live
-    ? countrySymbolCols.filter(([k]) => !["intervalPnlUsd", "dpm"].includes(k))
-    : countrySymbolCols;
   const panels: ReportPanel[] = [];
   const csv = (name: string, list: Row[], columns: Columns) =>
     downloadTable(
@@ -320,6 +309,31 @@ function PeriodView({
   const pnlKey = live ? "pnlUsd" : "intervalPnlUsd";
   if (recent) {
     panels.push(
+      {
+        id: "kpi",
+        title: "",
+        width: 12,
+        height: 2,
+        fitSummary: true,
+        content: (
+          <div className="client-metrics panel-handle">
+            {[
+              ["账户数", accounts.length],
+              ["盈利账户", winners.length],
+              ["亏损账户", losers.length],
+              [
+                "区间已实现盈亏（客户）",
+                dollars.format(sum(accounts, "pnlUsd")),
+              ],
+            ].map(([caption, value]) => (
+              <div key={caption} className="balance-metric">
+                <h2>{t(String(caption))}</h2>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </div>
+        ),
+      },
       chart(
         "chart",
         "账户盈亏 Top15",
@@ -387,7 +401,7 @@ function PeriodView({
         id: "kpi",
         title: "",
         width: 12,
-        height: 3,
+        height: 2,
         fitSummary: true,
         content: (
           <div className="client-metrics panel-handle">
@@ -450,6 +464,7 @@ function PeriodView({
           : rows.slice(0, 15).reverse(),
         country ? "country" : "symbol",
         [[country ? pnlKey : "pnlUsd", "公司盈亏"]],
+        country ? 12 : 5,
       ),
     );
     if (country) {
@@ -509,14 +524,10 @@ function PeriodView({
         "table",
         country ? "国家明细" : "品种盈亏明细",
         rows,
-        country
-          ? visibleCountryCols
-          : live
-            ? symbolCols.filter(([k]) => !["intervalPnlUsd", "dpm"].includes(k))
-            : symbolCols,
-        12,
+        country ? countryCols : symbolCols,
+        country ? 12 : 7,
         country ? (
-          <Button onClick={() => csv("countries", rows, visibleCountryCols)}>
+          <Button onClick={() => csv("countries", rows, countryCols)}>
             ⬇ {t("导出 CSV")}
           </Button>
         ) : undefined,
@@ -528,11 +539,11 @@ function PeriodView({
           "symtable",
           "品种盈亏（按选中国家 · 当前持仓 / 今日 · 公司口径）",
           countrySymbols,
-          visibleSymbolCols,
+          countrySymbolCols,
           12,
           <Button
             onClick={() =>
-              csv("country-symbols", countrySymbols, visibleSymbolCols)
+              csv("country-symbols", countrySymbols, countrySymbolCols)
             }
           >
             ⬇ {t("导出 CSV")}
@@ -675,15 +686,7 @@ function PeriodView({
                       ],
                       [["board", "榜单"], ...clientCols],
                     )
-                  : csv(
-                      "symbol-pnl",
-                      rows,
-                      live
-                        ? symbolCols.filter(
-                            ([k]) => !["intervalPnlUsd", "dpm"].includes(k),
-                          )
-                        : symbolCols,
-                    )
+                  : csv("symbol-pnl", rows, symbolCols)
               }
             >
               ⬇ {t(recent ? "导出榜单 CSV" : "导出 CSV")}

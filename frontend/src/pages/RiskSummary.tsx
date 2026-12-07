@@ -9,6 +9,7 @@ import {
   numeric,
   type RiskMetric,
 } from "./analytics/RiskMetricCard";
+import { money } from "./analytics/Kpis";
 import { ServerStatus, useRiskPanels } from "./analytics/RiskPanels";
 import { t } from "../i18n/locale";
 import { useEffect, useState } from "react";
@@ -215,7 +216,7 @@ export default function RiskSummary() {
     id: ["equity", "margin", "activity", "profit"][i],
     title: group.title,
     width: [4, 3, 5, 12][i],
-    height: 6,
+    height: 8,
     icon: [
       <WalletOutlined />,
       <SafetyOutlined />,
@@ -269,8 +270,45 @@ export default function RiskSummary() {
       <Failure error={available.error} retry={available.reload} />
       <ServerStatus server={risk.server} />
       <ReportLayout
+        cellHeight={23}
         name="demo-risk-overview"
-        panels={[...panels, ...risk.panels]}
+        panels={[
+          ...panels,
+          {
+            id: "book-volume",
+            title: t("A / B Book 成交额"),
+            width: 6,
+            height: 12,
+            content: (
+              <div className="ledger-metrics">
+                {["A", "B"].map((book) => {
+                  const [server, group, selectedBook] = JSON.parse(
+                    selection || allScope,
+                  );
+                  const value =
+                    selectedBook && selectedBook !== book.toLowerCase()
+                      ? selectedBook === "hybrid"
+                        ? null
+                        : 0
+                      : available.data?.rows.find(
+                          (r) =>
+                            r.scopeKey ===
+                            JSON.stringify([server, group, book.toLowerCase()]),
+                        )?.todayTurnoverUsd;
+                  return (
+                    <article key={book} className="balance-metric">
+                      <h2>{book} Book</h2>
+                      <strong>
+                        {typeof value === "number" ? money(value) : "—"}
+                      </strong>
+                    </article>
+                  );
+                })}
+              </div>
+            ),
+          },
+          ...risk.panels,
+        ]}
       />
     </>
   );

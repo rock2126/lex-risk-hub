@@ -269,7 +269,7 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
             id: "kpi",
             title: "",
             width: 12,
-            height: 3,
+            height: 2,
             fitSummary: true,
             content: (
               <div className="client-metrics panel-handle">
