@@ -50,6 +50,22 @@ function LedgerPage(props: Props) {
     </>
   );
 }
+function readCurrencyScope(raw: string | null): string[] {
+  if (raw) {
+    try {
+      const scope = JSON.parse(raw);
+      if (
+        Array.isArray(scope) &&
+        scope.length === 3 &&
+        scope.every((v) => typeof v === "string")
+      )
+        return scope;
+    } catch {
+      // A malformed shared link opens the default scope.
+    }
+  }
+  return ["", "", ""];
+}
 function Workspace({
   route,
   search,
@@ -66,11 +82,16 @@ function Workspace({
       [options.from, shiftDay(options.to, -6)].sort()[1],
     ),
     [to, setTo] = useState(eod ? shiftDay(options.to, -1) : options.to);
-  const [groups, setGroups] = useState<string[]>([]),
+  const initialScope = readCurrencyScope(
+    route === "hub-currency" ? initial.get("scope") : null,
+  );
+  const [groups, setGroups] = useState<string[]>(
+      initialScope[1] ? [initialScope[1]] : [],
+    ),
     [symbol, setSymbol] = useState(initial.get("symbol") ?? ""),
     [login, setLogin] = useState(initial.get("login") ?? "");
-  const [book, setBook] = useState(""),
-    [server, setServer] = useState("");
+  const [book, setBook] = useState(initialScope[2]),
+    [server, setServer] = useState(initialScope[0]);
   const [assets, setAssets] = useState<string[]>(initial.getAll("currency"));
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -84,7 +105,7 @@ function Workspace({
   }).format(new Date());
   const data = useLiveLedger({
     route,
-    from: risk ? shiftDay(today, 1 - trendDays) : from,
+    from: risk ? shiftDay(today, 1 - Math.max(21, trendDays)) : from,
     to: risk ? today : to,
     login,
     symbol,
@@ -114,6 +135,10 @@ function Workspace({
           alerts,
           today,
           trendDays,
+          currencyScope:
+            server || groups.length || book
+              ? JSON.stringify([server, groups[0] ?? "", book])
+              : "",
           setTrendDays,
         });
       case "hub-currency":

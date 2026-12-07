@@ -75,6 +75,26 @@ public class RoutingRules {
         mode.name());
   }
 
+  @Transactional(readOnly = true)
+  public List<Version> timeline() {
+    return versions(
+        SELECT + " WHERE r.data_mode=? ORDER BY v.effective_at,r.id,v.revision", mode.name());
+  }
+
+  public static List<Version> turnoverRulesAt(List<Version> timeline, Instant cutoff) {
+    var latest = new HashMap<Long, Version>();
+    for (var version : timeline) {
+      if (!version.effectiveAt().isBefore(cutoff)) break;
+      latest.put(version.id(), version);
+    }
+    return latest.values().stream()
+        .filter(v -> !v.deleted() && v.rule().login() == null)
+        .sorted(
+            Comparator.comparingInt((Version v) -> v.rule().priority())
+                .thenComparingLong(Version::id))
+        .toList();
+  }
+
   @GetMapping("/{id}/history")
   @Transactional(readOnly = true)
   public List<Version> history(@PathVariable long id) {

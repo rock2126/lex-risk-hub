@@ -334,3 +334,79 @@
   background: var(--muted);
   border-radius: 50%;
 }
+
+main[data-route="hub-risk"]
+  .report-layout
+  .grid-stack-item-content:has(.book-turnover) {
+  padding: 10px 12px 12px;
+  background: linear-gradient(var(--panel-top), var(--panel));
+  border-radius: 12px;
+}
+main[data-route="hub-risk"]
+  .report-summary-content:has(.book-turnover)
+  > h2.panel-handle {
+  padding: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.book-turnover {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.book-turnover-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 8px 7px 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 3.5%, var(--panel));
+  font-variant-numeric: tabular-nums;
+}
+.book-turnover-card h3 {
+  margin: 0 0 15px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.book-turnover-card strong {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.turnover-change {
+  font-size: 12px;
+  font-weight: 600;
+}
+.turnover-change[data-sign="1"] {
+  color: var(--report-positive);
+}
+.turnover-change[data-sign="-1"] {
+  color: var(--report-negative);
+}
+.book-turnover-card small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.book-turnover-bars {
+  display: flex;
+  height: 76px;
+  margin: 16px 2.5% 9px;
+}
+.book-turnover-bars > div {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+}
+.book-turnover-bars i {
+  width: 60%;
+  background: var(--accent);
+  opacity: 0.55;
+}
+.book-turnover-bars > div:last-child i {
+  opacity: 1;
+}

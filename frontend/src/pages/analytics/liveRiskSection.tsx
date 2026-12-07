@@ -1,3 +1,4 @@
+import { bookTurnoverPanel, LiveBookTurnover } from "./BookTurnover";
 import { WarningOutlined, RiseOutlined } from "@ant-design/icons";
 import { Select } from "antd";
 import { riskIndicatorPanels } from "./riskIndicatorPanels";
@@ -6,7 +7,7 @@ import SymbolExposureChart from "./SymbolExposureChart";
 import RiskExceptions from "./RiskExceptions";
 import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
 import { TurnoverRanking, ServerCards } from "./RiskServerPanels";
-import { grouped, totals } from "./liveDealer";
+import { grouped, shiftDay, totals } from "./liveDealer";
 import type { ReportPanel } from "../../components/ReportLayout";
 import { panel, type LedgerPresentation } from "./liveLedgerPanels";
 import {
@@ -26,11 +27,13 @@ export function riskSection({
   alerts,
   today,
   trendDays,
+  currencyScope,
   setTrendDays,
 }: LedgerSectionProps & {
   alerts: boolean;
   today: string;
   trendDays: number;
+  currencyScope: string;
   setTrendDays: (v: number) => void;
 }): LedgerSection {
   const {
@@ -41,23 +44,16 @@ export function riskSection({
     currencies,
     symbolExposure,
   } = data;
-  const { table, chart, kpi, metricTotals } = view;
+  const { table, chart, metricTotals } = view;
   const byServer = grouped(accountBalances, ["server"], accountFields);
   const todayTrades = trades.filter((r) => r.period === today);
   const todayCash = data.cashFlows.filter((r) => r.period === today);
+  const trend = days.filter(
+    (r) => String(r.period) >= shiftDay(today, 1 - trendDays),
+  );
   const profitSymbols = grouped(todayTrades, ["symbol"], executionFields);
   const cashTotals = metricTotals(todayCash, ["depositUsd", "withdrawUsd"]);
   const netEquity = metricTotals(accountBalances, ["netEquityUsd"])[0][1];
-  const turnover = todayTrades.map((r) => ({
-    volumeAUsd:
-      r.tradeVolumeUsd == null
-        ? null
-        : Number(r.tradeVolumeUsd) * Number(r.turnoverFractionA),
-    volumeBUsd:
-      r.tradeVolumeUsd == null
-        ? null
-        : Number(r.tradeVolumeUsd) * (1 - Number(r.turnoverFractionA)),
-  }));
   const exceptions = [
     { key: "limitBreach", types: [5, 7, 12] },
     { key: "hedgeMismatch", types: [] },
@@ -92,7 +88,9 @@ export function riskSection({
         openPositionCount: openPositions.length,
         deposit: cashTotals[0][1],
         withdrawal: cashTotals[1][1],
-        netDeposit: totals(todayCash, "amount"),
+        netDeposit: todayCash.some((r) => r.amount == null)
+          ? null
+          : totals(todayCash, "amount"),
         floatingProfit: metricTotals(accountBalances, ["floatingUsd"])[0][1],
         todayClosedPnl: metricTotals(todayTrades, ["pnlUsd"])[0][1],
         todayTurnoverUsd: metricTotals(todayTrades, ["tradeVolumeUsd"])[0][1],
@@ -112,11 +110,9 @@ export function riskSection({
         ? data.lp.reduce((sum, r) => sum + Number(r.pnl), 0)
         : undefined,
     ),
-    kpi(
+    bookTurnoverPanel(
+      <LiveBookTurnover dates={data.bookDates} trades={trades} />,
       "A / B Book 成交额",
-      metricTotals(turnover, ["volumeAUsd", "volumeBUsd"]),
-      6,
-      12,
     ),
     {
       ...panel(
@@ -147,14 +143,14 @@ export function riskSection({
       "货币敞口",
       <CurrencyExposureCard
         rows={currencies.map((r) => ({ ...r, currency: r.asset }))}
-        scope=""
+        scope={currencyScope}
         equity={typeof netEquity === "number" ? netEquity : undefined}
       />,
       6,
       19,
     ),
     {
-      ...chart("盈亏趋势", days, "period", ["pnlUsd"], 6, true, 19),
+      ...chart("盈亏趋势", trend, "period", ["pnlUsd"], 6, true, 19),
       id: "trend",
       icon: <RiseOutlined />,
       subtitle: t("（近 N 天）").replace("N", String(trendDays)),

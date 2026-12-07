@@ -70,7 +70,12 @@ export function dailyPanels(rows: Row[], loading: boolean): ReportPanel[] {
       rows.some((r) => r.volumeBUsd != null) ? amount("volumeBUsd") : null,
     ],
     [t("区间盈亏"), amount("dayTotalUsd")],
-    [t("区间净入金（USD）"), amount("netDepositUsd")],
+    [
+      t("区间净入金（USD）"),
+      rows.some((r) => r.netDepositUsd === null)
+        ? null
+        : amount("netDepositUsd"),
+    ],
     [t("覆盖天数"), rows.length],
   ] as const;
   return [

@@ -108,12 +108,14 @@ ORDER BY t.Position
       @RequestParam LocalDate from,
       @RequestParam LocalDate to,
       @RequestParam(defaultValue = "") String login,
-      @RequestParam(defaultValue = "false") boolean hourly) {
+      @RequestParam(defaultValue = "false") boolean hourly,
+      @RequestParam(defaultValue = "false") boolean historicalTurnover) {
     String server = server();
     var rules = routing.list();
     var dates = new ReportDates(from, to);
+    var timeline = historicalTurnover ? routing.timeline() : List.<RoutingRules.Version>of();
     return db.reportRows(
-        List.of("fills", server, rules, dates, login, hourly),
+        List.of("fills", server, rules, dates, login, hourly, timeline, historicalTurnover),
         conn -> {
           var result = new ArrayList<Map<String, Object>>();
           for (String table : partitions(conn, dates)) {
@@ -150,6 +152,28 @@ FROM %2$s t %3$s WHERE t.Action IN(0,1)
             result.addAll(TradingDatabase.rows(conn, query, args.toArray()));
           }
           classify(result, server, rules);
+          if (historicalTurnover) {
+            var byDay = new HashMap<LocalDate, List<RoutingRules.Version>>();
+            for (var row : result) {
+              var day = LocalDate.parse(row.get("period").toString().substring(0, 10));
+              var active =
+                  byDay.computeIfAbsent(
+                      day,
+                      d ->
+                          RoutingRules.turnoverRulesAt(
+                              timeline, d.plusDays(1).atStartOfDay(db.zone()).toInstant()));
+              row.put(
+                  "turnoverFractionA",
+                  RoutingRules.resolve(
+                          active,
+                          server,
+                          null,
+                          row.get("group").toString(),
+                          "",
+                          row.get("symbol").toString())
+                      .fraction());
+            }
+          }
           return result;
         });
   }
@@ -299,7 +323,8 @@ ORDER BY u.Login
             result.addAll(
                 TradingDatabase.rows(
                     conn,
-                    "SELECT period,login,groupName,kind,SUM(amount) amount FROM (SELECT d.*,"
+                    "SELECT period,login,groupName,kind,IF(COUNT(amount)=COUNT(*),SUM(amount),NULL)"
+                        + " amount FROM (SELECT d.*,"
                         + LiveBalanceLedger.KIND
                         + " kind FROM ("
                         + deals

@@ -66,17 +66,33 @@ export function liveCountry(
       add(row, "floatingUsd", p.floatingUsd);
     }
   }
+  function addCash(row: Row, field: string, amount: unknown) {
+    if (amount == null) row[field] = null;
+    else if (row[field] !== null) add(row, field, amount);
+  }
+  function netCash(row: Row, withdrawals: string) {
+    return row.depositUsd === null || row[withdrawals] === null
+      ? null
+      : Number(row.depositUsd ?? 0) + Number(row[withdrawals] ?? 0);
+  }
   for (const f of snapshot.cash) {
     const country = bucket(countries, "country", f.country),
       day = days.get(String(f.day))!;
-    add(country, f.kind === "deposit" ? "depositUsd" : "withdrawUsd", f.amount);
-    add(day, f.kind === "deposit" ? "depositUsd" : "withdrawalUsd", f.amount);
+    addCash(
+      country,
+      f.kind === "deposit" ? "depositUsd" : "withdrawUsd",
+      f.amount,
+    );
+    addCash(
+      day,
+      f.kind === "deposit" ? "depositUsd" : "withdrawalUsd",
+      f.amount,
+    );
   }
   for (const row of countries.values())
-    row.netDepositUsd =
-      Number(row.depositUsd ?? 0) + Number(row.withdrawUsd ?? 0);
+    row.netDepositUsd = netCash(row, "withdrawUsd");
   for (const day of days.values())
-    day.netDepositUsd = Number(day.depositUsd) + Number(day.withdrawalUsd);
+    day.netDepositUsd = netCash(day, "withdrawalUsd");
   for (const s of symbols.values())
     s.clientWinRate =
       Number(s.positions) > 0

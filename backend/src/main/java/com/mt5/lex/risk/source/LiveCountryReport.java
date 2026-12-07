@@ -150,7 +150,8 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
                     + " AND t.Action=2";
             cash.addAll(
                 sql.queryForList(
-                    "SELECT day,country,kind,SUM(amount) amount FROM (SELECT d.*,"
+                    "SELECT day,country,kind,IF(COUNT(amount)=COUNT(*),SUM(amount),NULL) amount"
+                        + " FROM (SELECT d.*,"
                         + LiveBalanceLedger.KIND
                         + " kind FROM ("
                         + cashRows

@@ -1,6 +1,6 @@
 import { numeric } from "./analytics/RiskMetricCard";
 import { riskIndicatorPanels } from "./analytics/riskIndicatorPanels";
-import { money } from "./analytics/Kpis";
+import { bookTurnoverPanel, DemoBookTurnover } from "./analytics/BookTurnover";
 import { ServerStatus, useRiskPanels } from "./analytics/RiskPanels";
 import { t } from "../i18n/locale";
 import { useEffect, useState } from "react";
@@ -114,39 +114,7 @@ export default function RiskSummary() {
         name="demo-risk-overview"
         panels={[
           ...panels,
-          {
-            id: "book-volume",
-            title: t("A / B Book 成交额"),
-            width: 6,
-            height: 12,
-            content: (
-              <div className="ledger-metrics">
-                {["A", "B"].map((book) => {
-                  const [server, group, selectedBook] = JSON.parse(
-                    selection || allScope,
-                  );
-                  const value =
-                    selectedBook && selectedBook !== book.toLowerCase()
-                      ? selectedBook === "hybrid"
-                        ? null
-                        : 0
-                      : available.data?.rows.find(
-                          (r) =>
-                            r.scopeKey ===
-                            JSON.stringify([server, group, book.toLowerCase()]),
-                        )?.todayTurnoverUsd;
-                  return (
-                    <article key={book} className="balance-metric">
-                      <h2>{book} Book</h2>
-                      <strong>
-                        {typeof value === "number" ? money(value) : "—"}
-                      </strong>
-                    </article>
-                  );
-                })}
-              </div>
-            ),
-          },
+          bookTurnoverPanel(<DemoBookTurnover scope={selection || allScope} />),
           ...risk.panels,
         ]}
       />

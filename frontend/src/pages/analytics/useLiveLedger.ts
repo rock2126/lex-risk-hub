@@ -66,7 +66,11 @@ export function useLiveLedger({
     risk || currency || open ? "/mt5/dealer/positions" : null,
   );
   const fills = useResource<DealerFact[]>(
-    historical && dateQuery ? "/mt5/dealer/fills" + dateQuery : null,
+    historical && dateQuery
+      ? "/mt5/dealer/fills" +
+          dateQuery +
+          (risk ? "&historicalTurnover=true" : "")
+      : null,
   );
   const cash = useResource<Row[]>(
     (daily || risk) && dateQuery ? "/mt5/dealer/cash" + dateQuery : null,
@@ -178,10 +182,13 @@ export function useLiveLedger({
       exposureM: row.netUsd == null ? null : Number(row.netUsd) / 1e6,
     }),
   );
-  const cashFlows = (cash.data ?? []).filter(selected).map((r) => ({
+  const cashFlows: Row[] = (cash.data ?? []).filter(selected).map((r) => ({
     ...r,
     [r.kind === "deposit" ? "depositUsd" : "withdrawUsd"]: r.amount,
   }));
+  const unknownCashDays = new Set(
+    cashFlows.filter((r) => r.amount == null).map((r) => r.period),
+  );
   const days = grouped(
     [
       ...trades.map((r) => ({
@@ -212,7 +219,9 @@ export function useLiveLedger({
       volumeUsd: r.tradeVolumeUsd,
       dayPnlUsd: r.pnlUsd,
       withdrawalUsd: r.withdrawUsd,
-      netDepositUsd: Number(r.depositUsd ?? 0) + Number(r.withdrawUsd ?? 0),
+      netDepositUsd: unknownCashDays.has(r.period)
+        ? null
+        : Number(r.depositUsd ?? 0) + Number(r.withdrawUsd ?? 0),
     }))
     .sort((a, b) => String(a.period).localeCompare(String(b.period)));
   const todayFills = grouped(
@@ -230,6 +239,16 @@ export function useLiveLedger({
     error = readers.find((r) => r.error)?.error;
 
   return {
+    bookDates: [
+      ...new Set(
+        (fills.data ?? [])
+          .map((r) => String(r.period))
+          .filter((date) => date < today),
+      ),
+    ]
+      .sort()
+      .slice(-7)
+      .concat(today),
     riskExposure,
     connections: connections.data ?? [],
     exceptionRows: exceptions.data ?? [],

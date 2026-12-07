@@ -16,9 +16,11 @@ public class DealerRiskViews {
   private final JsonNode symbols;
   private final JsonNode history;
   private final JsonNode reports;
+  private final JsonNode bookTurnover;
 
   public DealerRiskViews(DataMode mode, ObjectMapper mapper) throws IOException {
     this.mode = mode;
+    bookTurnover = load(mapper, "demo-book-turnover");
     reports = load(mapper, "demo-dealer-reports");
     history = load(mapper, "demo-symbol-history");
     cores = load(mapper, "demo-nop-cores");
@@ -29,6 +31,14 @@ public class DealerRiskViews {
     try (var in = new GZIPInputStream(new ClassPathResource(name + ".json.gz").getInputStream())) {
       return mapper.readTree(in);
     }
+  }
+
+  @GetMapping("/hub-risk/book-turnover")
+  public JsonNode bookTurnover(@RequestParam String scope) {
+    mode.require("DEMO");
+    return bookTurnover.has(scope)
+        ? bookTurnover.get(scope)
+        : com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
   }
 
   @GetMapping("/hub-nop/core-views")

@@ -12,6 +12,16 @@ export async function verifyTradingCenter(page, origin, capture) {
   );
   assert.equal(await cards.locator(".metric-meter").count(), 2);
   assert.equal(await cards.locator("svg rect").count(), 32);
+  const bookCards = item("book-volume").locator(".book-turnover-card");
+  await bookCards.first().getByText("$4.97M", { exact: true }).waitFor();
+  assert.equal(
+    await bookCards.locator("[role=listitem][data-amount]").count(),
+    16,
+  );
+  assert.deepEqual(await bookCards.locator("small").allTextContents(), [
+    "占今日成交额 20.7%",
+    "占今日成交额 79.3%",
+  ]);
   const scope = new URLSearchParams({
     mode: "demo",
     scope: '["","",""]',

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/locale";
 import type { Row } from "../../api/types";
 import "./riskMetrics.css";
 
@@ -19,11 +20,54 @@ export function numeric(value: unknown) {
     : undefined;
 }
 
-function money(value: number) {
+export function compactMoney(value: number) {
   const amount = Math.abs(value);
   const scale = amount >= 1e6 ? 1e6 : amount >= 1e3 ? 1e3 : 1;
   const suffix = scale === 1e6 ? "M" : scale === 1e3 ? "K" : "";
   return (value < 0 ? "-$" : "$") + (amount / scale).toFixed(2) + suffix;
+}
+
+const comparisonMoney = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 5,
+});
+
+export function metricChange(current?: number, prior?: number) {
+  if (current === undefined || prior === undefined || Math.abs(prior) < 1)
+    return undefined;
+  return Number((((current - prior) / Math.abs(prior)) * 100).toFixed(1));
+}
+
+export function changeLabel(change: number | undefined) {
+  if (change === undefined) return "—";
+  if (change > 999) return ">999%";
+  if (change < -999) return "<-999%";
+  return (change > 0 ? "+" : "") + change.toFixed(1) + "%";
+}
+
+export function comparisonTitle(
+  date: unknown,
+  baseline?: number,
+  change?: number,
+) {
+  if (baseline === undefined) return undefined;
+  return [
+    t("较上一交易日全天"),
+    date,
+    comparisonMoney.format(baseline),
+    change === undefined
+      ? ""
+      : (change > 0 ? "+" : "") +
+        change.toLocaleString("en-US", {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }) +
+        "%",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function tone(value?: number) {
@@ -106,12 +150,8 @@ export function RiskMetricCard({
 }) {
   const { key, name, value, count, note, ratio, chart } = metric;
   const baseline = numeric(base ? base[key] : history.at(-1)?.[key]);
-  const delta =
-    value !== undefined && baseline !== undefined && baseline !== 0
-      ? Number((((value - baseline) / Math.abs(baseline)) * 100).toFixed(1))
-      : undefined;
-  const change =
-    delta === undefined ? "" : (delta > 0 ? "+" : "") + delta.toFixed(1) + "%";
+  const delta = metricChange(value, baseline);
+  const change = changeLabel(delta);
   const series = history
     .slice(-7)
     .map((row) => numeric(row[key]))
@@ -129,9 +169,14 @@ export function RiskMetricCard({
           ? "—"
           : count
             ? value.toLocaleString("en-US")
-            : money(value)}
+            : compactMoney(value)}
       </strong>
       <small
+        title={
+          ratio === undefined && !count && !note
+            ? comparisonTitle(history.at(-1)?.date, baseline, delta)
+            : undefined
+        }
         data-tone={
           ratio === undefined && !count && !note ? tone(delta) : undefined
         }
