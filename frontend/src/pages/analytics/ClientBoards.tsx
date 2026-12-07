@@ -1,4 +1,5 @@
 import { Button } from "antd";
+import { dataMode } from "../../api/mode";
 import { t } from "../../i18n/locale";
 import { reportNumber } from "./reportNumbers";
 import type { ReportPanel } from "../../components/ReportLayout";
@@ -10,7 +11,7 @@ export interface ClientRow {
   country: string;
   group: string;
   pnlUsd: number;
-  todayPnlUsd: number;
+  todayPnlUsd: number | null;
   pnlA: number;
   pnlB: number;
   trades: number;
@@ -31,11 +32,21 @@ const columns: [keyof ClientRow, string][] = [
   ["closedLots", "已平仓手数"],
 ];
 
+function columnLabel(key: keyof ClientRow, label: string) {
+  if (dataMode() === "live") {
+    if (key === "pnlA") return t("A 已实现（当前规则试算）");
+    if (key === "pnlB") return t("B 已实现（当前规则试算）");
+  }
+  return t(label);
+}
+
 export function exportClients(rows: ClientRow[], filename: string) {
-  const quote = (v: string | number) =>
-    '"' + String(v).replaceAll('"', '""') + '"';
+  const quote = (v: string | number | null) =>
+    '"' + String(v ?? "").replaceAll('"', '""') + '"';
   const lines = [
-    ["#", ...columns.map(([, label]) => t(label))].map(quote).join(","),
+    ["#", ...columns.map(([key, label]) => columnLabel(key, label))]
+      .map(quote)
+      .join(","),
   ];
   rows.forEach((row, index) =>
     lines.push(
@@ -92,7 +103,7 @@ export function clientBoard(
             <tr>
               <th>#</th>
               {columns.map(([key, label]) => (
-                <th key={key}>{t(label)}</th>
+                <th key={key}>{columnLabel(key, label)}</th>
               ))}
             </tr>
           </thead>
@@ -107,7 +118,7 @@ export function clientBoard(
                       typeof row[key] === "number" ? "numeric" : undefined
                     }
                   >
-                    {reportNumber(key, row[key]) ?? row[key]}
+                    {reportNumber(key, row[key]) ?? row[key] ?? "—"}
                   </td>
                 ))}
               </tr>

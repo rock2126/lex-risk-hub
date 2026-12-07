@@ -85,16 +85,18 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
       (!live || !symbols.length || symbols.includes(r.symbol)),
   );
   const filtered = live ? clientSummaries(selected) : selected;
+  const rankingPnl = (row: ClientRow) =>
+    live ? row.pnlUsd : (row.todayPnlUsd ?? 0);
   const descending = [...filtered].sort(
-    (a, b) => b.todayPnlUsd - a.todayPnlUsd,
+    (a, b) => rankingPnl(b) - rankingPnl(a),
   );
-  const profit = descending.filter((r) => r.todayPnlUsd > 0).slice(0, 200);
+  const profit = descending.filter((r) => rankingPnl(r) > 0).slice(0, 200);
   const loss = filtered
-    .filter((r) => r.todayPnlUsd < 0)
-    .sort((a, b) => a.todayPnlUsd - b.todayPnlUsd)
+    .filter((r) => rankingPnl(r) < 0)
+    .sort((a, b) => rankingPnl(a) - rankingPnl(b))
     .slice(0, 200);
   const net =
-    Math.round(filtered.reduce((sum, r) => sum + r.todayPnlUsd, 0) * 100) / 100;
+    Math.round(filtered.reduce((sum, r) => sum + rankingPnl(r), 0) * 100) / 100;
   const period =
     (latest &&
       to === latest &&
@@ -116,14 +118,14 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
     ],
     [
       t("盈利账户数"),
-      filtered.filter((r) => r.todayPnlUsd > 0).length,
-      t("区间盈亏(公司) > 0"),
+      filtered.filter((r) => rankingPnl(r) > 0).length,
+      t(live ? "平仓盈亏(公司) > 0" : "区间盈亏(公司) > 0"),
       "positive",
     ],
     [
       t("亏损账户数"),
-      filtered.filter((r) => r.todayPnlUsd < 0).length,
-      t("区间盈亏(公司) < 0"),
+      filtered.filter((r) => rankingPnl(r) < 0).length,
+      t(live ? "平仓盈亏(公司) < 0" : "区间盈亏(公司) < 0"),
       "negative",
     ],
   ];

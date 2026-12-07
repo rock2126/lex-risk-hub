@@ -83,7 +83,7 @@ export function clientSummaries(rows: DealerFact[]) {
         name: first.name,
         country: first.country,
         pnlUsd,
-        todayPnlUsd: pnlUsd,
+        todayPnlUsd: null,
         pnlA,
         pnlB: pnlUsd - pnlA,
         trades: totals(items, "trades"),

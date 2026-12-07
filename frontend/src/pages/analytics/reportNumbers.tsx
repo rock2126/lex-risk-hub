@@ -8,6 +8,10 @@ const decimal = (digits: number) =>
 const two = decimal(2);
 const four = decimal(4);
 const five = decimal(5);
+const price = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 8,
+});
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -187,7 +191,7 @@ export function positionCell(key: string, value: unknown) {
       key === "sellAvgPrice"
     ) {
       if (!value && (key === "priceSL" || key === "priceTP")) return "—";
-      return (Math.abs(value) < 100 ? five : two).format(value);
+      return price.format(value);
     }
   }
   return reportNumber(key, value);

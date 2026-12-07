@@ -62,7 +62,7 @@ export function LiveRiskToolbar({
         <Space wrap>
           {selector(
             "服务器",
-            "全服务器",
+            "全部服务器",
             server,
             data.scope.data?.servers ?? [],
             onServer,
