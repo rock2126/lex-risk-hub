@@ -1329,6 +1329,8 @@
   "A 区间盈亏": "A interval P&L",
   "A 已实现": "A realised P&L",
   "Σ LP 盈亏": "Σ LP P&L",
+  "A 明细合计": "Listed A-book interval P&L",
+  "明细减汇总（USD）": "Details minus summary (USD)",
   "残差（≈ −LP 成本）": "Residual (≈ −LP costs)",
   "Core 品种": "Core symbol",
   "已实现": "Realised",

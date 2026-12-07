@@ -68,6 +68,40 @@ const recon: Columns = [
   ["lpPnl", "Σ LP 盈亏"],
   ["residual", "残差（≈ −LP 成本）"],
 ];
+const demoDayColumns: Columns = [
+  ...recon,
+  ["detailIntervalUsd", "A 明细合计"],
+  ["detailDifferenceUsd", "明细减汇总（USD）"],
+];
+
+function reconcileDemoDays(summary: Row[], details: Row[]) {
+  const centsByDay = new Map<string, number | null>();
+  for (const row of details) {
+    if (row.book !== "A") continue;
+    const day = String(row.tradeDate);
+    const cents = centsByDay.get(day);
+    const amount = row.intervalPnlUsd;
+    centsByDay.set(
+      day,
+      cents === null || typeof amount !== "number"
+        ? null
+        : (cents ?? 0) + Math.round(amount * 100),
+    );
+  }
+
+  return summary.map((row) => {
+    const cents = centsByDay.get(String(row.tradeDate));
+    return {
+      ...row,
+      detailIntervalUsd: cents == null ? null : cents / 100,
+      detailDifferenceUsd:
+        cents == null || typeof row.aInterval !== "number"
+          ? null
+          : (cents - Math.round(row.aInterval * 100)) / 100,
+    };
+  });
+}
+
 const attribution: Columns = [
   ["tradeDate", "交易日"],
   ["server", "服务器"],
@@ -215,7 +249,10 @@ function ReconView({ today }: { today: string }) {
   );
   const days = live
     ? (mt5.data ?? []).filter((row) => Number(row.dayTotal) === 1)
-    : sliced(summary.data?.rows ?? []);
+    : reconcileDemoDays(
+        sliced(summary.data?.rows ?? []),
+        attributionRows.data ?? [],
+      );
   const detail = live
     ? (mt5.data ?? []).filter((row) => Number(row.dayTotal) === 0)
     : sliced(attributionRows.data ?? []);
@@ -283,7 +320,7 @@ function ReconView({ today }: { today: string }) {
         [
           [
             days,
-            live ? liveDayColumns : recon,
+            live ? liveDayColumns : demoDayColumns,
             "每日对账 · A-book 区间盈亏 vs Σ LP 盈亏",
             "ab-reconciliation",
           ],

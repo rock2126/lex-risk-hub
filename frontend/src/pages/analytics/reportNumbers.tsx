@@ -44,6 +44,8 @@ const signedUsd = new Set([
   "aRealised",
   "lpPnl",
   "residual",
+  "detailIntervalUsd",
+  "detailDifferenceUsd",
   "dayTotalUsd",
   "depositUsd",
   "withdrawUsd",

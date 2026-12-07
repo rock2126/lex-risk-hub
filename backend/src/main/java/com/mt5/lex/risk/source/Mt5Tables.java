@@ -13,7 +13,7 @@ final class Mt5Tables {
       """
       SELECT CAST(t.Login AS CHAR) login, u.`Group` groupName, g.Currency currency,
              t.Balance balance, t.Equity equity, t.Margin margin, t.MarginFree marginFree,
-             t.MarginLevel marginLevel, t.Credit credit, t.Profit profit
+             t.MarginLevel marginLevel, t.Credit credit, t.Profit profit, t.Floating floating
       FROM mt5_accounts t
       """
           + GROUPS;

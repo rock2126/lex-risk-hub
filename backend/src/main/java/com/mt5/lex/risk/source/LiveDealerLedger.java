@@ -273,8 +273,8 @@ FROM %s t WHERE t.Action IN(0,1) AND NULLIF(TRIM(t.Gateway),'') IS NOT NULL
                   conn,
                   """
 SELECT CAST(u.Login AS CHAR) login,CAST(u.ClientID AS CHAR) clientId,u.Name name,u.`Group` groupName,COALESCE(NULLIF(TRIM(u.Country),''),'未填写') country,
-g.Currency currency,t.Balance balance,t.Equity equity,t.Margin margin,t.MarginFree marginFree,t.Profit floating,
-t.Balance*(%1$s) balanceUsd,t.Equity*(%1$s) equityUsd,t.Margin*(%1$s) marginUsd,t.Profit*(%1$s) floatingUsd,
+g.Currency currency,t.Balance balance,t.Equity equity,t.Margin margin,t.MarginFree marginFree,t.Floating floating,
+t.Balance*(%1$s) balanceUsd,t.Equity*(%1$s) equityUsd,t.Margin*(%1$s) marginUsd,t.Floating*(%1$s) floatingUsd,
 t.MarginFree*(%1$s) marginFreeUsd,(t.Equity-t.Credit)*(%1$s) netEquityUsd
 FROM mt5_users u LEFT JOIN mt5_accounts t ON t.Login=u.Login LEFT JOIN mt5_groups g ON g.`Group`=u.`Group` ORDER BY u.Login
 """

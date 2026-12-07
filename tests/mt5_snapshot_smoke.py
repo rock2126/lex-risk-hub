@@ -45,8 +45,8 @@ def verify_linked_and_dormant(api, mysql):
         UPDATE mt5_users SET ClientID=1,Registration='2025-01-01' WHERE Login=7;
         INSERT INTO mt5_users VALUES (8,'cents','test',NULL,'fixture@example.invalid',NULL,'2025-01-01');
         INSERT INTO mt5_groups VALUES ('cents','USC');
-        INSERT INTO mt5_accounts SELECT 8,Balance,Equity,Margin,MarginFree,MarginLevel,100,Profit FROM mt5_accounts WHERE Login=7;
-        UPDATE mt5_accounts SET Credit=1 WHERE Login=7;
+        INSERT INTO mt5_accounts SELECT 8,Balance,Equity,Margin,MarginFree,MarginLevel,100,Profit,Floating FROM mt5_accounts WHERE Login=7;
+        UPDATE mt5_accounts SET Credit=1,Profit=10,Floating=7.50,Equity=Balance+1+7.50 WHERE Login=7;
         INSERT INTO mt5_positions SELECT 9,8,Symbol,1,VolumeExt*100,PriceOpen,PriceCurrent,Profit,
           Storage,PriceSL,PriceTP,ContractSize,TimeCreateMsc,TimeUpdateMsc,RateProfit FROM mt5_positions WHERE Position=8;
     """)
@@ -106,6 +106,9 @@ def verify_dealer_reports(api):
     assert fills[0]["book"] == "b" and fills[0]["server"]
     positions = api.request("/mt5/dealer/positions?mode=live")
     assert any(row["netUnits"] < 0 for row in positions)
+    accounts = api.request("/mt5/dealer/accounts?mode=live")
+    account = next(row for row in accounts if str(row["login"]) == "7")
+    assert account["floating"] == account["floatingUsd"] == 7.50
     path = "/routing-rules/attribution/events"
     record = dict(login=7, direction="B2A", transferredLots=1, fractionAfter=1,
                   eventTime="2026-01-06 10:00:00", note="fixture")
@@ -120,6 +123,7 @@ def verify_dealer_reports(api):
     assert not api.request(path + "?mode=live")
     snapshots = api.request("/reports/hub-abadmin/local-snapshots?mode=live")
     assert [r["triggerAction"] for r in snapshots] == ["delete", "update", "create"]
+    assert all(r["floating"] == 7.50 for r in snapshots)
     assert all(r["positionsCount"] and r["groupAtCapture"] == "real" for r in snapshots)
     assert not api.request("/reports/hub-abadmin/local-snapshots?mode=demo")
     api.request(path + "?mode=live", "POST", dict(record, login=999999), expected=400)

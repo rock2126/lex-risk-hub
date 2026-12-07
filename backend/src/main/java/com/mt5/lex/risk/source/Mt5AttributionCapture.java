@@ -29,7 +29,7 @@ public record Mt5AttributionCapture(
           var account = accounts.get(0);
           account.put("server", source);
           account.put("groupAtCapture", account.remove("groupName"));
-          account.put("floating", account.remove("profit"));
+          account.remove("profit");
           var positions =
               TradingDatabase.rows(
                   conn,

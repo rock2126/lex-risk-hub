@@ -6,7 +6,7 @@ CREATE USER 'risk_test'@'%' IDENTIFIED BY 'fixture_writer';
 GRANT ALL ON risk_test.* TO 'risk_test'@'%';
 USE snapshot;
 CREATE TABLE mt5_accounts (Login bigint PRIMARY KEY, Balance decimal(20,2), Equity decimal(20,2),
-    Margin double, MarginFree double, MarginLevel double, Credit double, Profit double);
+    Margin double, MarginFree double, MarginLevel double, Credit double, Profit double, Floating double);
 CREATE TABLE mt5_users (Login bigint PRIMARY KEY, `Group` varchar(100), Country varchar(30));
 CREATE TABLE mt5_groups (`Group` varchar(100) PRIMARY KEY, Currency varchar(10));
 CREATE TABLE mt5_symbols (Symbol varchar(30) PRIMARY KEY, Point double, CurrencyBase varchar(10), CurrencyProfit varchar(10));
@@ -19,7 +19,7 @@ CREATE TABLE mt5_deals_2026 (Deal bigint PRIMARY KEY, PositionID bigint, Login b
     Action int, Entry int, Reason int, Price double, VolumeExt bigint, VolumeClosedExt bigint, Profit double,
     Commission double, Storage double, Fee double, TimeMsc datetime(3), ContractSize double,
     RateProfit double, PricePosition double, PriceSL double, PriceTP double);
-INSERT INTO mt5_accounts VALUES (7,10000,10000,100,9900,10000,0,0);
+INSERT INTO mt5_accounts VALUES (7,10000,10000,100,9900,10000,0,0,0);
 INSERT INTO mt5_users VALUES (7,'real','test');
 INSERT INTO mt5_groups VALUES ('real','USD');
 INSERT INTO mt5_symbols VALUES ('EURUSD',0.00001,'EUR','USD');
@@ -36,3 +36,4 @@ CREATE TABLE mt5_orders_2026 LIKE mt5_orders;
 ALTER TABLE mt5_users ADD Name varchar(100) DEFAULT '' INVISIBLE;
 ALTER TABLE mt5_deals_2026 ADD Gateway varchar(80) DEFAULT '' INVISIBLE,
     ADD VolumeGatewayExt bigint DEFAULT 0 INVISIBLE;
+ALTER TABLE mt5_positions ADD Comment varchar(80) DEFAULT '' INVISIBLE;
