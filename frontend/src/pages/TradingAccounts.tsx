@@ -80,7 +80,10 @@ function AccountDetails({
     ["账户组", a.groupName],
     ["币种", a.currency],
     ["国家", a.country],
-    ["账户状态", a.status],
+    [
+      "账户状态",
+      a.status === "enabled" ? t("已启用") : a.status === "disabled" ? t("已停用") : a.status,
+    ],
     ["余额", money(a.balance)],
     ["信用额", money(a.credit)],
     ["净值", money(a.equity)],

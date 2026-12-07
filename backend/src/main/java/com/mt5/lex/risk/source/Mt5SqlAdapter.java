@@ -163,8 +163,14 @@ public class Mt5SqlAdapter implements SourceAdapter {
       columns.add(row.get("col").toString());
     boolean clients =
         columns.contains("mt5_clients.clientid") && columns.contains("mt5_users.clientid");
+    String status = columns.contains("mt5_users.status") ? "NULLIF(TRIM(u.Status),'')" : "NULL";
+    if (columns.contains("mt5_users.rights")) {
+      // MT5 USER_RIGHT_ENABLED is bit zero. Other rights govern trading permissions.
+      status = "CASE WHEN u.Rights IS NULL THEN " + status
+          + " WHEN (u.Rights & 1)=1 THEN 'enabled' ELSE 'disabled' END";
+    }
     String sql =
-        "SELECT a.*"
+        "SELECT a.*," + status + " AS status"
             + (columns.contains("mt5_users.name") ? ",u.Name name" : "")
             + (columns.contains("mt5_users.country") ? ",u.Country country" : "")
             + (columns.contains("mt5_users.registration") ? ",u.Registration registration" : "")
