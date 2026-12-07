@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -98,8 +101,24 @@ public class Mt5SqlAdapter implements SourceAdapter {
     }
     var positions = Mt5SnapshotDatabase.rows(conn, Mt5Tables.POSITION);
     for (var row : positions) asOf = max(asOf, instant(row.get("updatedAt")));
-    for (var row : Mt5SnapshotDatabase.rows(conn, Mt5Tables.ACCOUNT)) {
+    Instant coverage = historyStart(conn, tables, asOf);
+    if (coverage == null) cursor.remove("_historyFrom");
+    else cursor.put("_historyFrom", coverage.toString());
+    for (var row : accountRows(conn)) {
+      var registration = row.remove("registration");
+      String email = identity(row.remove("clientEmail"), true);
+      String fallbackEmail = identity(row.remove("userEmail"), true);
+      String document = identity(row.remove("clientDocument"), false);
+      String fallbackDocument = identity(row.remove("userDocument"), false);
       var event = event(row, "account", "account:" + row.get("login"), asOf);
+      putIdentity(event, "email", email.isEmpty() ? fallbackEmail : email);
+      putIdentity(event, "idNumber", document.isEmpty() ? fallbackDocument : document);
+      if (registration != null && !registration.toString().startsWith("0000-")) {
+        // An ambiguous registration is unusable for dormancy, independently of the other rules.
+        LocalDateTime wall = LocalDateTime.parse(registration.toString().replace(' ', 'T'));
+        var offsets = db.zone().getRules().getValidOffsets(wall);
+        if (offsets.size() == 1) event.put("createdAt", wall.toInstant(offsets.get(0)).toString());
+      }
       items.add(
           new Item(
               "account", event.path("login").asText(), event.path("login").asText(), null, event));
@@ -129,6 +148,74 @@ public class Mt5SqlAdapter implements SourceAdapter {
     boolean changed = !digest.equals(cursor.path("_inventoryDigest").asText());
     cursor.put("_inventoryDigest", digest);
     return new Snapshot(items, events, cursor, asOf, false, changed);
+  }
+
+  // Keep contact fields out of the public accounts report and out of stored snapshot payloads.
+  private static List<Map<String, Object>> accountRows(Connection conn) throws SQLException {
+    var columns = new HashSet<String>();
+    for (var row :
+        Mt5SnapshotDatabase.rows(
+            conn,
+            """
+            SELECT CONCAT(table_name,'.',LOWER(column_name)) col FROM information_schema.columns
+            WHERE table_schema=DATABASE() AND table_name IN ('mt5_clients','mt5_users')
+            """))
+      columns.add(row.get("col").toString());
+    boolean clients =
+        columns.contains("mt5_clients.clientid") && columns.contains("mt5_users.clientid");
+    String sql =
+        "SELECT a.*"
+            + (columns.contains("mt5_users.registration") ? ",u.Registration registration" : "")
+            + (columns.contains("mt5_users.email") ? ",u.Email userEmail" : "")
+            + (columns.contains("mt5_users.id") ? ",u.ID userDocument" : "")
+            + (clients && columns.contains("mt5_clients.contactemail")
+                ? ",c.ContactEmail clientEmail"
+                : "")
+            + (clients && columns.contains("mt5_clients.persondocumentnumber")
+                ? ",c.PersonDocumentNumber clientDocument"
+                : "")
+            + " FROM ("
+            + Mt5Tables.ACCOUNT
+            + ") a LEFT JOIN mt5_users u ON u.Login=CAST(a.login AS UNSIGNED)"
+            + (clients ? " LEFT JOIN mt5_clients c ON u.ClientID>0 AND c.ClientID=u.ClientID" : "");
+    return Mt5SnapshotDatabase.rows(conn, sql);
+  }
+
+  private static String identity(Object raw, boolean email) {
+    if (raw == null) return "";
+    String key = raw.toString().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    return key.contains("*") || email && !key.contains("@") ? "" : key;
+  }
+
+  private static void putIdentity(ObjectNode event, String field, String value) {
+    if (value.isEmpty()) return;
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+      event.put(field + "Hash", HexFormat.of().formatHex(digest));
+      event.put(field + "Length", value.length());
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  // A missing annual partition breaks the provable inactivity window.
+  private Instant historyStart(Connection conn, List<String> tables, Instant asOf)
+      throws SQLException {
+    int year = asOf.atZone(db.zone()).getYear();
+    if (!tables.contains("mt5_deals_" + year)) return null;
+    int first = year;
+    while (tables.contains("mt5_deals_" + (first - 1))) first--;
+    for (int y = first; y <= year; y++) {
+      Object start =
+          Mt5SnapshotDatabase.rows(
+                  conn,
+                  "SELECT MIN(TimeMsc) earliest FROM mt5_deals_" + y + " WHERE Action IN (0,1)")
+              .get(0)
+              .get("earliest");
+      if (start != null) return instant(start);
+    }
+    return null;
   }
 
   // A frozen upstream database must not cause a full rewrite of the same risk inventory on every

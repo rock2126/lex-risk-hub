@@ -36,6 +36,7 @@ public class LiveRuleTemplates {
               source);
       if (platforms.isEmpty()) continue;
       hasTradingFeed = true;
+      if (source == 103) upgradeSnapshotTemplates();
       if (Boolean.TRUE.equals(
           jdbc.queryForObject(
               "SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=?)",
@@ -60,6 +61,38 @@ public class LiveRuleTemplates {
       for (var template : templates) install(source, platforms.get(0), template);
     }
     if (hasTradingFeed) provisionRouting();
+  }
+
+  // Only restore originally provisioned, untouched rules. Clearing the old capability
+  // marker makes this upgrade idempotent and preserves subsequent operator edits.
+  private void upgradeSnapshotTemplates() {
+    var ids =
+        jdbc.queryForList(
+            """
+SELECT live.id FROM live_rule_template t
+JOIN risk_rule live ON live.id=t.rule_id AND live.source_id=t.source_id
+JOIN risk_rule demo ON demo.id=t.template_id
+WHERE t.source_id=103 AND t.disabled_reason IS NOT NULL
+  AND live.rule_type IN (66,69,74) AND live.revision=1 AND NOT live.enabled AND demo.enabled
+FOR UPDATE
+""",
+            Long.class);
+    for (long id : ids) {
+      jdbc.update(
+          "UPDATE risk_rule SET enabled=TRUE,config=JSON_SET(config,'$.enabled',TRUE),"
+              + "revision=revision+1 WHERE id=?",
+          id);
+      jdbc.update(
+          "INSERT INTO risk_audit(actor,action,entity_id,data_mode)"
+              + " VALUES('system','rule.enable',?,'LIVE')",
+          id);
+    }
+    jdbc.update(
+        """
+        UPDATE live_rule_template t JOIN risk_rule r ON r.id=t.rule_id AND r.source_id=t.source_id
+        SET t.disabled_reason=NULL WHERE t.source_id=103 AND t.disabled_reason IS NOT NULL
+        AND r.rule_type IN (66,69,74)
+        """);
   }
 
   private void provisionRouting() {

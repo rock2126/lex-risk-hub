@@ -24,6 +24,61 @@ def eventually(check, timeout=55):
     raise AssertionError("Timed out waiting for " + check.__name__)
 
 
+def verify_linked_and_dormant(api, mysql):
+    schemas = {row["type"]: row for row in api.request("/rules/schemas")}
+    path = "/rules?mode=live"
+    required = api.request("/rules/source-requirements?mode=live&source=103")
+    assert all(str(kind) not in required for kind in (66, 69, 74))
+
+    def rule(kind, name, **overrides):
+        schema = schemas[kind]
+        params = {f["key"]: f["default"] for f in schema["fields"]}
+        api.request(path, "POST", dict(type=kind, name=name, enabled=True, priority="high",
+                    dataSourceId=103, params=dict(params, **overrides), **schema["throttle"]))
+
+    mysql("""
+        USE snapshot;
+        ALTER TABLE mt5_users ADD ClientID bigint, ADD Email varchar(100), ADD ID varchar(80),
+          ADD Registration datetime;
+        CREATE TABLE mt5_clients(ClientID bigint PRIMARY KEY,ContactEmail varchar(100),PersonDocumentNumber varchar(80));
+        INSERT INTO mt5_clients VALUES (1,' Fixture@Example.invalid ','');
+        UPDATE mt5_users SET ClientID=1,Registration='2025-01-01' WHERE Login=7;
+        INSERT INTO mt5_users VALUES (8,'cents','test',NULL,'fixture@example.invalid',NULL,'2025-01-01');
+        INSERT INTO mt5_groups VALUES ('cents','USC');
+        INSERT INTO mt5_accounts SELECT 8,Balance,Equity,Margin,MarginFree,MarginLevel,100,Profit FROM mt5_accounts WHERE Login=7;
+        UPDATE mt5_accounts SET Credit=1 WHERE Login=7;
+        INSERT INTO mt5_positions SELECT 9,8,Symbol,1,VolumeExt*100,PriceOpen,PriceCurrent,Profit,
+          Storage,PriceSL,PriceTP,ContractSize,TimeCreateMsc,TimeUpdateMsc,RateProfit FROM mt5_positions WHERE Position=8;
+    """)
+    rule(66, "Linked hedge")
+    rule(69, "Bonus hedge", minCreditUsd=0)
+    rule(69, "Below USD threshold", minCreditUsd=2)
+    rule(74, "Dormant covered", dormantDays=7, activityHours=24, lotsAbove=1)
+    rule(74, "Dormant insufficient", dormantDays=60, activityHours=24, lotsAbove=1)
+    # Both accounts reactivate, but login 7 traded during the quiet window.
+    mysql("""
+        USE snapshot;
+        START TRANSACTION;
+        INSERT INTO mt5_deals_2026 SELECT 101,101,8,Symbol,0,0,Reason,Price,30000000000,0,0,0,0,0,
+            '2026-01-14 13:00:00',ContractSize,RateProfit,PricePosition,PriceSL,PriceTP FROM mt5_deals_2026 WHERE Deal=10;
+        INSERT INTO mt5_deals_2026 SELECT 102,102,7,Symbol,0,0,Reason,Price,300000000,0,0,0,0,0,
+            '2026-01-14 13:00:01',ContractSize,RateProfit,PricePosition,PriceSL,PriceTP FROM mt5_deals_2026 WHERE Deal=10;
+        INSERT INTO mt5_deals_2026 SELECT 100,100,7,Symbol,0,0,Reason,Price,100000000,0,0,0,0,0,
+            '2026-01-10 13:00:00',ContractSize,RateProfit,PricePosition,PriceSL,PriceTP FROM mt5_deals_2026 WHERE Deal=10;
+        COMMIT;
+    """)
+
+    def alerts(name):
+        from urllib.parse import urlencode
+        return api.request("/alerts?" + urlencode(dict(mode="live", ruleName=name)))["rows"]
+
+    eventually(lambda: bool(alerts("Linked hedge")) and bool(alerts("Bonus hedge")))
+    eventually(lambda: bool(alerts("Dormant covered")))
+    assert {str(row["login"]) for row in alerts("Dormant covered")} == {"8"}
+    assert not alerts("Below USD threshold") and not alerts("Dormant insufficient")
+    print("Passed: linked accounts, USD/USC bonus, historical dormancy and incomplete window")
+
+
 def run():
     name = "finctra-snapshot-test-" + secrets.token_hex(4)
     password = secrets.token_urlsafe()
@@ -236,6 +291,7 @@ def run():
                 assert api.request(balance + "totals" + scoped)[0]["amountUsd"] == 25
                 assert len(api.request(balance + "rows/csv" + scoped + "&layout=console")) == 2
             assert api.request(balance + "rows" + query + "&book=a")["total"] == 0
+            verify_linked_and_dormant(api, mysql)
             print(
                 "Passed: SELECT-only MT5, UTC conversion, baseline, incremental rule alert, failure rollback, restart deduplication and mode isolation"
             )

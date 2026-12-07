@@ -190,6 +190,11 @@ VALUES(?,?,?,?,?,?,?,?)
 
   @Transactional
   public void tick(long source, Instant now) {
+    tick(source, now, null);
+  }
+
+  @Transactional
+  public void tick(long source, Instant now, ObjectNode cursor) {
     if (!lockSource(source)) return;
     var marker =
         mapper
@@ -207,6 +212,29 @@ AND (NOT EXISTS(SELECT 1 FROM mt5_history_cursor) OR EXISTS(SELECT 1 FROM mt5_hi
 """,
                 Boolean.class))) {
       activeRules = activeRules.stream().filter(r -> historyKinds(r.type()).isEmpty()).toList();
+    }
+    if (source == 103 && activeRules.stream().anyMatch(rule -> rule.type() == 74)) {
+      Set<String> completed =
+          new HashSet<>(
+              jdbc.queryForList(
+                  "SELECT partition_name FROM mt5_history_cursor WHERE complete", String.class));
+      boolean complete = cursor != null && cursor.hasNonNull("_historyFrom");
+      if (complete) {
+        for (var it = cursor.fieldNames(); it.hasNext(); ) {
+          String name = it.next();
+          if (name.startsWith("mt5_deals_") && !completed.contains(name)) complete = false;
+        }
+      }
+      Instant earliest =
+          complete ? Instant.parse(cursor.path("_historyFrom").asText()) : Instant.MAX;
+      activeRules =
+          activeRules.stream()
+              .filter(
+                  rule ->
+                      rule.type() != 74
+                          || !now.minusSeconds(dormancyWindow(rule.data().path("params")))
+                              .isBefore(earliest))
+              .toList();
     }
     evaluate(source, activeRules, MarketEvent.from(marker), SymbolCategories.Rules.EMPTY);
   }
@@ -464,6 +492,11 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     return true;
   }
 
+  private static long dormancyWindow(JsonNode params) {
+    return params.path("dormantDays").asLong() * 86400
+        + params.path("activityHours").asLong() * 3600;
+  }
+
   private List<MarketEvent> history(long source, MarketEvent event, List<Config> due) {
     var lookback = new LinkedHashMap<String, Long>();
     for (var rule : due) {
@@ -479,6 +512,7 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
       for (String key :
           List.of("timeWindowSec", "windowSec", "durationSec", "maxReverseIntervalSec"))
         seconds = Math.max(seconds, p.path(key).asLong() + 1);
+      if (rule.type() == 74) seconds = Math.max(seconds, dormancyWindow(p));
       if (rule.type() == 10 || rule.type() == 12) seconds = Math.max(seconds, 86400 * 2);
 
       for (String kind : historyKinds(rule.type())) lookback.merge(kind, seconds, Math::max);

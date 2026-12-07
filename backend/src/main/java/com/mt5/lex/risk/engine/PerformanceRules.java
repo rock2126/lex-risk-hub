@@ -8,7 +8,7 @@ import java.util.*;
 final class PerformanceRules {
   static List<Hit> evaluate(int type, RuleWindow w) {
     List<Hit> out = new ArrayList<>();
-    var byLogin = group(w.scopedHistory(), MarketEvent::login);
+    var byLogin = group(type == 74 ? w.history() : w.scopedHistory(), MarketEvent::login);
     for (var account : w.accounts()) {
       var history = byLogin.getOrDefault(account.login(), List.of());
       double seconds =
@@ -211,7 +211,12 @@ final class PerformanceRules {
                       && !r.time().isBefore(earliest))) return;
       group(
               select(
-                  history, r -> r.open() && !r.time().isBefore(start) && r.number("priceOpen") > 0),
+                  history,
+                  r ->
+                      r.open()
+                          && !r.time().isBefore(start)
+                          && r.number("priceOpen") > 0
+                          && RuleScope.matches(w.config(), r, false)),
               MarketEvent::symbol)
           .forEach(
               (s, rows) -> {

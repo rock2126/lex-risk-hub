@@ -42,6 +42,14 @@ final class CrossAccountRules {
     var identities = new HashMap<String, List<MarketEvent>>();
     for (var account : w.accounts()) {
       for (String field : List.of("email", "idNumber")) {
+        String digest = account.text(field + "Hash");
+        if (!digest.isEmpty()) {
+          if (account.number(field + "Length") >= w.threshold("minKeyLength"))
+            identities
+                .computeIfAbsent(field + ":hash:" + digest, k -> new ArrayList<>())
+                .add(account);
+          continue;
+        }
         String value = account.text(field).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
         if (value.length() < w.threshold("minKeyLength")
             || value.contains("*")

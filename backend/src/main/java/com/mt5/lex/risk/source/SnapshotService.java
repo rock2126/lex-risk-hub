@@ -60,7 +60,7 @@ public class SnapshotService {
     }
     // A new rule can become due on a quiet feed. Its clock stays at the broker snapshot time.
     if (previousTime != null && !snapshot.asOf().equals(Instant.EPOCH))
-      engine.tick(source, snapshot.asOf());
+      engine.tick(source, snapshot.asOf(), snapshot.cursor());
     jdbc.update(
         "UPDATE risk_source SET deal_cursor=?,source_as_of=?,last_success_at=?,last_error=NULL"
             + " WHERE id=?",

@@ -47,7 +47,8 @@ public class Mt5HistoryImport {
         risk.queryForList(
             """
             SELECT deal_cursor FROM risk_source WHERE id=103 AND active AND deal_cursor IS NOT NULL
-            AND EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=103)
+            AND (EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=103)
+              OR EXISTS(SELECT 1 FROM risk_rule WHERE source_id=103 AND rule_type=74 AND enabled))
             """,
             String.class);
     if (baseline.isEmpty()) return;
