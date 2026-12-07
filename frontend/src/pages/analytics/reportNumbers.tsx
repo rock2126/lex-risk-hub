@@ -21,6 +21,7 @@ const compact = new Intl.NumberFormat("en-US", {
 });
 const signedUsd = new Set([
   "closedPnl",
+  "clientPnlUsd",
   "floatingChange",
   "todayPnl",
   "pnlUsd",

@@ -77,6 +77,22 @@ const attribution: Columns = [
   ["intervalPnlUsd", "区间盈亏"],
   ["lots", "手数"],
 ];
+const closedDealColumns: Columns = [
+  ["trades", "平仓笔数"],
+  ["lots", "平仓手数"],
+  ["clientPnlUsd", "客户已实现净盈亏（USD）"],
+];
+const liveDayColumns: Columns = [
+  recon[0],
+  ...closedDealColumns,
+  ...recon.slice(1),
+];
+const liveSymbolColumns: Columns = [
+  recon[0],
+  ["server", "服务器"],
+  ["symbol", "品种"],
+  ...closedDealColumns,
+];
 const positions: Columns = [
   ["ticket", "Ticket"],
   ["symbol", "品种"],
@@ -191,11 +207,22 @@ function ReconView({ today }: { today: string }) {
     rows.filter(
       (r) => String(r.tradeDate) >= q[0] && String(r.tradeDate) <= q[1],
     );
-  const days = sliced(summary.data?.rows ?? []);
-  const detail = sliced(attributionRows.data ?? []);
+  const mt5 = useResource<Row[]>(
+    live && q[0] && q[1]
+      ? "/mt5/dealer/reconciliation?" +
+          new URLSearchParams({ from: q[0], to: q[1] })
+      : null,
+  );
+  const days = live
+    ? (mt5.data ?? []).filter((row) => Number(row.dayTotal) === 1)
+    : sliced(summary.data?.rows ?? []);
+  const detail = live
+    ? (mt5.data ?? []).filter((row) => Number(row.dayTotal) === 0)
+    : sliced(attributionRows.data ?? []);
   const rebuilt = summary.data?.lastRebuiltAt;
   function query(range: string[]) {
     if (!range[0] || !range[1] || range[0] > range[1]) return;
+    if (live && range[0] === q[0] && range[1] === q[1]) mt5.reload();
     if (!live) {
       summary.reload();
       attributionRows.reload();
@@ -242,29 +269,28 @@ function ReconView({ today }: { today: string }) {
           </small>
         </div>
         <p>
-          {t(
-            "左 = Σ A-book 区间盈亏（客户口径，源 srv_ab_daily）；右 = Σ 全部 LP 日盈亏（lp_daily_pnl）；残差 = 左 − 右 ≈ −LP 成本（点差 / 滑点 / swap / 费）。缺腿显示“—”。",
-          )}{" "}
           {live
-            ? t("Live 尚未接入日终归因和 LP 日结报表。")
+            ? t(
+                "来源为 MT5 快照年度成交表。客户已实现净盈亏按平仓成交的利润、佣金、库存费及费用折算为美元。A-book 区间盈亏和 LP 日结盈亏缺少已核实数据时，残差显示为 —。",
+              )
             : t(
-                "两表由 Processor 生成，P3 Processor 部署后首个 heavy 周期前为空。",
+                "来源为 Demo 对账快照与每日归因明细快照。残差 = A-book 区间盈亏（客户口径）− 全部 LP 日盈亏。",
               )}
         </p>
       </form>
-      <Failure error={summary.error ?? attributionRows.error} />
+      <Failure error={mt5.error ?? summary.error ?? attributionRows.error} />
       {(
         [
           [
             days,
-            recon,
+            live ? liveDayColumns : recon,
             "每日对账 · A-book 区间盈亏 vs Σ LP 盈亏",
             "ab-reconciliation",
           ],
           [
             detail,
-            attribution,
-            "每日归因明细 · srv_ab_daily",
+            live ? liveSymbolColumns : attribution,
+            live ? "平仓核对明细 · 按品种" : "每日归因明细",
             "ab-daily-attribution",
           ],
         ] as const
@@ -276,7 +302,7 @@ function ReconView({ today }: { today: string }) {
         >
           <p>
             {rows.length}{" "}
-            {cols === recon
+            {name === "ab-reconciliation"
               ? t("天 · 金额为客户口径（客户盈利为正）")
               : t("条记录")}
           </p>

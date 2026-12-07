@@ -178,6 +178,39 @@ FROM %2$s t %3$s WHERE t.Action IN(0,1)
         });
   }
 
+  @GetMapping("/reconciliation")
+  public List<Map<String, Object>> reconciliation(
+      @RequestParam LocalDate from, @RequestParam LocalDate to) {
+    String server = server();
+    var dates = new ReportDates(from, to);
+    return db.reportRows(
+        List.of("reconciliation", server, dates),
+        conn -> {
+          var rows = new ArrayList<Map<String, Object>>();
+          for (String table : partitions(conn, dates)) {
+            var args = new ArrayList<Object>();
+            String sql =
+                """
+SELECT tradeDate,symbol,GROUPING(symbol) dayTotal,COUNT(*) trades,
+       SUM(closedUnits)/100000000 lots,
+       CASE WHEN COUNT(netUsd)=COUNT(*) THEN SUM(netUsd) END clientPnlUsd
+FROM (
+  SELECT DATE(t.TimeMsc) tradeDate,t.Symbol symbol,
+         CAST(IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt) AS DECIMAL(38,8)) closedUnits,
+         CAST(t.Profit+t.Commission+t.Storage+t.Fee AS DECIMAL(38,8))*(%s) netUsd
+  FROM %s t %s WHERE t.Action IN (0,1) AND t.Entry IN (1,2,3) %s
+) closed
+GROUP BY tradeDate,symbol WITH ROLLUP HAVING GROUPING(tradeDate)=0
+ORDER BY tradeDate,symbol
+"""
+                    .formatted(FX, table, Mt5Tables.GROUPS, dates.mt5(args));
+            rows.addAll(TradingDatabase.rows(conn, sql, args.toArray()));
+          }
+          rows.forEach(row -> row.put("server", server));
+          return rows;
+        });
+  }
+
   @GetMapping("/closed-report")
   public List<Map<String, Object>> closedReport(
       @RequestParam LocalDateTime fromAt,
