@@ -9,6 +9,7 @@ import {
   Table,
   Tag,
 } from "antd";
+import { NavigationIcon } from "../components/NavigationIcon";
 import { useState } from "react";
 import { useResource } from "../api/client";
 import type { AlertRow, Page, Source, RuleSchema } from "../api/types";
@@ -206,13 +207,13 @@ export default function TradingAccounts({
       <div className="account-metrics">
         {(
           [
-            ["账户总数", list.data?.total, "来自引擎缓存", "👥"],
-            ["告警总数", list.data?.alerts, "下方账户产生的告警", "🔔"],
+            ["账户总数", list.data?.total, "来自引擎缓存", "accounts"],
+            ["告警总数", list.data?.alerts, "下方账户产生的告警", "alerts"],
           ] as const
-        ).map(([label, v, caption, icon]) => (
+        ).map(([label, v, caption, route]) => (
           <section className="panel" key={label}>
             <span>
-              <span aria-hidden="true">{icon} </span>
+              <NavigationIcon route={route} />{" "}
               {t(label)}
             </span>
             <strong>{v?.toLocaleString(language) ?? "—"}</strong>

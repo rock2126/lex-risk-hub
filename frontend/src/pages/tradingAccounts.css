@@ -4,11 +4,15 @@
   gap: 16px;
 }
 .account-metrics section {
-  border-top: 3px solid var(--accent);
+  --metric-color: var(--accent);
+  border-top: 3px solid var(--metric-color);
   padding: clamp(18px, 2.8vw, 40px);
 }
 .account-metrics section:nth-child(2) {
-  border-top-color: #eeb450;
+  --metric-color: #eeb450;
+}
+.account-metrics section > span > .anticon {
+  color: var(--metric-color);
 }
 .account-metrics strong,
 .account-metrics small,

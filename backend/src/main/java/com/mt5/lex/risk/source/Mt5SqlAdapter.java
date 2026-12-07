@@ -165,6 +165,8 @@ public class Mt5SqlAdapter implements SourceAdapter {
         columns.contains("mt5_clients.clientid") && columns.contains("mt5_users.clientid");
     String sql =
         "SELECT a.*"
+            + (columns.contains("mt5_users.name") ? ",u.Name name" : "")
+            + (columns.contains("mt5_users.country") ? ",u.Country country" : "")
             + (columns.contains("mt5_users.registration") ? ",u.Registration registration" : "")
             + (columns.contains("mt5_users.email") ? ",u.Email userEmail" : "")
             + (columns.contains("mt5_users.id") ? ",u.ID userDocument" : "")
