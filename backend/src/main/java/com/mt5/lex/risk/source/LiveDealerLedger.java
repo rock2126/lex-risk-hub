@@ -78,7 +78,8 @@ public record LiveDealerLedger(
   public List<Map<String, Object>> positions() {
     String server = server();
     var rules = routing.list();
-    return db.read(
+    return db.reportRows(
+        List.of("positions", server, rules),
         conn -> {
           var rows =
               TradingDatabase.rows(
@@ -111,7 +112,8 @@ ORDER BY t.Position
     String server = server();
     var rules = routing.list();
     var dates = new ReportDates(from, to);
-    return db.read(
+    return db.reportRows(
+        List.of("fills", server, rules, dates, login, hourly),
         conn -> {
           var result = new ArrayList<Map<String, Object>>();
           for (String table : partitions(conn, dates)) {
@@ -160,7 +162,8 @@ FROM %2$s t %3$s WHERE t.Action IN(0,1)
     String server = server();
     var rules = groupRules(routing.list());
     var books = new HashMap<String, String>();
-    return db.read(
+    return db.reportRows(
+        List.of("closed", server, rules, fromAt, toAt, lookbackDays),
         conn -> {
           var rows = ClosedPositionHistory.rows(conn, fromAt, toAt, lookbackDays);
           for (var row : rows) {
@@ -178,7 +181,8 @@ FROM %2$s t %3$s WHERE t.Action IN(0,1)
       @RequestParam LocalDate from, @RequestParam LocalDate to) {
     server();
     var dates = new ReportDates(from, to);
-    return db.read(
+    return db.reportRows(
+        List.of("gateways", dates),
         conn -> {
           var result = new ArrayList<Map<String, Object>>();
           for (String table : partitions(conn, dates)) {
@@ -204,7 +208,8 @@ FROM %s t WHERE t.Action IN(0,1) AND NULLIF(TRIM(t.Gateway),'') IS NOT NULL
   public List<Map<String, Object>> accounts() {
     String server = server();
     var accountRules = groupRules(routing.list());
-    return db.read(
+    return db.reportRows(
+        List.of("accounts", server, accountRules),
         conn -> {
           var rows =
               TradingDatabase.rows(
@@ -252,7 +257,8 @@ ORDER BY u.Login
   @GetMapping("/eod")
   public List<Map<String, Object>> eod(@RequestParam(required = false) LocalDate to) {
     String server = server();
-    return db.read(
+    return db.reportRows(
+        List.of("eod", server, to == null ? LocalDate.now(db.zone()).minusDays(1) : to),
         conn -> {
           var args = new ArrayList<Object>();
           var report = EndOfDayPositions.mt5(conn, new ReportDates(null, to), db.zone(), args);
@@ -274,7 +280,8 @@ ORDER BY u.Login
     String server = server();
     var groups = groupRules(routing.list());
     var dates = new ReportDates(from, to);
-    return db.read(
+    return db.reportRows(
+        List.of("cash", server, groups, dates),
         conn -> {
           var result = new ArrayList<Map<String, Object>>();
           for (String table : partitions(conn, dates)) {

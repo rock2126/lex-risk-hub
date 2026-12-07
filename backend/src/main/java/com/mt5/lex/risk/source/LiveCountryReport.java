@@ -17,7 +17,8 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
   public Map<String, Object> options() {
     mode.require("LIVE");
     mode.requireSource(103);
-    return db.read(
+    return db.directory(
+        List.of("country-options", LocalDate.now(db.zone())),
         conn -> {
           var parts = Mt5SnapshotDatabase.partitions(conn, "deals");
           if (parts.isEmpty()) throw new SQLException("Missing deal history");

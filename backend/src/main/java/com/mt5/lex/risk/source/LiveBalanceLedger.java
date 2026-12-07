@@ -66,7 +66,8 @@ public class LiveBalanceLedger {
 
   public Options options(String selected) {
     String server = server();
-    return mt5.read(
+    return mt5.balanceOptions(
+        List.of(server, selected, LocalDate.now(mt5.zone())),
         conn -> {
           var groups = new TreeSet<String>();
           var currencies = new TreeSet<String>();

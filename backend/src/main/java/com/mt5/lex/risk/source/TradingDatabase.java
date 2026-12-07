@@ -36,12 +36,17 @@ abstract class TradingDatabase {
     config.setUsername(env.getRequiredProperty("risk.runtime." + userKey + "-user"));
     config.setPassword(env.getRequiredProperty("risk.runtime." + userKey + "-password"));
     config.setPoolName(poolName);
-    config.setMaximumPoolSize(3);
-    config.setMinimumIdle(1);
+    config.setMaximumPoolSize(6);
+    config.setMinimumIdle(2);
     config.setKeepaliveTime(30000);
     config.setInitializationFailTimeout(-1);
     config.setConnectionTimeout(30000);
     config.setReadOnly(true);
+    config.setAutoCommit(false);
+    config.setTransactionIsolation("TRANSACTION_REPEATABLE_READ");
+    config.setConnectionInitSql("SET SESSION TRANSACTION READ ONLY");
+    config.addDataSourceProperty("useLocalSessionState", "true");
+    config.addDataSourceProperty("useLocalTransactionState", "true");
     config.addDataSourceProperty("connectTimeout", "5000");
     config.addDataSourceProperty("socketTimeout", "30000");
     pool = new HikariDataSource(config);
@@ -68,12 +73,6 @@ abstract class TradingDatabase {
     if (pool == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, label + "尚未配置");
     try (var conn = pool.getConnection()) {
-      conn.setReadOnly(true);
-      conn.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
-      conn.setAutoCommit(false);
-      try (var statement = conn.createStatement()) {
-        statement.execute("SET TRANSACTION READ ONLY");
-      }
       T result = query.run(conn);
       conn.commit();
       return result;
