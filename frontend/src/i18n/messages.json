@@ -1440,5 +1440,12 @@
   "新增路由规则": "New routing rule",
   "新增规则": "Add rule",
   "路由试算器": "Routing simulator",
-  "试算": "Simulate"
+  "试算": "Simulate",
+  "区间平仓盈亏合计": "Realised P&L for the period",
+  "公司口径 · 已折算 USD 的平仓净盈亏": "Company net realised P&L in USD",
+  "各国平仓盈亏（公司口径）": "Realised company P&L by country",
+  "每日平仓盈亏（公司口径）": "Daily realised company P&L",
+  "前十产品平仓盈亏": "Top 10 products by realised P&L",
+  "缺少美元换算的平仓笔数": "Closed fills without USD conversion",
+  "国家缺失的交易归入「未填写」。区间盈亏采用已实现平仓净额，当前浮动盈亏单列。出入金按账户统计。": "Trades without a country are grouped as unspecified. Period P&L uses realised net P&L. Open P&L is shown separately. Cash flows are account-level."
 }

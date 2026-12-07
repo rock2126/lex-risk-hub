@@ -74,6 +74,8 @@ def check_extra_reads(api):
     scope = "?scope=%5B%22%22%2C%22%22%2C%22%22%5D"
     dates = "&from=2026-11-25&to=2026-12-01"
     special = {
+        "/mt5/country-analysis/options": "?mode=live",
+        "/mt5/country-analysis/facts": "?mode=live" + dates,
         "/reports/hub-currency/symbols": scope,
         "/reports/hub-currency/exposure.csv": scope,
         "/reports/hub-daily/series": scope + dates,

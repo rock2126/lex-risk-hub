@@ -6,6 +6,7 @@ import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.SymbolCategories;
 import com.mt5.lex.risk.source.Mt5SymbolDirectory;
 import com.mt5.lex.risk.source.NativeQuotes;
+import com.mt5.lex.risk.source.SnapshotSlippage;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.sql.Timestamp;
@@ -33,13 +34,16 @@ public class RiskEngine {
   private final JsonValues json;
   private final Mt5SymbolDirectory symbols;
   private final SymbolCategories categories;
+  private final SnapshotSlippage slippage;
 
   public RiskEngine(
       JdbcTemplate jdbc,
       ObjectMapper mapper,
       JsonValues json,
       Mt5SymbolDirectory symbols,
-      SymbolCategories categories) {
+      SymbolCategories categories,
+      SnapshotSlippage slippage) {
+    this.slippage = slippage;
     this.jdbc = jdbc;
     this.symbols = symbols;
     this.categories = categories;
@@ -576,13 +580,19 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     for (var rule : due) {
       var window = new RuleWindow(rule.data(), history, inventory, event);
       var hits =
-          EVENT_TYPES.contains(rule.type())
-              ? TradeRules.evaluate(rule.type(), window, mappings)
-              : PORTFOLIO_TYPES.contains(rule.type())
-                  ? PortfolioRules.evaluate(rule.type(), window)
-                  : CROSS_TYPES.contains(rule.type())
-                      ? CrossAccountRules.evaluate(rule.type(), window)
-                      : PerformanceRules.evaluate(rule.type(), window);
+          source == 103 && rule.type() == 79
+              ? SnapshotSlippageRule.evaluate(
+                  window,
+                  slippage.load(
+                      event.time(), rule.data().path("params").path("windowDays").asInt()),
+                  symbols.paths())
+              : EVENT_TYPES.contains(rule.type())
+                  ? TradeRules.evaluate(rule.type(), window, mappings)
+                  : PORTFOLIO_TYPES.contains(rule.type())
+                      ? PortfolioRules.evaluate(rule.type(), window)
+                      : CROSS_TYPES.contains(rule.type())
+                          ? CrossAccountRules.evaluate(rule.type(), window)
+                          : PerformanceRules.evaluate(rule.type(), window);
       for (var hit : hits) if (report(source, rule, event.time(), hit)) count++;
     }
     return count;
@@ -641,6 +651,7 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
   private List<MarketEvent> history(long source, MarketEvent event, List<Config> due) {
     var lookback = new LinkedHashMap<String, Long>();
     for (var rule : due) {
+      if (source == 103 && rule.type() == 79) continue;
       long seconds = 0;
       var p = rule.data().path("params");
       long days =

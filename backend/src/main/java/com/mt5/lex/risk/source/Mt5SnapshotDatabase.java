@@ -18,7 +18,7 @@ public class Mt5SnapshotDatabase extends TradingDatabase {
   }
 
   static List<String> partitions(Connection conn, String family) throws SQLException {
-    if (!Set.of("deals", "daily").contains(family))
+    if (!Set.of("deals", "daily", "orders").contains(family))
       throw new IllegalArgumentException("Unknown partition family");
     String prefix = "mt5_" + family + "_";
     return rows(

@@ -122,7 +122,7 @@ SELECT live.id FROM live_rule_template t
 JOIN risk_rule live ON live.id=t.rule_id AND live.source_id=t.source_id
 LEFT JOIN risk_rule demo ON demo.id=t.template_id
 WHERE t.source_id=103 AND t.disabled_reason IS NOT NULL
-  AND live.rule_type IN (66,69,74) AND live.revision=1 AND NOT live.enabled AND (demo.id IS NULL OR demo.enabled)
+  AND live.rule_type IN (66,69,74,79) AND live.revision=1 AND NOT live.enabled AND (demo.id IS NULL OR demo.enabled)
 FOR UPDATE
 """,
             Long.class);
@@ -140,7 +140,7 @@ FOR UPDATE
         """
         UPDATE live_rule_template t JOIN risk_rule r ON r.id=t.rule_id AND r.source_id=t.source_id
         SET t.disabled_reason=NULL WHERE t.source_id=103 AND t.disabled_reason IS NOT NULL
-        AND r.rule_type IN (66,69,74)
+        AND r.rule_type IN (66,69,74,79)
         """);
   }
 

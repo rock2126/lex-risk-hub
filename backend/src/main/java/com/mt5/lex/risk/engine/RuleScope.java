@@ -17,8 +17,7 @@ final class RuleScope {
     return matches(value, patterns, exact, "");
   }
 
-  private static boolean matches(
-      String value, JsonNode patterns, boolean exact, String symbolPath) {
+  static boolean matches(String value, JsonNode patterns, boolean exact, String symbolPath) {
     List<String> items = new ArrayList<>();
     patterns.forEach(n -> items.add(n.asText()));
     return matches(value, items, exact, symbolPath);

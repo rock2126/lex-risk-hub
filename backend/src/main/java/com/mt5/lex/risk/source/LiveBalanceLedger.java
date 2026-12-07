@@ -57,7 +57,7 @@ public class LiveBalanceLedger {
     this.routing = routing;
   }
 
-  private String server() {
+  String server() {
     mode.requireSource(103);
     return local.queryForObject(
         "SELECT name FROM risk_source WHERE id=103 AND active=TRUE", String.class);
@@ -183,7 +183,7 @@ FROM (%s) deals) balance_rows
         : value.atOffset(ZoneOffset.UTC).atZoneSameInstant(mt5.zone()).toLocalDateTime();
   }
 
-  private static final String KIND =
+  static final String KIND =
       """
       CASE WHEN action=3 THEN 'credit' WHEN action<>2 THEN 'other'
       WHEN LOWER(memo) REGEXP '^(refund_wd|withdrawal refund)' THEN 'refund_wd'
@@ -218,7 +218,7 @@ FROM (%s) deals) balance_rows
     return "TIMESTAMPADD(SECOND,-(" + seconds + "),t.TimeMsc)";
   }
 
-  private String groupBook(String server, Map<String, Object> params, String requestedBook) {
+  String groupBook(String server, Map<String, Object> params, String requestedBook) {
     // Book filtering classifies the current group. Account- and instrument-specific routes cannot
     // define a whole group.
     var clauses = new StringBuilder();

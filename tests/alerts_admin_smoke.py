@@ -92,9 +92,9 @@ def administration(api, viewer):
     for kind, initial, revised, key in (
         (
             "category",
-            dict(category="QA", pattern="QA-ONLY", priority=1),
+            dict(category="Metals", pattern="QA-ONLY", priority=1),
             dict(priority=2),
-            "category",
+            "pattern",
         ),
         (
             "profile",
@@ -105,7 +105,7 @@ def administration(api, viewer):
     ):
         route = "/settings/" + kind
         api.request(route, "POST", initial)
-        row = next(r for r in api.request(route) if r[key] == "QA")
+        row = next(r for r in api.request(route) if r[key] == initial[key])
         item = f"{route}/{row['id']}"
         api.request(
             item + "?revision=" + str(row["revision"]), "PUT", dict(initial, **revised)

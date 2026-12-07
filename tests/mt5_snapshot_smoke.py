@@ -28,7 +28,7 @@ def verify_linked_and_dormant(api, mysql):
     schemas = {row["type"]: row for row in api.request("/rules/schemas")}
     path = "/rules?mode=live"
     required = api.request("/rules/source-requirements?mode=live&source=103")
-    assert all(str(kind) not in required for kind in (66, 69, 74))
+    assert all(str(kind) not in required for kind in (66, 69, 74, 79))
 
     def rule(kind, name, **overrides):
         schema = schemas[kind]
@@ -76,6 +76,26 @@ def verify_linked_and_dormant(api, mysql):
     eventually(lambda: bool(alerts("Dormant covered")))
     assert {str(row["login"]) for row in alerts("Dormant covered")} == {"8"}
     assert not alerts("Below USD threshold") and not alerts("Dormant insufficient")
+    # Twelve fills of one historical order, including a sell reversal, use one peer baseline.
+    mysql("""
+        USE snapshot;
+        INSERT INTO mt5_orders_2025 (`Order`,Login,Symbol,PriceOrder) VALUES (300,7,'EURUSD',1.05);
+        INSERT INTO mt5_orders_2026 (`Order`,Login,Symbol,PriceOrder) VALUES (301,8,'EURUSD',1.05);
+        INSERT INTO mt5_deals_2026(Deal,`Order`,Login,Symbol,TimeMsc,Price,Action,Entry,VolumeExt,
+            VolumeClosedExt,PositionID,ContractSize,RateProfit)
+        WITH RECURSIVE n AS (SELECT 0 i UNION ALL SELECT i+1 FROM n WHERE i<12)
+        SELECT 300+i,IF(i=12,301,300),IF(i=12,8,7),'EURUSD','2026-01-14 14:00:00',
+          CASE WHEN i=12 THEN 1.05 WHEN i=11 THEN 1.06 ELSE 1.04 END,
+          IF(i=11,1,0),IF(i=11,2,0),100000000,0,300+i,100000,1 FROM n;
+    """)
+    rule(79, "Snapshot slippage", minFills=10)
+    eventually(lambda: bool(alerts("Snapshot slippage")))
+    detail=api.request(f"/alerts/{alerts('Snapshot slippage')[0]['id']}?mode=live")
+    assert detail["event"]["better"] == 12 and detail["event"]["worse"] == 0
+    assert detail["event"]["priceBasis"] == "MT5_ORDER_PRICE"
+    report=api.request("/mt5/country-analysis/facts?mode=live&from=2026-01-06&to=2026-01-06")
+    assert len(report["trades"]) == 1 and report["trades"][0]["pnlUsd"] == -44
+    print("Passed: snapshot slippage, prior-year order, split fills, sell reversal and country P&L")
     print("Passed: linked accounts, USD/USC bonus, historical dormancy and incomplete window")
 
 

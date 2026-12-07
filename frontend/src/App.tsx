@@ -348,6 +348,8 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                 <Routing editable={session.permissions.includes("ROUTING_WRITE")} />
               </div>
             </>
+          ) : mode === "live" && route === "hub-country" ? (
+            <DealerPeriodReport kind="country" readProfiles={session.permissions.includes("SETTING_READ")} writeProfiles={session.permissions.includes("SETTING_WRITE")} />
           ) : mode === "live" && liveReports[route] ? (
             <LiveReport key={route} dataset={route} />
           ) : mode === "demo" && route === "hub-abadmin" ? (

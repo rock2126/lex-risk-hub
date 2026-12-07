@@ -25,6 +25,8 @@ import {
 } from "./dealerTotals";
 import FinanceSeries from "./FinanceSeries";
 import "./dealerRisk.css";
+import { dataMode } from "../../api/mode";
+import { liveCountry, type CountrySnapshot } from "./liveCountry";
 
 type Kind = "symbol" | "recent" | "country";
 const titles = { symbol: "品种盈亏", recent: "近期盈亏", country: "国家分析" };
@@ -69,8 +71,15 @@ const sum = (rs: Row[], k: string) =>
 export default function DealerPeriodReport(
   props: { kind: Kind } & ProfileAccess,
 ) {
-  const opts = useResource<{ from: string; to: string; symbols: string[] }>(
-    "/reports/hub-clients/periods",
+  const opts = useResource<{
+    from: string;
+    to: string;
+    symbols: string[];
+    countries?: string[];
+  }>(
+    dataMode() === "live"
+      ? "/mt5/country-analysis/options"
+      : "/reports/hub-clients/periods",
   );
   return opts.data ? (
     <PeriodView {...props} source={opts.data} />
@@ -84,8 +93,9 @@ function PeriodView({
   ...access
 }: {
   kind: Kind;
-  source: { from: string; to: string; symbols: string[] };
+  source: { from: string; to: string; symbols: string[]; countries?: string[] };
 } & ProfileAccess) {
+  const live = dataMode() === "live";
   const [orders, setOrders] = useState<Record<string, DealerSort>>({});
   const order = (id: string) =>
     orders[id] ?? { key: "pnlUsd", ascending: id === "loss" };
@@ -110,7 +120,7 @@ function PeriodView({
       new URLSearchParams({ server: draft.server }),
   );
   const countryOptions = useResource<Row[]>(
-    capture("value-by-country", defaults.from, defaults.to, country),
+    capture("value-by-country", defaults.from, defaults.to, country && !live),
   );
   const params = new URLSearchParams({
     from: query.from,
@@ -121,7 +131,7 @@ function PeriodView({
   for (const key of ["groups", "symbols", "countries"] as const)
     for (const v of query[key]) params.append(key, v);
   const facts = useResource<Row[]>(
-    "/reports/hub-clients/periods/report-facts?" + params,
+    live ? null : "/reports/hub-clients/periods/report-facts?" + params,
   );
   const global =
     !query.server &&
@@ -133,7 +143,7 @@ function PeriodView({
       country ? "value-by-country" : "symbol-pnl",
       query.from,
       query.to,
-      global && !recent,
+      !live && global && !recent,
     ),
   );
   const daily = useResource<Row[]>(
@@ -141,7 +151,7 @@ function PeriodView({
       "country-daily",
       query.from,
       query.to,
-      country && global && !query.countries.length,
+      !live && country && global && !query.countries.length,
     ),
   );
   const sub = useResource<Row[]>(
@@ -149,37 +159,52 @@ function PeriodView({
       "country-symbol-pnl",
       query.from,
       query.to,
-      country && global && !query.countries.length,
+      !live && country && global && !query.countries.length,
     ),
   );
   const cash = useResource<Row[]>(
-    country ? "/reports/dealer-capture?name=country-cash" : null,
+    country && !live ? "/reports/dealer-capture?name=country-cash" : null,
   );
   const history = useResource<CountryHistory>(
-    country ? "/reports/dealer-capture?name=country-daily-history" : null,
+    country && !live
+      ? "/reports/dealer-capture?name=country-daily-history"
+      : null,
   );
   const raw = facts.data ?? [];
-  const geo = country
-    ? countryBreakdown(
-        raw,
-        cash.data ?? [],
-        history.data ?? {},
-        query,
-        source.to,
-      )
-    : { countries: [], days: [] };
+  const snapshot = useResource<CountrySnapshot>(
+    live ? "/mt5/country-analysis/facts?" + params : null,
+  );
+  const native =
+    live && snapshot.data
+      ? liveCountry(snapshot.data, query.from, query.to, source.to)
+      : null;
+  const geo =
+    native ??
+    (country && !live
+      ? countryBreakdown(
+          raw,
+          cash.data ?? [],
+          history.data ?? {},
+          query,
+          source.to,
+        )
+      : { countries: [], days: [] });
   const symbols = [
-    ...((country ? sub.data : exact.data) ?? groupedFacts(raw, "symbol")),
+    ...(native?.symbols ??
+      (country ? sub.data : exact.data) ??
+      groupedFacts(raw, "symbol")),
   ].sort((a, b) => Number(b.pnlUsd) - Number(a.pnlUsd));
-  const countrySymbols = symbols.map((r) => ({
-    ...r,
-    ...(!Number(r.positions)
-      ? { positions: null, lots: null, pnlUsd: null, clientWinRate: null }
-      : {}),
-    tradeVolumeUsd: Number(r.tradeVolumeUsd) > 0 ? r.tradeVolumeUsd : null,
-    netLots: Number(r.netLots) ? r.netLots : null,
-    floatingUsd: r.netLots || r.floatingUsd ? r.floatingUsd : null,
-  }));
+  const countrySymbols = live
+    ? symbols
+    : symbols.map((r) => ({
+        ...r,
+        ...(!Number(r.positions)
+          ? { positions: null, lots: null, pnlUsd: null, clientWinRate: null }
+          : {}),
+        tradeVolumeUsd: Number(r.tradeVolumeUsd) > 0 ? r.tradeVolumeUsd : null,
+        netLots: Number(r.netLots) ? r.netLots : null,
+        floatingUsd: r.netLots || r.floatingUsd ? r.floatingUsd : null,
+      }));
   const countries = (exact.data ?? geo.countries).filter(
     (r) =>
       !query.countries.length || query.countries.includes(String(r.country)),
@@ -257,6 +282,19 @@ function PeriodView({
       ),
     };
   }
+  const visibleCountryCols: Columns = live
+    ? [
+        ...countryCols.filter(
+          ([k]) =>
+            !["intervalPnlUsd", "dayPnlUsd", "dpm", "realisedUsd"].includes(k),
+        ),
+        ["positions", "平仓笔数"],
+        ["unpriced", "缺少美元换算的平仓笔数"],
+      ]
+    : countryCols;
+  const visibleSymbolCols = live
+    ? countrySymbolCols.filter(([k]) => !["intervalPnlUsd", "dpm"].includes(k))
+    : countrySymbolCols;
   const panels: ReportPanel[] = [];
   const csv = (name: string, list: Row[], columns: Columns) =>
     downloadTable(
@@ -269,6 +307,7 @@ function PeriodView({
             order(name === "country-symbols" ? "symtable" : "table"),
           ),
     );
+  const pnlKey = live ? "pnlUsd" : "intervalPnlUsd";
   if (recent) {
     panels.push(
       chart(
@@ -306,8 +345,18 @@ function PeriodView({
     const money = (v: unknown) => dollars.format(Number(v));
     const metrics = country
       ? [
-          ["国家数", rows.length],
-          ["区间当日盈亏合计", money(sum(rows, "intervalPnlUsd"))],
+          [
+            "国家数",
+            live
+              ? rows.filter(
+                  (r) => r.country !== "未填写" && Number(r.positions) > 0,
+                ).length
+              : rows.length,
+          ],
+          [
+            live ? "区间平仓盈亏合计" : "区间当日盈亏合计",
+            money(sum(rows, pnlKey)),
+          ],
           ["平仓笔数", sum(rows, "positions").toLocaleString()],
           [
             "总手数",
@@ -338,7 +387,7 @@ function PeriodView({
                 key={label}
                 data-tone={
                   i === 1
-                    ? sum(rows, "intervalPnlUsd") < 0
+                    ? sum(rows, pnlKey) < 0
                       ? "negative"
                       : "positive"
                     : !country && i > 1
@@ -355,7 +404,9 @@ function PeriodView({
                     (country
                       ? [
                           "有平仓记录的国家",
-                          "公司口径 · 正=公司赚 · 缺 EOD 锚的行按 0 计入合计",
+                          live
+                            ? "公司口径 · 已折算 USD 的平仓净盈亏"
+                            : "公司口径 · 正=公司赚 · 缺 EOD 锚的行按 0 计入合计",
                           "区间内平仓笔数",
                           "区间内平仓手数",
                         ]
@@ -374,17 +425,19 @@ function PeriodView({
       },
       chart(
         "chart",
-        country ? "各国区间当日盈亏（公司口径）" : "各品种平仓盈亏（公司口径）",
+        country
+          ? live
+            ? "各国平仓盈亏（公司口径）"
+            : "各国区间当日盈亏（公司口径）"
+          : "各品种平仓盈亏（公司口径）",
         country
           ? rows
-              .filter((r) => r.intervalPnlUsd != null)
+              .filter((r) => r[pnlKey] != null)
               .slice(0, 15)
-              .sort(
-                (a, b) => Number(a.intervalPnlUsd) - Number(b.intervalPnlUsd),
-              )
+              .sort((a, b) => Number(a[pnlKey]) - Number(b[pnlKey]))
           : rows.slice(0, 15).reverse(),
         country ? "country" : "symbol",
-        [[country ? "intervalPnlUsd" : "pnlUsd", "公司盈亏"]],
+        [[country ? pnlKey : "pnlUsd", "公司盈亏"]],
       ),
     );
     if (country) {
@@ -411,7 +464,7 @@ function PeriodView({
         ),
         chart(
           "daily",
-          "每日区间盈亏（公司口径）",
+          live ? "每日平仓盈亏（公司口径）" : "每日区间盈亏（公司口径）",
           days,
           "date",
           [
@@ -423,7 +476,7 @@ function PeriodView({
       );
       for (const [k, l] of [
         ["tradeVolumeUsd", "前十产品交易量"],
-        ["intervalPnlUsd", "前十产品区间当日盈亏"],
+        [pnlKey, live ? "前十产品平仓盈亏" : "前十产品区间当日盈亏"],
         ["lots", "前十产品平仓手数"],
       ])
         panels.push(
@@ -444,10 +497,10 @@ function PeriodView({
         "table",
         country ? "国家明细" : "品种盈亏明细",
         rows,
-        country ? countryCols : symbolCols,
+        country ? visibleCountryCols : symbolCols,
         12,
         country ? (
-          <Button onClick={() => csv("countries", rows, countryCols)}>
+          <Button onClick={() => csv("countries", rows, visibleCountryCols)}>
             ⬇ {t("导出 CSV")}
           </Button>
         ) : undefined,
@@ -459,11 +512,11 @@ function PeriodView({
           "symtable",
           "品种盈亏（按选中国家 · 当前持仓 / 今日 · 公司口径）",
           countrySymbols,
-          countrySymbolCols,
+          visibleSymbolCols,
           12,
           <Button
             onClick={() =>
-              csv("country-symbols", countrySymbols, countrySymbolCols)
+              csv("country-symbols", countrySymbols, visibleSymbolCols)
             }
           >
             ⬇ {t("导出 CSV")}
@@ -477,6 +530,7 @@ function PeriodView({
   }
   function run(v: typeof draft) {
     setQuery(v);
+    snapshot.reload();
     facts.reload();
     exact.reload();
     daily.reload();
@@ -545,9 +599,10 @@ function PeriodView({
                   value={draft[k]}
                   onChange={(v) => choose({ ...draft, [k]: v })}
                   options={(k === "countries"
-                    ? (countryOptions.data ?? [])
+                    ? (source.countries ??
+                      (countryOptions.data ?? [])
                         .map((r) => String(r.country))
-                        .sort()
+                        .sort())
                     : source.symbols
                   ).map((value) => ({ value, label: value }))}
                 />
@@ -608,6 +663,7 @@ function PeriodView({
       </form>
       <Failure
         error={
+          snapshot.error ??
           facts.error ??
           exact.error ??
           daily.error ??
@@ -617,6 +673,14 @@ function PeriodView({
         }
         retry={() => run(query)}
       />
+      {live && native && (
+        <p>
+          {t(
+            "国家缺失的交易归入「未填写」。区间盈亏采用已实现平仓净额，当前浮动盈亏单列。出入金按账户统计。",
+          )}{" "}
+          {t("缺少美元换算的平仓笔数")} {sum(native.countries, "unpriced")}
+        </p>
+      )}
       <ReportLayout
         name={"dealer-" + kind}
         panels={panels}

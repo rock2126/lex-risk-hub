@@ -3477,8 +3477,8 @@
         "labelZh": "统计窗口",
         "placeholderEn": null,
         "placeholderZh": null,
-        "helpEn": "How far back each check looks: the fills of the last this many finished broker days and of today so far (broker server time). A finished day is worked out again at every check until 03:00 of the next broker day - deals that reach the dashboards late are taken in - and then kept; today is worked out again at every check.",
-        "helpZh": "每次计算回看多久：最近这么多个已结束的券商日、再加上今天到目前为止的成交（按券商服务器时间）。已结束的日子在下一个券商日凌晨 3 点之前每次都重新计算（把迟到的成交也算进来），之后保存、不再重算；今天每次都重新计算。",
+        "helpEn": "MT5 SQL reads this many complete broker days and today up to evaluation time. It compares the historical order PriceOrder with the execution Price and skips fills without a valid reference.",
+        "helpZh": "MT5 SQL 快照每次重读指定数量的完整券商日和当日至评估时的成交，用历史订单价 PriceOrder 对比实际成交价 Price。缺少有效参考价的成交跳过。",
         "options": null
       },
       {
