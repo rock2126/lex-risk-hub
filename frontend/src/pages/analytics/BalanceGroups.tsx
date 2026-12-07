@@ -23,7 +23,7 @@ export default function BalanceGroups({
   groups: string[];
   label?: string;
   error?: string;
-  retry: () => void;
+  retry?: () => void;
   selected: string[];
   change: (groups: string[]) => void;
   readProfiles: boolean;
@@ -133,7 +133,9 @@ export default function BalanceGroups({
                   <Button
                     key={p.id}
                     onClick={() => {
-                      change(p.groups.filter((group) => groups.includes(group)));
+                      change(
+                        p.groups.filter((group) => groups.includes(group)),
+                      );
                       setOpen(undefined);
                     }}
                   >

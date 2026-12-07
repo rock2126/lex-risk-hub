@@ -6,7 +6,7 @@ import DealerSymbolRisk from "./pages/analytics/DealerSymbolRisk";
 import NopOverview from "./pages/analytics/NopOverview";
 import ClientOverview from "./pages/analytics/ClientOverview";
 import type { Rule, RuleSchema } from "./api/types";
-import { TradingReportContext } from "./components/Results";
+import { Failure, TradingReportContext } from "./components/Results";
 import Brand from "./components/Brand";
 import RuleFamilyNavigation from "./components/RuleFamilyNavigation";
 
@@ -48,7 +48,14 @@ import { language } from "./i18n/locale";
 import enUS from "antd/locale/en_US";
 import zhCN from "antd/locale/zh_CN";
 import { createContext, useContext, useEffect, useState } from "react";
-import { ApiError, get, messageOf, useResource, write } from "./api/client";
+import {
+  ApiError,
+  gatewayUnavailable,
+  get,
+  messageOf,
+  useResource,
+  write,
+} from "./api/client";
 import { groups, titles, toolsMenu } from "./catalog";
 import TradingAccounts from "./pages/TradingAccounts";
 import ProductDirectory from "./pages/ProductDirectory";
@@ -544,14 +551,13 @@ function Workspace() {
     window.addEventListener("session-expired", expire);
     return () => window.removeEventListener("session-expired", expire);
   }, []);
-  if (error)
+  if (error === gatewayUnavailable)
     return (
-      <Alert
-        type="error"
-        message={error}
-        action={<Button onClick={() => location.reload()}>{t("重试")}</Button>}
-      />
+      <div className="page-introduction" role="status">
+        {t("服务暂不可用")}
+      </div>
     );
+  if (error) return <Failure error={error} retry={() => location.reload()} />;
   if (session === undefined) return <Spin fullscreen />;
   return session ? (
     <Shell session={session} logout={() => setSession(null)} />

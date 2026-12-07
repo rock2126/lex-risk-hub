@@ -11,8 +11,11 @@ export class ApiError extends Error {
   }
 }
 
+export const gatewayUnavailable = t("数据暂不可用");
+
 async function response<T>(result: Response): Promise<T> {
   if (!result.ok) {
+    if (result.status === 502) throw new ApiError(502, gatewayUnavailable);
     const problem = await result.json().catch(() => ({}));
     if (result.status === 401)
       window.dispatchEvent(new Event("session-expired"));
@@ -61,6 +64,7 @@ export async function write<T>(path: string, method: string, data?: unknown) {
 export function useResource<T>(path: string | null) {
   const [version, setVersion] = useState(0);
   const [state, setState] = useState<{
+    path?: string;
     data?: T;
     error?: string;
     loading: boolean;
@@ -72,18 +76,33 @@ export function useResource<T>(path: string | null) {
       return;
     }
     const controller = new AbortController();
-    setState({ loading: true });
+    setState((prev) =>
+      prev.path === path && prev.data !== undefined
+        ? { ...prev, error: undefined }
+        : { path, loading: true },
+    );
     get<T>(path, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setState({ loading: false, data });
+        if (!controller.signal.aborted)
+          setState({ path, loading: false, data });
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setState({ loading: false, error: error.message });
+          setState((prev) =>
+            error instanceof ApiError &&
+            error.status === 502 &&
+            prev.path === path &&
+            prev.data !== undefined
+              ? { ...prev, loading: false }
+              : { path, loading: false, error: error.message },
+          );
       });
     return () => controller.abort();
   }, [path, version]);
-  return { ...state, reload };
+  // A new query must never present the previous query as its result.
+  return state.path === (path ?? undefined)
+    ? { ...state, reload }
+    : { data: undefined, error: undefined, loading: Boolean(path), reload };
 }
 
 export const messageOf = (error: unknown) =>

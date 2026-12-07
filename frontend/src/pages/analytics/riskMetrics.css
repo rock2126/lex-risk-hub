@@ -94,38 +94,76 @@
 }
 .exposure-ranks {
   display: grid;
-  gap: 5px;
-  margin: 10px 0;
-}
-.exposure-ranks a {
-  display: flex;
+  grid-template-columns: max-content minmax(35px, 1fr) max-content max-content;
+  gap: 8px 10px;
   align-items: center;
-  gap: 8px;
-  color: var(--text);
+  padding: 0 5px;
+  margin: 14px 0;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.exposure-ranks a:hover {
-  color: var(--accent);
+.exposure-ranks[data-view="absolute"] {
+  grid-template-columns: max-content minmax(35px, 1fr) max-content;
 }
-.exposure-ranks b {
-  min-width: 55px;
+.exposure-ranks a {
+  color: var(--text);
+  font-weight: 600;
 }
-.exposure-ranks small {
-  min-width: 44px;
+.exposure-ranks > small,
+.exposure-value {
   text-align: right;
+  white-space: nowrap;
+}
+.exposure-ranks small,
+.exposure-unit {
   color: var(--muted);
 }
-.exposure-track {
-  flex: 1;
+.exposure-track,
+.exposure-axis {
+  position: relative;
+  height: 15px;
+}
+.exposure-track em,
+.exposure-track i {
+  position: absolute;
+}
+.exposure-track em {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--muted);
 }
 .exposure-track i {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
+  top: 3px;
+  height: 9px;
+  border-radius: 2px;
   background: var(--accent);
 }
-.exposure-track i[data-negative="true"] {
-  background: #f55773;
+.exposure-track i[data-sign="1"] {
+  background: var(--report-positive);
+}
+.exposure-track i[data-sign="-1"] {
+  background: var(--report-negative);
+}
+.exposure-value[data-sign="1"],
+.risk-server-cards dd[data-sign="1"] {
+  color: var(--report-positive);
+}
+.exposure-value[data-sign="-1"],
+.risk-server-cards dd[data-sign="-1"] {
+  color: var(--report-negative);
+}
+.exposure-axis {
+  border-top: 1px solid var(--line);
+}
+.exposure-axis small {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 10px;
+}
+.exposure-unit {
+  grid-column: 2;
+  text-align: center;
+  font-size: 10px;
 }
 .lp-shares {
   display: flex;
@@ -212,29 +250,14 @@
     max-width: 100%;
   }
 }
-.turnover-ranking {
-  display: grid;
-  gap: 4px;
+.chart-data-list {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   padding: 0;
   margin: 0;
-  list-style: none;
-  font-variant-numeric: tabular-nums;
-}
-.turnover-ranking li {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(58px, auto) 1fr 68px;
-  gap: 8px;
-  font-size: 12px;
-}
-.turnover-ranking data {
-  text-align: right;
-}
-.turnover-track i {
-  display: block;
-  height: 8px;
-  border-radius: 3px;
-  background: var(--accent);
 }
 .risk-server-cards {
   display: grid;
@@ -265,4 +288,49 @@
 .risk-server-cards dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.risk-server-cards {
+  margin-top: 12px;
+}
+.risk-server-cards h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.risk-server-cards h3 i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.risk-server-cards h3 i[data-online="true"] {
+  background: var(--report-positive);
+}
+
+.symbol-exposure-chart {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 42px);
+  min-height: 0;
+}
+.symbol-exposure-chart > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  padding: 6px 0;
+}
+.symbol-exposure-chart .finance-series {
+  flex: 1;
+  min-height: 0;
+}
+.server-offline-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--muted);
+  border-radius: 50%;
 }

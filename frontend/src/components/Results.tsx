@@ -1,3 +1,4 @@
+import { gatewayUnavailable } from "../api/client";
 import { t } from "../i18n/locale";
 import {
   Alert,
@@ -20,6 +21,7 @@ export function Failure({
   error?: string;
   retry?: () => void;
 }) {
+  if (error === gatewayUnavailable) return null;
   return error ? (
     <Alert
       type="error"

@@ -29,11 +29,15 @@ export default function FinanceSeries({
   title,
   onSelect,
   horizontal = false,
+  descending = false,
+  dollars = false,
 }: {
   labels: string[];
   series: Series[];
   title: string;
   horizontal?: boolean;
+  descending?: boolean;
+  dollars?: boolean;
   onSelect?: (index: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -57,9 +61,22 @@ export default function FinanceSeries({
           color: muted,
           hideOverlap: true,
           formatter: (v: number) =>
-            Intl.NumberFormat("en", { notation: "compact" }).format(v),
+            Intl.NumberFormat(
+              "en",
+              dollars
+                ? {
+                    style: "currency",
+                    currency: "USD",
+                    notation: "compact",
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  }
+                : { notation: "compact" },
+            ).format(v),
         },
-        splitLine: { lineStyle: { color: line } },
+        splitLine: {
+          lineStyle: { color: line, type: dollars ? "dashed" : "solid" },
+        },
       };
       chart.setOption(
         {
@@ -71,7 +88,18 @@ export default function FinanceSeries({
             top: series.length > 1 ? 46 : 16,
             containLabel: true,
           },
-          tooltip: { trigger: "axis", confine: true, renderMode: "richText" },
+          tooltip: {
+            trigger: "axis",
+            confine: true,
+            renderMode: "richText",
+            valueFormatter: dollars
+              ? (v: number) =>
+                  v.toLocaleString("en-US", {
+                    style: "currency",
+                    currency: "USD",
+                  })
+              : undefined,
+          },
           legend: {
             show: series.length > 1,
             type: "scroll",
@@ -80,7 +108,11 @@ export default function FinanceSeries({
           },
           xAxis: horizontal ? valueAxis : categoryAxis,
           yAxis: horizontal
-            ? { ...categoryAxis, axisLabel: { color: muted, interval: 0 } }
+            ? {
+                ...categoryAxis,
+                inverse: descending,
+                axisLabel: { color: muted, interval: 0 },
+              }
             : valueAxis,
           series: series.map((s) => ({
             type: s.line ? "line" : "bar",
@@ -88,7 +120,10 @@ export default function FinanceSeries({
             smooth: !!s.line,
             symbolSize: 4,
             barMaxWidth: 34,
-            itemStyle: { color: s.color, borderRadius: [3, 3, 0, 0] },
+            itemStyle: {
+              color: s.color,
+              borderRadius: horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0],
+            },
             data: s.signed
               ? s.values.map((v) => ({
                   value: v,
@@ -118,7 +153,7 @@ export default function FinanceSeries({
       theme.disconnect();
       chart.dispose();
     };
-  }, [labels, series, onSelect, horizontal]);
+  }, [labels, series, onSelect, horizontal, descending, dollars]);
   return (
     <div ref={ref} className="finance-series" role="img" aria-label={title} />
   );

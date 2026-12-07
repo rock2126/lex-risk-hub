@@ -81,10 +81,6 @@ const descriptions: Record<string, Description> = {
 };
 
 const liveDescriptions: Record<string, Description> = {
-  "hub-risk": [
-    "汇总 MT5 服务器的权益、余额、保证金和净敞口。平仓盈亏采用公司口径，正值表示公司盈利。",
-    "Review MT5 server equity, balance, margin and net exposure. Positive realised P&L means a company profit.",
-  ],
   "hub-nop": [
     "按品种核对快照中的多仓、空仓和净头寸，查看尚未抵消的敞口。",
     "Review long, short and net positions by symbol to identify outstanding exposure in the snapshot.",

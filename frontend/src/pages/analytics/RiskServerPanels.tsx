@@ -1,6 +1,8 @@
 import { Empty, Spin } from "antd";
 import type { Row } from "../../api/types";
 import { t } from "../../i18n/locale";
+import FinanceSeries from "./FinanceSeries";
+import "./riskMetrics.css";
 import { money } from "./Kpis";
 
 export function TurnoverRanking({
@@ -23,32 +25,30 @@ export function TurnoverRanking({
     .slice(0, 20);
   if (!ranked.length) return <Empty description={t("没有匹配的记录")} />;
   return (
-    <ol className="turnover-ranking">
-      {ranked.map(({ symbol, turnover }) => (
-        <li key={symbol}>
-          <span>{symbol}</span>
-          <span aria-hidden="true" className="turnover-track">
-            <i
-              style={{
-                width:
-                  (ranked[0].turnover
-                    ? (100 * turnover) / ranked[0].turnover
-                    : 0) + "%",
-              }}
-            />
-          </span>
-          <data
-            value={turnover}
-            title={turnover.toLocaleString("en-US", {
-              style: "currency",
-              currency: "USD",
-            })}
-          >
-            {money(turnover)}
-          </data>
-        </li>
-      ))}
-    </ol>
+    <>
+      <FinanceSeries
+        title={t("成交额前 20 品种")}
+        labels={ranked.map((r) => r.symbol)}
+        horizontal
+        descending
+        dollars
+        series={[
+          {
+            name: t("成交额(USD)"),
+            color: "#4f8cff",
+            values: ranked.map((r) => r.turnover),
+          },
+        ]}
+      />
+      <ol className="chart-data-list">
+        {ranked.map(({ symbol, turnover }) => (
+          <li key={symbol}>
+            <span>{symbol}</span>{" "}
+            <data value={turnover}>{money(turnover)}</data>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -61,7 +61,16 @@ export function ServerCards({ rows }: { rows: Row[] }) {
           typeof v === "number" ? v.toLocaleString("en-US") : "—";
         return (
           <article key={String(row.server)}>
-            <h3>{String(row.server)}</h3>
+            <h3>
+              {String(row.server)}
+              {row.connected != null && (
+                <i
+                  role="img"
+                  aria-label={t(row.connected ? "在线" : "离线")}
+                  data-online={Boolean(row.connected)}
+                />
+              )}
+            </h3>
             <dl>
               {Object.entries({
                 equity: "权益",
@@ -71,7 +80,13 @@ export function ServerCards({ rows }: { rows: Row[] }) {
               }).map(([key, label]) => (
                 <div key={key}>
                   <dt>{t(label)}</dt>
-                  <dd>
+                  <dd
+                    data-sign={
+                      key === "floatingProfit"
+                        ? Math.sign(Number(row[key]))
+                        : undefined
+                    }
+                  >
                     {typeof row[key] === "number" ? money(row[key]) : "—"}
                   </dd>
                 </div>
@@ -80,12 +95,14 @@ export function ServerCards({ rows }: { rows: Row[] }) {
                 <dt>{t("保证金水平")}</dt>
                 <dd>
                   {typeof row.marginLevel === "number"
-                    ? count(row.marginLevel) + "%"
+                    ? row.marginLevel.toLocaleString("en-US", {
+                        maximumFractionDigits: 1,
+                      }) + "%"
                     : "—"}
                 </dd>
               </div>
               <div>
-                <dt>{t("账户数 / 持仓数")}</dt>
+                <dt>{t("账户 / 持仓")}</dt>
                 <dd>
                   {count(row.accountCount)} / {count(row.openPositionCount)}
                 </dd>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Input, Select, Spin, Checkbox } from "antd";
+import { Button, Input, Select, Spin } from "antd";
 import { useResource } from "../../api/client";
 import TradingPageTitle from "../../components/TradingPageTitle";
 import ReportLayout from "../../components/ReportLayout";
@@ -16,6 +16,10 @@ import {
   currencySection,
   dailySection,
 } from "./liveTradeSections";
+import "./balanceReport.css";
+import "./dealerRisk.css";
+import { LiveRiskToolbar } from "./LiveRiskToolbar";
+import { LiveClosedReport } from "./LiveClosedReport";
 import { ledgerPresentation } from "./liveLedgerPanels";
 
 type Options = {
@@ -31,6 +35,10 @@ type Props = {
   alerts: boolean;
 } & ProfileAccess;
 export default function LiveLedgerWorkspace(props: Props) {
+  if (props.route === "hub-report") return <LiveClosedReport {...props} />;
+  return <LedgerPage {...props} />;
+}
+function LedgerPage(props: Props) {
   const dates = useResource<Options>("/mt5/country-analysis/options");
   return dates.data ? (
     <Workspace {...props} options={dates.data} />
@@ -52,7 +60,6 @@ function Workspace({
   const risk = route === "hub-risk",
     daily = route === "hub-daily",
     open = route === "hub-open",
-    closed = route === "hub-report",
     eod = route === "hub-eodpos";
   const initial = new URLSearchParams(search);
   const [from, setFrom] = useState(
@@ -68,7 +75,7 @@ function Workspace({
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [trendDays, setTrendDays] = useState(7);
-  const historical = risk || daily || closed;
+  const historical = risk || daily;
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: options.serverZone,
     year: "numeric",
@@ -87,6 +94,7 @@ function Workspace({
     book,
     assets,
     server,
+    today,
   });
   const { scope, loading, error, refresh } = data;
   const refreshRef = useRef(refresh);
@@ -101,40 +109,63 @@ function Workspace({
   function selectedSection(): LedgerSection {
     switch (route) {
       case "hub-risk":
-        return riskSection({ ...props, alerts, today });
+        return riskSection({
+          ...props,
+          alerts,
+          today,
+          trendDays,
+          setTrendDays,
+        });
       case "hub-currency":
-        return currencySection(props);
+        return currencySection({ ...props, onCurrency: (v) => setAssets([v]) });
       case "hub-daily":
         return dailySection(props);
       case "hub-eodpos":
         return eodSection(props);
       default:
-        return positionsSection({ ...props, open });
+        return positionsSection(props);
     }
   }
   const panels = selectedSection();
+  if (risk)
+    return (
+      <>
+        <div className="heading">
+          <TradingPageTitle route={route} />
+        </div>
+        <div className="panel">
+          <LiveRiskToolbar
+            data={data}
+            server={server}
+            groups={groups}
+            book={book}
+            auto={autoRefresh}
+            onServer={setServer}
+            onGroups={setGroups}
+            onBook={setBook}
+            onAuto={setAutoRefresh}
+          />
+          <Failure error={error} />
+          {loading ? (
+            <Spin />
+          ) : (
+            !error && (
+              <ReportLayout
+                cellHeight={23}
+                name="live-hub-risk"
+                panels={panels}
+              />
+            )
+          )}
+        </div>
+      </>
+    );
   return (
     <div className="balance-report dealer-risk">
-      <TradingPageTitle
-        route={route}
-        status={
-          risk &&
-          data.snapshot && (
-            <div className="risk-servers">
-              <strong>{t("服务器状态")}</strong>
-              <span>
-                {data.snapshot.name} · {t("快照时间")}{" "}
-                {data.snapshot.sourceAsOf
-                  ? new Date(data.snapshot.sourceAsOf).toLocaleString()
-                  : "—"}
-              </span>
-            </div>
-          )
-        }
-      />
+      <TradingPageTitle route={route} />
       <section className="panel balance-filters">
         <div className="balance-filter-line">
-          {historical && !risk && (
+          {historical && (
             <label>
               {t("开始日期")}
               <input
@@ -145,7 +176,7 @@ function Workspace({
               />
             </label>
           )}
-          {((historical && !risk) || eod) && (
+          {(historical || eod) && (
             <label>
               {t(eod ? "日切日期" : "结束日期")}
               <input
@@ -157,7 +188,7 @@ function Workspace({
               />
             </label>
           )}
-          {!risk && !daily && (
+          {!daily && (
             <label>
               {t("账户")}
               <Input
@@ -167,7 +198,7 @@ function Workspace({
               />
             </label>
           )}
-          {!risk && (
+          {
             <label>
               {t("品种")}
               <Select
@@ -182,8 +213,8 @@ function Workspace({
                 }))}
               />
             </label>
-          )}
-          {(risk || daily || open || route === "hub-currency") && (
+          }
+          {(daily || open || route === "hub-currency") && (
             <>
               <label>
                 {t("服务器")}
@@ -227,42 +258,12 @@ function Workspace({
               {...access}
             />
           )}
-          {risk && (
-            <>
-              <label>
-                {t("盈亏趋势")}
-                <select
-                  value={trendDays}
-                  onChange={(e) => setTrendDays(Number(e.target.value))}
-                >
-                  {[7, 14, 30].map((d) => (
-                    <option key={d} value={d}>
-                      {d}D
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Checkbox
-                checked={autoRefresh}
-                onChange={(e) => setAutoRefresh(e.target.checked)}
-              >
-                {t("自动刷新（每 1 分钟）")}
-              </Checkbox>
-            </>
-          )}
           <Button onClick={refresh}>
-            {t(risk ? "立即刷新" : historical || open || eod ? "查询" : "刷新")}
+            {t(historical || open || eod ? "查询" : "刷新")}
           </Button>
           <div ref={setToolbar} />
         </div>
         {daily && <p>{t("出入金按账户归集。品种筛选作用于成交。")}</p>}
-        {risk && (
-          <p>
-            {t(
-              "权益和敞口取当前快照。今日成交按券商交易日统计，A/B 成交额按当前路由试算。缺少日终估值或 LP 实绩的指标显示 —。",
-            )}
-          </p>
-        )}
         {eod && (
           <p>
             {t("按当前持仓逆推日切后的成交，日终估值缺失时仅展示方向和手数。")}
@@ -274,7 +275,7 @@ function Workspace({
         <Spin />
       ) : error ? null : (
         <ReportLayout
-          cellHeight={risk ? 23 : 46}
+          cellHeight={46}
           name={"live-" + route}
           toolbarTarget={toolbar}
           panels={panels}

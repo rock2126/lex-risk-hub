@@ -3,6 +3,7 @@ import { positionCell } from "./reportNumbers";
 import { ServerCards, TurnoverRanking } from "./RiskServerPanels";
 import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
 import { WarningOutlined, RiseOutlined } from "@ant-design/icons";
+import SymbolExposureChart from "./SymbolExposureChart";
 import RiskExceptions from "./RiskExceptions";
 import { Select, Tag } from "antd";
 import { useState } from "react";
@@ -75,12 +76,6 @@ export function useRiskPanels(
       bbook: totals.abBookB,
       settledLp: null,
     });
-  const ranked = [...(exposure.data?.rows ?? [])]
-    .sort(
-      (a, b) =>
-        Math.abs(Number(b.netNotional)) - Math.abs(Number(a.netNotional)),
-    )
-    .slice(0, 15);
   const panels: ReportPanel[] = [
     {
       id: "exceptions",
@@ -103,22 +98,7 @@ export function useRiskPanels(
       title: t("按品种净敞口（多服务器叠加）"),
       width: 6,
       height: 19,
-      content: (
-        <FinanceSeries
-          title={t("按品种净敞口（多服务器叠加）")}
-          labels={ranked.map((r) => String(r.symbol))}
-          series={[
-            {
-              name: t("净敞口 (USD)"),
-              values: ranked.map((r) =>
-                r.netNotional == null ? null : Number(r.netNotional),
-              ),
-              color: "#508bff",
-              signed: true,
-            },
-          ]}
-        />
-      ),
+      content: <SymbolExposureChart rows={exposure.data?.rows ?? []} />,
     },
     {
       id: "currency",
@@ -233,11 +213,10 @@ export function useRiskPanels(
     },
     {
       id: "turnover",
-      title: t("今日成交额前 20 个品种"),
-      subtitle: t("成交额（USD），从高到低"),
+      title: t("成交额前 20 品种"),
+      subtitle: t("今日成交额(USD) · 由大到小"),
       width: 12,
       height: 20,
-      fitSummary: true,
       content: exposure.error ? (
         <Failure error={exposure.error} retry={exposure.reload} />
       ) : (
@@ -250,6 +229,7 @@ export function useRiskPanels(
     {
       id: "servers",
       title: t("各服务器明细"),
+      subtitle: t("各 MT5 服务器权益与浮动"),
       width: 12,
       height: 17,
       fitSummary: true,

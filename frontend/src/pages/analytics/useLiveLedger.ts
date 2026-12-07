@@ -1,5 +1,5 @@
 import { useResource } from "../../api/client";
-import type { Row, Source } from "../../api/types";
+import type { Row } from "../../api/types";
 import type { LiquidityAccount } from "../Liquidity";
 import type { DealerFact } from "./liveDealer";
 import { grouped, currencyLegs, buckets, totals } from "./liveDealer";
@@ -28,6 +28,7 @@ export const accountFields = [
 ];
 
 interface LedgerQuery {
+  today: string;
   route: string;
   from: string;
   to: string;
@@ -51,6 +52,7 @@ export function useLiveLedger({
   historical,
   book,
   assets,
+  today,
   server,
 }: LedgerQuery) {
   const risk = route === "hub-risk",
@@ -74,7 +76,9 @@ export function useLiveLedger({
     eod && to ? "/mt5/dealer/eod?to=" + to : null,
   );
   const lp = useResource<LiquidityAccount[]>(risk ? "/liquidity" : null);
-  const sources = useResource<Source[]>(risk ? "/sources/options" : null);
+  const connections = useResource<
+    { name: string; connected: number | boolean }[]
+  >(risk ? "/sources/connections" : null);
   const exceptions = useResource<Row[]>(
     risk && alerts ? "/alerts/risk-exceptions" : null,
   );
@@ -89,7 +93,7 @@ export function useLiveLedger({
     closing,
     lp,
     exceptions,
-    sources,
+    connections,
     scope,
   ];
   const refresh = () => readers.forEach((r) => r.reload());
@@ -211,13 +215,23 @@ export function useLiveLedger({
       netDepositUsd: Number(r.depositUsd ?? 0) + Number(r.withdrawUsd ?? 0),
     }))
     .sort((a, b) => String(a.period).localeCompare(String(b.period)));
-  const detailQuery = new URLSearchParams({ from, to, login, symbol });
-  for (const g of groups) detailQuery.append("groups", g);
+  const todayFills = grouped(
+    trades.filter((r) => r.period === today),
+    ["symbol"],
+    executionFields,
+  );
+  const fillsBySymbol = new Map(todayFills.map((r) => [r.symbol, r]));
+  const riskExposure = symbolExposure.map((r) => ({
+    ...r,
+    closedPnl: fillsBySymbol.get(r.symbol)?.pnlUsd,
+    tradeVolumeUsd: fillsBySymbol.get(r.symbol)?.tradeVolumeUsd,
+  }));
   const loading = readers.some((r) => r.loading),
     error = readers.find((r) => r.error)?.error;
 
   return {
-    snapshot: sources.data?.find((s) => s.id === 103),
+    riskExposure,
+    connections: connections.data ?? [],
     exceptionRows: exceptions.data ?? [],
     assetOptions,
     scope,
@@ -232,7 +246,7 @@ export function useLiveLedger({
     currencies,
     cashFlows,
     days,
-    detailQuery,
+
     lp: lp.data ?? [],
     closing: (closing.data ?? []).filter(
       (r) => (!login || r.login === login) && (!symbol || r.symbol === symbol),

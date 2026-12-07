@@ -26,6 +26,7 @@ export async function verifyTradingCenter(page, origin, capture) {
     .map((r) => [r.symbol, r.tradeVolumeUsd])
     .sort(([a, va], [b, vb]) => vb - va || a.localeCompare(b))
     .slice(0, 20);
+  await item("turnover").locator("canvas").waitFor();
   const ranks = item("turnover").locator("li");
   await ranks.first().waitFor();
   assert.deepEqual(
@@ -105,7 +106,7 @@ export async function verifyTradingCenter(page, origin, capture) {
     new URLSearchParams(target.split("?")[1]).get("currency"),
   );
   await page.goBack();
-  await item("liquidity").locator('a[href="#/liquidity"]').click();
+  await item("liquidity").getByRole("link", { name: "流动性提供商 →" }).click();
   await page.locator('main[data-route="liquidity"] h1').waitFor();
   await page.goBack();
   await item("exposure")

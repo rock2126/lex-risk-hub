@@ -51,6 +51,7 @@ export const captions: Record<string, string> = {
   closedVolumeUsd: "平仓成交额 USD",
   clientPnlUsd: "客户已实现 USD",
   pnlUsd: "公司已实现 USD",
+  profitUsd: "盈亏(USD)",
   positionCount: "持仓笔数",
   tradeVolumeUsd: "成交额 USD",
   trades: "平仓笔数",

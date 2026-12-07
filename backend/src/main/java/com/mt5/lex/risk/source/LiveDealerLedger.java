@@ -152,6 +152,27 @@ FROM %2$s t %3$s WHERE t.Action IN(0,1)
         });
   }
 
+  @GetMapping("/closed-report")
+  public List<Map<String, Object>> closedReport(
+      @RequestParam LocalDateTime fromAt,
+      @RequestParam LocalDateTime toAt,
+      @RequestParam(defaultValue = "30") int lookbackDays) {
+    String server = server();
+    var rules = groupRules(routing.list());
+    var books = new HashMap<String, String>();
+    return db.read(
+        conn -> {
+          var rows = ClosedPositionHistory.rows(conn, fromAt, toAt, lookbackDays);
+          for (var row : rows) {
+            var group = Objects.toString(row.remove("groupName"), "");
+            row.put("group", group);
+            row.put("server", server);
+            row.put("book", books.computeIfAbsent(group, key -> groupBook(rules, server, key)));
+          }
+          return rows;
+        });
+  }
+
   @GetMapping("/gateway-fills")
   public List<Map<String, Object>> gateways(
       @RequestParam LocalDate from, @RequestParam LocalDate to) {
@@ -235,10 +256,14 @@ ORDER BY u.Login
         conn -> {
           var args = new ArrayList<Object>();
           var report = EndOfDayPositions.mt5(conn, new ReportDates(null, to), db.zone(), args);
-          var rows = TradingDatabase.rows(conn,
-              "SELECT e.*,u.Name name,u.Country country,g.Currency currency FROM (" + report.sql()
-                  + ") e LEFT JOIN mt5_users u ON u.Login=e.login LEFT JOIN mt5_groups g ON g.`Group`=u.`Group` ORDER BY e.login,e.symbol,e.positionId",
-              args.toArray());
+          var rows =
+              TradingDatabase.rows(
+                  conn,
+                  "SELECT e.*,u.Name name,u.Country country,g.Currency currency FROM ("
+                      + report.sql()
+                      + ") e LEFT JOIN mt5_users u ON u.Login=e.login LEFT JOIN mt5_groups g ON"
+                      + " g.`Group`=u.`Group` ORDER BY e.login,e.symbol,e.positionId",
+                  args.toArray());
           rows.forEach(row -> row.put("server", server));
           return rows;
         });

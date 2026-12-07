@@ -49,13 +49,11 @@ FROM report_row WHERE dataset='hub-risk' AND section_name='risk-status' ORDER BY
     long graceSeconds = Math.max(60, 3 * pollMillis / 1000);
     return jdbc.queryForList(
         """
-        SELECT s.name, CASE WHEN s.intake='mt5-quotes'
-          THEN EXISTS(SELECT 1 FROM native_quote_feed q WHERE q.id=1 AND q.state='STREAMING'
-              AND q.heartbeat >= UTC_TIMESTAMP(3)-INTERVAL 15 SECOND)
-          ELSE s.last_error IS NULL AND s.last_success_at >= UTC_TIMESTAMP(3)-INTERVAL ? SECOND
-          END AS connected
-        FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE
-        """
+SELECT s.name, COALESCE(s.last_error IS NULL
+  AND s.last_success_at >= UTC_TIMESTAMP(3)-INTERVAL ? SECOND, FALSE) AS connected
+FROM risk_source s
+WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='managed' AND s.platform='MT5'
+"""
             + CompanyVisibility.current().source("s.id")
             + " ORDER BY s.id",
         graceSeconds);
