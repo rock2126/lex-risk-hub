@@ -5,30 +5,19 @@ import { t } from "../i18n/locale";
 import { positionFields } from "./analytics/reportNumbers";
 import { eodColumns } from "./analytics/endOfDayCells";
 import SectionView from "../components/ReportSection";
-import { Empty, Spin, Tag } from "antd";
-import { lazy, Suspense } from "react";
+import { Empty, Tag } from "antd";
 import { useResource } from "../api/client";
 import type { Section } from "../api/types";
 import { Failure } from "../components/Results";
 
-const ClientLookup = lazy(() => import("./analytics/ClientLookup"));
-const BoardsOverview = lazy(() => import("./analytics/BoardsOverview"));
-const NopOverview = lazy(() => import("./analytics/NopOverview"));
-const SymbolOverview = lazy(() =>
-  import("./analytics/ExposureOverview").then((m) => ({
-    default: m.SymbolOverview,
-  })),
-);
-const CurrencyOverview = lazy(() =>
-  import("./analytics/ExposureOverview").then((m) => ({
-    default: m.CurrencyOverview,
-  })),
-);
-const DailyOverview = lazy(() => import("./analytics/DailyOverview"));
-const RiskSummary = lazy(() => import("./RiskSummary"));
-const EndOfDay = lazy(() =>
-  import("./analytics/LedgerReports").then((m) => ({ default: m.EndOfDay })),
-);
+import ClientLookup from "./analytics/ClientLookup";
+import BoardsOverview from "./analytics/BoardsOverview";
+import NopOverview from "./analytics/NopOverview";
+import { CurrencyOverview, SymbolOverview } from "./analytics/ExposureOverview";
+import DailyOverview from "./analytics/DailyOverview";
+import RiskSummary from "./RiskSummary";
+import { EndOfDay } from "./analytics/LedgerReports";
+
 const overviews: Record<string, () => React.ReactNode> = {
   "hub-risk": () => <RiskSummary />,
   "hub-daily": () => <DailyOverview />,
@@ -95,23 +84,17 @@ export default function Reports({
       {active ? (
         <div className={dataset === "hub-eodpos" ? "eod-workspace" : "panel"}>
           {section === "lookup" ? (
-            <Suspense fallback={<Spin />}>
-              <ClientLookup search={search} />
-            </Suspense>
+            <ClientLookup search={search} />
           ) : section === "routing" ? (
             <Routing editable={editRouting} />
           ) : section === "overview" && overviews[dataset] ? (
-            <Suspense fallback={<Spin />}>
-              {dataset === "hub-currency" ? (
-                <CurrencyOverview search={search} />
-              ) : (
-                overviews[dataset]()
-              )}
-            </Suspense>
+            dataset === "hub-currency" ? (
+              <CurrencyOverview search={search} />
+            ) : (
+              overviews[dataset]()
+            )
           ) : dataset === "hub-eodpos" && active.name === "rows" ? (
-            <Suspense fallback={<Spin />}>
-              <EndOfDay section={active} />
-            </Suspense>
+            <EndOfDay section={active} />
           ) : (
             <SectionView
               key={active.name}

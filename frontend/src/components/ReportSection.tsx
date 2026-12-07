@@ -9,25 +9,17 @@ import {
   eodColumns,
 } from "../pages/analytics/endOfDayCells";
 import { t } from "../i18n/locale";
-import { Button, Form, Input, Pagination, Select, Space, Spin } from "antd";
+import { Button, Form, Input, Pagination, Select, Space } from "antd";
 import { DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { apiUrl } from "../api/mode";
 import { useResource } from "../api/client";
 import type { Section, Page, Row } from "../api/types";
 
 import ReportChart from "./ReportChart";
 import { accountPage, Failure, ResultTable } from "./Results";
-const PositionBoard = lazy(() =>
-  import("../pages/analytics/PositionBoard").then((m) => ({
-    default: m.PositionBoard,
-  })),
-);
-const LedgerBoard = lazy(() =>
-  import("../pages/analytics/PositionBoard").then((m) => ({
-    default: m.LedgerBoard,
-  })),
-);
+import { PositionBoard, LedgerBoard } from "../pages/analytics/PositionBoard";
+
 const keys: Record<string, string[]> = {
   server: ["server", "platform"],
   login: ["login"],
@@ -418,13 +410,9 @@ export default function SectionView({
     <>
       {!eod && formView}
       {tradeBoard ? (
-        <Suspense fallback={<Spin />}>
-          <PositionBoard {...boardProps} />
-        </Suspense>
+        <PositionBoard {...boardProps} />
       ) : ledgerBoard ? (
-        <Suspense fallback={<Spin />}>
-          <LedgerBoard {...boardProps} enabled={enabled} />
-        </Suspense>
+        <LedgerBoard {...boardProps} enabled={enabled} />
       ) : (
         <>
           <ReportChart

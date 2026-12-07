@@ -237,3 +237,25 @@ main[data-route="hub-account"] .lookup-label + p {
   color: var(--muted);
   font-size: 13px;
 }
+
+.trading-request-status {
+  position: sticky;
+  top: 64px;
+  z-index: 5;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.trading-request-status > span {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}

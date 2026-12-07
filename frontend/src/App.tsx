@@ -7,6 +7,7 @@ import NopOverview from "./pages/analytics/NopOverview";
 import ClientOverview from "./pages/analytics/ClientOverview";
 import type { Rule, RuleSchema } from "./api/types";
 import { Failure, TradingReportContext } from "./components/Results";
+import TradingPageRequests from "./components/TradingPageRequests";
 import Brand from "./components/Brand";
 import RuleFamilyNavigation from "./components/RuleFamilyNavigation";
 
@@ -529,7 +530,11 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         </header>
         <main data-route={route}>
           <TradingReportContext.Provider value={areaFor(route) === "hub"}>
-            {page}
+            {areaFor(route) === "hub" ? (
+              <TradingPageRequests key={route}>{page}</TradingPageRequests>
+            ) : (
+              page
+            )}
           </TradingReportContext.Provider>
         </main>
       </div>

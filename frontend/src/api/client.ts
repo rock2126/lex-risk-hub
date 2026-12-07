@@ -1,6 +1,16 @@
 import { t } from "../i18n/locale";
 import { apiUrl } from "./mode";
-import { useCallback, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+
+export const RequestActivity = createContext<((delta: 1 | -1) => void) | null>(
+  null,
+);
 
 export class ApiError extends Error {
   constructor(
@@ -62,6 +72,7 @@ export async function write<T>(path: string, method: string, data?: unknown) {
 }
 
 export function useResource<T>(path: string | null) {
+  const activity = useContext(RequestActivity);
   const [version, setVersion] = useState(0);
   const [state, setState] = useState<{
     path?: string;
@@ -81,6 +92,7 @@ export function useResource<T>(path: string | null) {
         ? { ...prev, error: undefined }
         : { path, loading: true },
     );
+    activity?.(1);
     get<T>(path, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted)
@@ -96,9 +108,10 @@ export function useResource<T>(path: string | null) {
               ? { ...prev, loading: false }
               : { path, loading: false, error: error.message },
           );
-      });
+      })
+      .finally(() => activity?.(-1));
     return () => controller.abort();
-  }, [path, version]);
+  }, [path, version, activity]);
   // A new query must never present the previous query as its result.
   return state.path === (path ?? undefined)
     ? { ...state, reload }
