@@ -39,8 +39,6 @@
 
 个人资料保存显示名、告警弹窗和提示音选项。登录页和工作台可切换中文和 English。
 
-页面、布局和行为的对照记录见 [原型迁移核对](docs/rewrite-parity.md)。
-
 ## Demo 和 Live
 
 左下角的「数据模式」选择器对当前标签页生效。可用 `/?mode=live#/dashboard` 直接打开 Live。API 通过查询参数 `mode=demo` 或 `mode=live` 选择工作区，省略时进入 Demo。规则、告警队列、告警推送、处置、品种分类、筛选方案和审计均按模式隔离。原型中来源编号缺失的历史告警归入 Demo。
@@ -48,7 +46,8 @@
 | 数据 | 读取来源 | 在工作台中的用途 |
 | --- | --- | --- |
 | Demo | 原型快照、规则、告警和报表 | 分页、筛选、明细、CSV、成交重算、规则编辑和事件回放 |
-| Live · MT5 | MT5 快照库 | 当前账户、持仓、挂单、成交、余额类流水、品种、资产敞口和聚合报表 |
+| Live · MT5 快照 | MT5 SQL 快照库 | 当前账户、持仓、挂单、成交、余额类流水、品种、资产敞口和聚合报表 |
+| Live · MT5 行情 | 风控后端连接券商 MT5 服务器 | 最新 Bid/Ask、报价中断（规则 6）和价格波动（规则 11） |
 | 风控状态 | LEX 自有 MySQL | 结构初始化、规则版本、告警与证据、审计、采集游标、当前状态和规则计算所需的历史 |
 
 顶栏显示告警推送连接状态、主题按钮和中英文语言入口。规则类型、规则名称及触发条件旁的问号支持悬停、点击和键盘查看，配置说明使用当前参数。
@@ -74,13 +73,24 @@
 | `LEX_ADMIN_USER`、`LEX_ADMIN_PASSWORD`、`LEX_VIEWER_PASSWORD` | 独立管理员与可选只读用户。生产通过 HTTPS 使用 Secure 会话 Cookie |
 | `LEX_DEMO_FILE` | 可选原型数据包路径。省略后仍可独立运行 Live |
 
-本机 DBCode 配置名为 `trader_cfd-local-13307`。从宿主机启动 Java 时，快照 JDBC 地址为 `jdbc:mysql://127.0.0.1:13307/mt5_sync_table`。13307 属于本地 SSH 转发，容器需要能从自身网络到达该隧道。该交易源登记的时区是 `Europe/Helsinki`。正式风控库准备好后，将主 JDBC 配置指向独立的空 MySQL schema，再启动服务初始化结构。需要保留历史时先迁移现有风控库。
-
-本机的 `data/live.env` 连接 DBCode 对应的 MT5 快照库，使用只读事务。生产环境请配置只读数据库账号。
+将快照 JDBC 地址和交易服务器时区配置在部署环境中。通过 SSH 转发读取快照时，API 容器需要能从自身网络访问转发端口。
 
 MT5 快照通过独立只读连接池和一致性事务读取。`VolumeExt` 按一亿换算为手数，账户号、订单号和成交号以字符串返回。首次采集建立当前状态和每张年度成交表的 Deal 游标。报表可查询源库保留的全部成交，风控历史窗口则从接入后开始积累。净值回撤和持续保证金规则在启用后积累对应账户的采样窗口。增量读取假设源端按递增 Deal 编号发布成交。采集失败保留上次成功状态，告警和游标在风控库的同一事务提交。页面分别显示读取时间与最近的成交或持仓更新时间。
 
-MT5 SQL 快照支持身份关联、休眠历史与规则 79。规则 79 按券商日、成交方向及精度比较历史订单 PriceOrder 与成交 Price，以其他账户的滑点中位数为基准，按账户统计偏离。原始终端请求价未保存在此字段。实时 Tick 中断和波动率由原生 MT5 行情源评估。
+MT5 SQL 快照支持身份关联、休眠历史与规则 79。规则 79 按券商日、成交方向及精度比较历史订单 PriceOrder 与成交 Price，以其他账户的滑点中位数为基准，按账户统计偏离。原始终端请求价未保存在此字段。
+
+### MT5 实时行情
+
+风控后端的 [NativeQuotes](backend/src/main/java/com/mt5/lex/risk/source/NativeQuotes.java) 使用随 API 镜像打包的 MT5 客户端连接券商。在 `data/live.env` 或 `make deploy ENV_FILE=…` 指定的文件中配置以下变量，字段示例见 [.env.example](.env.example)。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `LEX_MT5_QUOTE_HOST`、`LEX_MT5_QUOTE_PORT` | 券商连接地址和端口。主机留空时跳过行情采集 |
+| `LEX_MT5_QUOTE_SERVER`、`LEX_MT5_QUOTE_LOGIN`、`LEX_MT5_QUOTE_PASSWORD` | 服务器全名、登录号和只读密码。连接后校验服务器名称和账号 |
+| `LEX_MT5_QUOTE_SOURCE_ID` | 行情来源编号，默认 `105`。切换券商服务器时使用新的未占用编号，使历史告警保留原来源 |
+| `LEX_MT5_QUOTE_SYMBOLS` | 填写券商品种名，用逗号分隔。也可显式填写 `@snapshot`，从已配置的快照库 `mt5_symbols` 表读取候选品种 |
+
+两种订阅方式都只采集券商目录中存在且点值为有限正数的品种。至少一个品种订阅成功并收到报价后，可在 Live 的「实时数据源」打开 `MT5 Quotes · <服务器全名>` 查看最新报价。规则 6 在连接有效且处于该品种报价时段时计算报价中断秒数。规则 11 计算同一连接内指定时间窗口的最高 Bid 与最低 Bid 之差。
 
 ## 开发与验证
 
@@ -136,9 +146,3 @@ python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
 告警的在线保留期限按 Demo 和 Live 分别设置。期限从风控库接收告警时计算，过期后从日常队列、报表、推送和待投递任务中排除。调整期限可以恢复历史查询，原始审计记录会保留。为支持原型验收，导入的固定 Demo 告警长期可见。
 
 真实成交回放验收运行 `python3 tools/verify.py --portable --replay-live data/verification/live-risk-replay.json`。它从本机已部署的 Live 读取真实开仓成交，只在这次新建的隔离库设置测试阈值，并核对生成的告警、事件证据和重放结果。
-
-### 原生 MT5 行情
-
-Live 来源 105 使用 VTS 的 `trade-quote-mt5` 客户端直连券商，按 `LEX_MT5_QUOTE_SYMBOLS=@snapshot` 订阅 MT5 SQL 目录和终端目录中名称完全一致且点值有效的品种，也可配置逗号分隔的明确名单。把主机、端口、服务器全名、登录号和只读密码配置在 `data/live.env`（变量见 `.env.example`）。登录后核对服务器和账号，使用券商点值、报价时段和服务器时差。规则 6 仅在已连接且处于报价时段时计算未收到报价的秒数，规则 11 在同一连接的逐笔 Bid 上计算时间窗口内的最高最低差。最新报价可在“实时数据源”打开该来源查看。原始交易请求价需要交易侧数据。
-
-MT5 的 TCP 连接、认证、首次同步、行情订阅和逐笔解码由风控 backend 编译，源码位于 `backend/src/main/java/org/trade/market/mt5`。本次移植对应 VTS 的 `trade-quote-mt5` 提交 `6caed60a`。Linux 运行组件位于 `backend/native/mt5-worker`，构建 `lex-risk-api` 时随镜像打包并按架构选择。运行 `python3 tools/deploy.py` 后可在来源 105 查看最新报价。自定义运行组件可通过 Compose 覆盖文件只读挂载到 `/app/native/mt5-worker`。

@@ -1,5 +1,7 @@
 # python-mt5-connect
 
+本工程独立部署，供调用 MT5 Manager API 的客户端使用。风控工作台的 Compose 部署由 Java 后端直接采集券商行情，来源编号和订阅品种见[工作台 MT5 实时行情配置](../../README.md#mt5-实时行情)。
+
 gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供：
 
 - **用户管理** - 创建/更新用户、密码管理
