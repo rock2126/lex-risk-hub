@@ -31,7 +31,7 @@ baseEnvironments:
 # MT5 连接配置
 - name: MT5_ACCESS_SERVER
   # value: "access.mt5.decodefx.org"
-  value: "mt5-jp-2.dc.decodefx.org"
+  value: "18.168.121.195"
 - name: MANAGER_LOGIN
   value: ""
 - name: MANAGER_PASSWORD
