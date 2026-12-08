@@ -38,7 +38,9 @@ public class NativeQuotes {
   private final JdbcTemplate jdbc;
   private final RiskEngine engine;
   private final com.mt5.lex.risk.rules.LiveRuleTemplates templates;
-  public static final long SOURCE = 105;
+  // A broker change gets a new source ID so historical alerts keep their original identity.
+  public static final long SOURCE =
+      Long.parseLong(System.getenv().getOrDefault("LEX_MT5_QUOTE_SOURCE_ID", "105"));
   private volatile ZoneOffset zone;
   private final String owner = UUID.randomUUID().toString();
   private final AtomicLong sequence = new AtomicLong();

@@ -16,8 +16,7 @@ public class LiveRuleTemplates {
   private final JsonValues json;
   private final List<SourceAdapter> feeds;
 
-  public LiveRuleTemplates(
-      JdbcTemplate jdbc, JsonValues json, List<SourceAdapter> feeds) {
+  public LiveRuleTemplates(JdbcTemplate jdbc, JsonValues json, List<SourceAdapter> feeds) {
     this.jdbc = jdbc;
     this.json = json;
     this.feeds = feeds;
@@ -65,22 +64,26 @@ public class LiveRuleTemplates {
 
   @Transactional
   public void provisionNative(String server) {
+    long source = com.mt5.lex.risk.source.NativeQuotes.SOURCE;
     String name = "MT5 Quotes · " + server;
     jdbc.update(
         "INSERT IGNORE INTO risk_source(id,name,platform,mode,intake)"
-            + " VALUES(105,?,'MT5','LIVE','mt5-quotes')",
+            + " VALUES(?,?,'MT5','LIVE','mt5-quotes')",
+        source,
         name);
     var identity =
         jdbc.queryForObject(
-            "SELECT name FROM risk_source WHERE id=105 AND intake='mt5-quotes' FOR UPDATE",
-            String.class);
+            "SELECT name FROM risk_source WHERE id=? AND intake='mt5-quotes' FOR UPDATE",
+            String.class,
+            source);
     if (!name.equals(identity)) throw new IllegalStateException("Quote source identity mismatch");
     for (int type : List.of(6, 11)) {
       if (Boolean.TRUE.equals(
           jdbc.queryForObject(
-              "SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=105 AND"
+              "SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=? AND"
                   + " template_id=?)",
               Boolean.class,
+              source,
               type))) continue;
       var schema =
           json.parse(
@@ -90,7 +93,7 @@ public class LiveRuleTemplates {
           com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
               .objectNode()
               .put("type", type)
-              .put("dataSourceId", 105)
+              .put("dataSourceId", source)
               .put("name", schema.path("nameZh").asText())
               .put("priority", "high")
               .put("enabled", true)
@@ -102,7 +105,8 @@ public class LiveRuleTemplates {
       long id = RuleDefinition.insert(jdbc, rule);
       jdbc.update(
           "INSERT INTO live_rule_template(source_id,template_id,template_revision,rule_id)"
-              + " VALUES(105,?,1,?)",
+              + " VALUES(?,?,1,?)",
+          source,
           type,
           id);
       jdbc.update(

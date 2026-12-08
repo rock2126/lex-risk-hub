@@ -88,7 +88,7 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='managed' AND s.platform='MT5
                 "SELECT partition_name AS partitionName,CAST(last_deal AS CHAR) AS"
                     + " lastDeal,CAST(through_deal AS CHAR) AS throughDeal,complete FROM"
                     + " mt5_history_cursor ORDER BY partition_name"));
-      if (id == 105) {
+      if (id == NativeQuotes.SOURCE) {
         var states =
             jdbc.queryForList(
                 "SELECT state,heartbeat,heartbeat>=UTC_TIMESTAMP(3)-INTERVAL 15 SECOND AS"
@@ -100,12 +100,13 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='managed' AND s.platform='MT5
                   """
 SELECT s.symbol,s.state,MAX(t.broker_ms) AS lastTickMs
 FROM native_quote_subscription s JOIN native_quote_feed f ON f.generation=s.generation AND f.id=1
-LEFT JOIN engine_inventory i ON i.source_id=105 AND i.kind='tick' AND i.item_key=s.symbol
+LEFT JOIN engine_inventory i ON i.source_id=? AND i.kind='tick' AND i.item_key=s.symbol
 LEFT JOIN native_quote_tick t ON t.generation=f.generation
   AND t.seq=CAST(SUBSTRING_INDEX(i.payload->>'$.eventId',':',-1) AS UNSIGNED) AND t.symbol=s.symbol
   AND SUBSTRING_INDEX(SUBSTRING_INDEX(i.payload->>'$.eventId',':',2),':',-1)=f.generation
 GROUP BY s.symbol,s.state ORDER BY s.symbol
-""");
+""",
+                  id);
           states.get(0).put("symbols", symbols);
           row.put("quoteFeed", states.get(0));
           if (!"STREAMING".equals(states.get(0).get("state")))
@@ -118,7 +119,7 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
       row.put(
           "configured",
           "api".equals(row.get("intake"))
-              || id == 105 && !quoteHost.isBlank()
+              || id == NativeQuotes.SOURCE && !quoteHost.isBlank()
               || adapters.stream().anyMatch(a -> a.sourceId() == id && a.configured()));
     }
     return records;
@@ -132,7 +133,8 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
     mode.requireSource(source);
     if (page < 1 || size < 1 || size > 200)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
-    String table = source == 103 || source == 105 ? "engine_inventory" : "source_snapshot";
+    String table =
+        source == 103 || source == NativeQuotes.SOURCE ? "engine_inventory" : "source_snapshot";
     var rows =
         jdbc.query(
             "SELECT kind,payload FROM "

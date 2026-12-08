@@ -10,7 +10,7 @@ public final class SourceRequirements {
   private SourceRequirements() {}
 
   public static Map<Integer, String> missing(long source) {
-    if (source == 105) {
+    if (source == com.mt5.lex.risk.source.NativeQuotes.SOURCE || source == 105) {
       var missing = new java.util.LinkedHashMap<Integer, String>();
       for (int type :
           java.util.List.of(

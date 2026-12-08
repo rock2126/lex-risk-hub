@@ -123,7 +123,7 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                         })
                     .toList();
               }));
-    if (source == 105)
+    if (source == NativeQuotes.SOURCE)
       return new Catalog(
           "native",
           jdbc.query(

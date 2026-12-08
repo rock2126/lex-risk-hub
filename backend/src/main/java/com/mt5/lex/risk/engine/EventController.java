@@ -26,7 +26,7 @@ public class EventController {
   @PostMapping("/{source}/events")
   public RiskEngine.Result events(@PathVariable long source, @RequestBody List<ObjectNode> events) {
     mode.requireSource(source);
-    if (source == 103 || source == 105)
+    if (source == 103 || source == 105 || source == com.mt5.lex.risk.source.NativeQuotes.SOURCE)
       throw new ResponseStatusException(
           HttpStatus.METHOD_NOT_ALLOWED, "MT5 events are collected by the managed source");
     try {
@@ -55,7 +55,7 @@ public class EventController {
     var live =
         jdbc.queryForList(
             """
-SELECT s.id FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE AND s.id NOT IN (103,105)
+SELECT s.id FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE AND s.id <> 103 AND s.intake <> 'mt5-quotes'
 AND EXISTS(SELECT 1 FROM engine_inventory i WHERE i.source_id=s.id)
 AND EXISTS(SELECT 1 FROM risk_rule r WHERE r.source_id=s.id AND r.enabled=true)
 """,
