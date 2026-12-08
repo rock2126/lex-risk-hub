@@ -1,4 +1,4 @@
-# LEX 风控工作台
+# lex-risk-hub · LEX 风控工作台
 
 项目由独立的 Java 17 / Spring Boot API 和 React / TypeScript 管理端组成。风控状态存入 MySQL 8。前端通过同源的 `/api` 调用服务，开发环境由 Vite 代理，容器环境由 Nginx 代理。
 
