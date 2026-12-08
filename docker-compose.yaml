@@ -16,6 +16,9 @@ services:
       retries: 45
     restart: unless-stopped
   api:
+    env_file:
+      - path: ${LEX_MT5_REFERENCE_ENV_FILE:-/dev/null}
+        required: false
     image: lex-risk-api
     deploy:
       replicas: ${LEX_API_REPLICAS:-1}

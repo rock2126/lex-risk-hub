@@ -39,7 +39,9 @@ public class RuleController {
   @GetMapping("/schemas")
   public List<JsonNode> schemas() {
     return jdbc.query(
-        "SELECT definition FROM rule_schema ORDER BY rule_type",
+        "SELECT definition FROM rule_schema "
+            + ("LIVE".equals(mode.name()) ? "" : "WHERE rule_type<>80 ")
+            + "ORDER BY rule_type",
         (rs, i) -> json.parse(rs.getString(1)));
   }
 

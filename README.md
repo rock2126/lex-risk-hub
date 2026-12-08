@@ -148,3 +148,7 @@ python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
 告警的在线保留期限按 Demo 和 Live 分别设置。期限从风控库接收告警时计算，过期后从日常队列、报表、推送和待投递任务中排除。调整期限可以恢复历史查询，原始审计记录会保留。为支持原型验收，导入的固定 Demo 告警长期可见。
 
 真实成交回放验收运行 `python3 tools/verify.py --portable --replay-live data/verification/live-risk-replay.json`。它从本机已部署的 Live 读取真实开仓成交，只在这次新建的隔离库设置测试阈值，并核对生成的告警、事件证据和重放结果。
+
+Live 规则 80 比较主行情与 Vantage 参考源（来源 105）的同名、同报价币种合约。主行情批次到达时，系统比较两侧最新中间价，偏离基点为（主中间价 − 参考中间价）÷ 参考中间价 × 10,000。阈值、报价有效期和最大时间差可在规则卡片编辑。告警证据包含两侧买卖价、时间和 Tick 编号。
+
+在 Compose 环境中将 `LEX_MT5_REFERENCE_ENV_FILE` 指向本机受保护的环境文件，设置 `LEX_MT5_REFERENCE_HOST`、`PORT`、`LOGIN`、`PASSWORD`、`SERVER`、`SYMBOLS`（各键均使用 `LEX_MT5_REFERENCE_` 前缀）。主源和参考源使用不同来源编号。参考源的 `SYMBOLS=@snapshot` 会订阅终端可用的 SQL 目录合约。

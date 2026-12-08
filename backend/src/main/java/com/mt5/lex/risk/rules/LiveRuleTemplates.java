@@ -63,8 +63,7 @@ public class LiveRuleTemplates {
   }
 
   @Transactional
-  public void provisionNative(String server) {
-    long source = com.mt5.lex.risk.source.NativeQuotes.SOURCE;
+  public void provisionNative(long source, String server, boolean reference, boolean compare) {
     String name = "MT5 Quotes · " + server;
     jdbc.update(
         "INSERT IGNORE INTO risk_source(id,name,platform,mode,intake)"
@@ -77,7 +76,8 @@ public class LiveRuleTemplates {
             String.class,
             source);
     if (!name.equals(identity)) throw new IllegalStateException("Quote source identity mismatch");
-    for (int type : List.of(6, 11)) {
+    if (reference) return;
+    for (int type : compare ? List.of(6, 11, 80) : List.of(6, 11)) {
       if (Boolean.TRUE.equals(
           jdbc.queryForObject(
               "SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=? AND"

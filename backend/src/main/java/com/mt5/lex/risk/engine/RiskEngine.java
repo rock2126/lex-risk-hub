@@ -199,17 +199,18 @@ VALUES(?,?,?,?,?,?,?,?)
 
   @Transactional
   public boolean nativeQuotes(
+      long source,
+      int feedId,
       String owner,
       String generation,
       int subscribed,
       List<NativeQuotes.Tick> batch,
       List<NativeQuotes.Watch> watches,
       Instant now) {
-    long source = NativeQuotes.SOURCE;
     if (!lockSource(source)) return false;
     if (!owner.equals(
         jdbc.queryForObject(
-            "SELECT owner FROM native_quote_feed WHERE id=1 FOR UPDATE", String.class)))
+            "SELECT owner FROM native_quote_feed WHERE id=? FOR UPDATE", String.class, feedId)))
       return false;
     var active = rules(source);
     var latest = new LinkedHashMap<String, MarketEvent>();
@@ -224,6 +225,7 @@ VALUES(?,?,?,?,?,?,?,?)
               .put("timeUtc", tick.broker().toString())
               .put("receivedUtc", tick.received().toString())
               .put("point", tick.point())
+              .put("quoteCurrency", tick.currency())
               .put("bid", tick.bid())
               .put("ask", tick.ask());
       var event = MarketEvent.from(node);
@@ -252,7 +254,9 @@ VALUES(?,?,?,?,?,?,?,?)
                 .put("kind", "clock")
                 .put("timeUtc", now.toString()));
     for (var rule : active) {
-      if (rule.type() == 6) {
+      if (rule.type() == 80 && feedId == 1 && !latest.isEmpty()) {
+        compareQuotes(rule, latest, now);
+      } else if (rule.type() == 6) {
         for (var watch : watches) {
           var since = watch.silenceStart();
           var data =
@@ -302,13 +306,14 @@ VALUES(?,?,?,?,?,?,?,?)
     jdbc.update(
         """
 UPDATE native_quote_feed SET state=IF(?=0 AND (generation<>? OR state='WAITING_TICK'),'WAITING_TICK','STREAMING'),generation=?,
-heartbeat=UTC_TIMESTAMP(3),subscribed=?,tick_count=tick_count+? WHERE id=1
+heartbeat=UTC_TIMESTAMP(3),subscribed=?,tick_count=tick_count+? WHERE id=?
 """,
         batch.size(),
         generation,
         generation,
         subscribed,
-        batch.size());
+        batch.size(),
+        feedId);
     jdbc.update(
         """
 UPDATE risk_source SET last_success_at=UTC_TIMESTAMP(3),last_error=NULL,
@@ -321,6 +326,43 @@ source_as_of=COALESCE(GREATEST(COALESCE(source_as_of,'1970-01-01'),?),source_as_
             .orElse(null),
         source);
     return true;
+  }
+
+  private void compareQuotes(Config rule, Map<String, MarketEvent> primary, Instant now) {
+    // Use only quotes from the current reference connection. The primary events originate
+    // from the connection whose lease was checked in this transaction.
+    var references =
+        jdbc.query(
+            """
+SELECT i.payload FROM native_quote_feed f JOIN risk_source s ON s.id=? AND s.active
+JOIN engine_inventory i ON i.source_id=s.id AND i.kind='tick'
+WHERE f.id=2 AND f.state='STREAMING' AND f.heartbeat>=UTC_TIMESTAMP(3)-INTERVAL 15 SECOND
+  AND i.payload->>'$.eventId' LIKE CONCAT('quote:',f.generation,':%')
+""",
+            (rs, n) -> MarketEvent.from((ObjectNode) json.parse(rs.getString(1))),
+            NativeQuotes.REFERENCE);
+    var params = rule.data().path("params");
+    for (var ref : references) {
+      var quote = primary.get(ref.symbol());
+      if (quote == null
+          || !RuleScope.matches(rule.data(), quote, false)
+          || !QuoteComparison.comparable(
+              quote, ref, now, params.path("maxAgeSec").asInt(), params.path("maxSkewMs").asInt()))
+        continue;
+      double bps = QuoteComparison.deviationBps(quote, ref);
+      if (Math.abs(bps) < params.path("deviationBps").asDouble()) continue;
+      var data = quote.data().deepCopy();
+      data.put("primarySourceId", NativeQuotes.SOURCE)
+          .put("referenceSourceId", NativeQuotes.REFERENCE);
+      data.set("referenceQuote", ref.data());
+      data.put("primaryMid", QuoteComparison.mid(quote))
+          .put("referenceMid", QuoteComparison.mid(ref));
+      report(
+          NativeQuotes.SOURCE,
+          rule,
+          now,
+          new RuleWindow.Hit(quote.symbol(), bps, MarketEvent.from(data), "行情中间价偏离 (bp)"));
+    }
   }
 
   private record QuoteRange(int count, double low, double high) {}
@@ -838,12 +880,13 @@ ON DUPLICATE KEY UPDATE revision=VALUES(revision),evaluated_at=VALUES(evaluated_
             dimension);
     int count = 0;
     String metric = Double.toString(hit.value());
+    String reminderMetric = metric;
     int cooldown = rule.data().path("reportIntervalSec").asInt();
     String cycle = null;
     if (rule.type() == 6) {
-      metric = hit.evidence().time().toString();
+      reminderMetric = hit.evidence().time().toString();
       int escalate = rule.data().path("params").path("escalateSec").asInt();
-      if (escalate == 0) cycle = metric;
+      if (escalate == 0) cycle = reminderMetric;
       cooldown = Math.max(cooldown, escalate);
     }
     if (rule.type() == 7)
@@ -853,8 +896,8 @@ ON DUPLICATE KEY UPDATE revision=VALUES(revision),evaluated_at=VALUES(evaluated_
       var old = states.get(0);
       if (cycle != null && cycle.equals(old.cycle())) return false;
       if (time.isBefore(old.sentAt().plusSeconds(cooldown))) return false;
-      if (!rule.data().path("resetOnValueChange").asBoolean() || metric.equals(old.metric()))
-        count = old.count();
+      if (!rule.data().path("resetOnValueChange").asBoolean()
+          || reminderMetric.equals(old.metric())) count = old.count();
       int limit = rule.data().path("maxRemindCount").asInt();
       if (limit > 0 && count >= limit) return false;
     }
@@ -875,8 +918,11 @@ VALUES(?,?,?,'pending',?,?,?,?,?,?,(SELECT mode FROM risk_source WHERE id=?))
         rule.id(),
         rule.type(),
         rule.priority(),
-        rule.type() == 11 ? TradeRules.quoteSummary(rule.name(), rule.data(), hit)
-            : rule.name() + " · " + hit.reason() + " " + metric,
+        switch (rule.type()) {
+          case 6 -> rule.name() + " · " + hit.evidence().symbol() + " 已连续 " + metric + " 秒未收到报价";
+          case 11 -> TradeRules.quoteSummary(rule.name(), rule.data(), hit);
+          default -> rule.name() + " · " + hit.reason() + " " + metric;
+        },
         hit.evidence().login(),
         hit.evidence().symbol(),
         Timestamp.from(time),
@@ -901,7 +947,7 @@ ON DUPLICATE KEY UPDATE sent_at=VALUES(sent_at),sent_count=VALUES(sent_count),me
         dimension,
         Timestamp.from(time),
         count + 1,
-        metric,
+        reminderMetric,
         cycle);
     return true;
   }

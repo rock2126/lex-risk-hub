@@ -123,21 +123,33 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                         })
                     .toList();
               }));
-    if (source == NativeQuotes.SOURCE)
+    if ("mt5-quotes".equals(intake))
       return new Catalog(
           "native",
           jdbc.query(
-              "SELECT s.symbol FROM native_quote_subscription s JOIN native_quote_feed f ON"
-                  + " f.generation=s.generation WHERE f.id=1 AND s.state='SUBSCRIBED' ORDER BY"
-                  + " s.symbol",
-              (rs, i) -> new Product(rs.getString(1), null, null, null, null, null)));
+              "SELECT s.symbol FROM native_feed_symbol s JOIN native_quote_feed f ON"
+                  + " f.generation=s.generation WHERE f.id=s.feed_id AND f.id=? AND"
+                  + " s.state='SUBSCRIBED' ORDER BY s.symbol",
+              (rs, i) -> new Product(rs.getString(1), null, null, null, null, null),
+              source == NativeQuotes.SOURCE ? 1 : 2));
     if ("mt5-manager".equals(intake))
-      return new Catalog("manager-api", jdbc.query("""
-          SELECT symbol,payload->>'$.symbolPath',JSON_VALUE(payload,'$.digits' RETURNING UNSIGNED),
-          JSON_VALUE(payload,'$.unitsPerLot' RETURNING DECIMAL(28,8)),payload->>'$.profitCurrency'
-          FROM source_snapshot WHERE source_id=? AND kind='symbol' ORDER BY symbol
-          """, (rs, i) -> new Product(rs.getString(1), rs.getString(2), parentPath(rs.getString(2)),
-              rs.getObject(3), rs.getBigDecimal(4), rs.getString(5)), source));
+      return new Catalog(
+          "manager-api",
+          jdbc.query(
+              """
+SELECT symbol,payload->>'$.symbolPath',JSON_VALUE(payload,'$.digits' RETURNING UNSIGNED),
+JSON_VALUE(payload,'$.unitsPerLot' RETURNING DECIMAL(28,8)),payload->>'$.profitCurrency'
+FROM source_snapshot WHERE source_id=? AND kind='symbol' ORDER BY symbol
+""",
+              (rs, i) ->
+                  new Product(
+                      rs.getString(1),
+                      rs.getString(2),
+                      parentPath(rs.getString(2)),
+                      rs.getObject(3),
+                      rs.getBigDecimal(4),
+                      rs.getString(5)),
+              source));
     // API sources can publish symbol metadata on their normal trading events. Only observed
     // symbols are listed until the source supplies its own full instrument catalog.
     return new Catalog(

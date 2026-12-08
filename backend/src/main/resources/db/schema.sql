@@ -542,3 +542,11 @@ CREATE TABLE IF NOT EXISTS native_quote_subscription (
   generation varchar(36) NOT NULL,
   state varchar(32) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS native_feed_symbol (
+  feed_id tinyint NOT NULL,
+  symbol varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  generation varchar(36) NOT NULL,
+  state varchar(32) NOT NULL,
+  PRIMARY KEY(feed_id,symbol)
+);

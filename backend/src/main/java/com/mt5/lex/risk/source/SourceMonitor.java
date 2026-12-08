@@ -16,6 +16,9 @@ public class SourceMonitor {
   @org.springframework.beans.factory.annotation.Value("${LEX_MT5_QUOTE_HOST:}")
   private String quoteHost;
 
+  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_REFERENCE_HOST:}")
+  private String referenceHost;
+
   private final List<SourceAdapter> adapters;
   private final JdbcTemplate jdbc;
   private final JsonValues json;
@@ -76,15 +79,15 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
   public List<Map<String, Object>> sources() {
     var records =
         jdbc.queryForList(
-            "SELECT s.id,s.name,s.platform,s.mode,s.intake,s.active,s.revision,"
-                + " m.endpoint AS managerEndpoint,m.server_address AS serverAddress,"
-                + "m.server_zone AS serverZone,CASE WHEN m.source_id IS NOT NULL THEN m.server_name"
-                + " WHEN s.intake='mt5-quotes' THEN SUBSTRING_INDEX(s.name,' · ',-1) END AS serverName,"
-                + " (SELECT COUNT(*) FROM risk_rule r"
-                + " WHERE r.source_id=s.id) AS ruleCount, (SELECT COUNT(*) FROM retained_risk_alert"
-                + " a WHERE a.source_id=s.id) AS alertCount,last_success_at AS"
-                + " lastSuccessAt,last_error AS lastError,source_as_of AS sourceAsOf FROM"
-                + " risk_source s LEFT JOIN manager_api_source m ON m.source_id=s.id WHERE s.mode=? ORDER BY s.id",
+            "SELECT s.id,s.name,s.platform,s.mode,s.intake,s.active,s.revision, m.endpoint AS"
+                + " managerEndpoint,m.server_address AS serverAddress,m.server_zone AS"
+                + " serverZone,CASE WHEN m.source_id IS NOT NULL THEN m.server_name WHEN"
+                + " s.intake='mt5-quotes' THEN SUBSTRING_INDEX(s.name,' · ',-1) END AS serverName,"
+                + " (SELECT COUNT(*) FROM risk_rule r WHERE r.source_id=s.id) AS ruleCount, (SELECT"
+                + " COUNT(*) FROM retained_risk_alert a WHERE a.source_id=s.id) AS"
+                + " alertCount,last_success_at AS lastSuccessAt,last_error AS"
+                + " lastError,source_as_of AS sourceAsOf FROM risk_source s LEFT JOIN"
+                + " manager_api_source m ON m.source_id=s.id WHERE s.mode=? ORDER BY s.id",
             mode.name());
     for (var row : records) {
       long id = ((Number) row.get("id")).longValue();
@@ -97,24 +100,27 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
                 "SELECT partition_name AS partitionName,CAST(last_deal AS CHAR) AS"
                     + " lastDeal,CAST(through_deal AS CHAR) AS throughDeal,complete FROM"
                     + " mt5_history_cursor ORDER BY partition_name"));
-      if (id == NativeQuotes.SOURCE) {
+      if ("mt5-quotes".equals(row.get("intake"))) {
+        int feedId = id == NativeQuotes.SOURCE ? 1 : 2;
         var states =
             jdbc.queryForList(
                 "SELECT state,heartbeat,heartbeat>=UTC_TIMESTAMP(3)-INTERVAL 15 SECOND AS"
                     + " fresh,subscribed,tick_count AS tickCount FROM native_quote_feed WHERE"
-                    + " id=1");
+                    + " id=?",
+                feedId);
         if (!states.isEmpty()) {
           var symbols =
               jdbc.queryForList(
                   """
 SELECT s.symbol,s.state,MAX(t.broker_ms) AS lastTickMs
-FROM native_quote_subscription s JOIN native_quote_feed f ON f.generation=s.generation AND f.id=1
+FROM native_feed_symbol s JOIN native_quote_feed f ON f.generation=s.generation AND f.id=s.feed_id AND f.id=?
 LEFT JOIN engine_inventory i ON i.source_id=? AND i.kind='tick' AND i.item_key=s.symbol
 LEFT JOIN native_quote_tick t ON t.generation=f.generation
   AND t.seq=CAST(SUBSTRING_INDEX(i.payload->>'$.eventId',':',-1) AS UNSIGNED) AND t.symbol=s.symbol
   AND SUBSTRING_INDEX(SUBSTRING_INDEX(i.payload->>'$.eventId',':',2),':',-1)=f.generation
 GROUP BY s.symbol,s.state ORDER BY s.symbol
 """,
+                  feedId,
                   id);
           states.get(0).put("symbols", symbols);
           row.put("quoteFeed", states.get(0));
@@ -129,7 +135,8 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
           "configured",
           "api".equals(row.get("intake"))
               || "mt5-manager".equals(row.get("intake")) && row.get("managerEndpoint") != null
-              || id == NativeQuotes.SOURCE && !quoteHost.isBlank()
+              || "mt5-quotes".equals(row.get("intake"))
+                  && !(id == NativeQuotes.SOURCE ? quoteHost : referenceHost).isBlank()
               || adapters.stream().anyMatch(a -> a.sourceId() == id && a.configured()));
     }
     return records;
@@ -143,9 +150,12 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
     mode.requireSource(source);
     if (page < 1 || size < 1 || size > 200)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
-    String intake = jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source);
-    String table = source == 103 || source == NativeQuotes.SOURCE || "mt5-manager".equals(intake)
-        ? "engine_inventory" : "source_snapshot";
+    String intake =
+        jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source);
+    String table =
+        source == 103 || "mt5-quotes".equals(intake) || "mt5-manager".equals(intake)
+            ? "engine_inventory"
+            : "source_snapshot";
     var rows =
         jdbc.query(
             "SELECT kind,payload FROM "

@@ -3550,5 +3550,77 @@
         "options": null
       }
     ]
+  },
+  {
+    "type": 80,
+    "slug": "quote-comparison",
+    "nameEn": "Cross-broker quote comparison",
+    "nameZh": "行情比价",
+    "dimensionKey": "symbol",
+    "scopeDimensions": [
+      "symbols"
+    ],
+    "throttle": {
+      "reportIntervalSec": 60,
+      "maxRemindCount": 0,
+      "resetOnValueChange": true
+    },
+    "meaningTemplateZh": "将主行情中间价与 Vantage 同品种的中间价比较，偏离绝对值达到 {deviationBps} bp 时告警。",
+    "meaningTemplateEn": "Compare the primary midpoint with the Vantage midpoint and alert at an absolute deviation of {deviationBps} bp.",
+    "meaningTemplateRangeZh": null,
+    "meaningTemplateRangeEn": null,
+    "fields": [
+      {
+        "key": "deviationBps",
+        "type": "number",
+        "format": null,
+        "unit": "bp",
+        "min": 0.01,
+        "max": 10000,
+        "default": 10,
+        "required": true,
+        "labelZh": "中间价偏离阈值",
+        "labelEn": "Midpoint deviation",
+        "placeholderZh": null,
+        "placeholderEn": null,
+        "options": null,
+        "helpZh": null,
+        "helpEn": null
+      },
+      {
+        "key": "maxAgeSec",
+        "type": "int",
+        "format": null,
+        "unit": "s",
+        "min": 1,
+        "max": 60,
+        "default": 5,
+        "required": true,
+        "labelZh": "最大报价年龄",
+        "labelEn": "Maximum quote age",
+        "placeholderZh": null,
+        "placeholderEn": null,
+        "options": null,
+        "helpZh": null,
+        "helpEn": null
+      },
+      {
+        "key": "maxSkewMs",
+        "type": "int",
+        "format": null,
+        "unit": "ms",
+        "min": 1,
+        "max": 10000,
+        "default": 2000,
+        "required": true,
+        "labelZh": "两侧最大时间差",
+        "labelEn": "Maximum quote time difference",
+        "placeholderZh": null,
+        "placeholderEn": null,
+        "options": null,
+        "helpZh": null,
+        "helpEn": null
+      }
+    ]
   }
 ]

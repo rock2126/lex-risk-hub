@@ -9,14 +9,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
 import org.trade.market.mt5.MT5API;
 import org.trade.market.mt5.ProcessEvents;
 import org.trade.market.mt5.Quote;
 import org.trade.market.mt5.SymbolSessions;
 
 /** Read-only client of the broker terminal. SQL remains the authority for trades and inventory. */
-@Component
 public class NativeQuotes {
   public record Tick(
       long seq,
@@ -25,7 +23,8 @@ public class NativeQuotes {
       Instant broker,
       double bid,
       double ask,
-      double point) {}
+      double point,
+      String currency) {}
 
   public record Watch(String symbol, Instant since, Instant sessionStart) {
     public Instant silenceStart() {
@@ -33,6 +32,11 @@ public class NativeQuotes {
     }
   }
 
+  public static final long REFERENCE = 105;
+  private final int feedId;
+  private final long source;
+  private final String prefix;
+  private final Map<String, String> currencies = new java.util.concurrent.ConcurrentHashMap<>();
   private final Environment env;
   private final Mt5SnapshotDatabase snapshot;
   private final JdbcTemplate jdbc;
@@ -54,11 +58,15 @@ public class NativeQuotes {
   private Instant started, retry = Instant.EPOCH;
 
   public NativeQuotes(
+      boolean reference,
       Environment env,
       Mt5SnapshotDatabase snapshot,
       JdbcTemplate jdbc,
       RiskEngine engine,
       com.mt5.lex.risk.rules.LiveRuleTemplates templates) {
+    this.feedId = reference ? 2 : 1;
+    this.source = reference ? REFERENCE : SOURCE;
+    this.prefix = reference ? "LEX_MT5_REFERENCE_" : "LEX_MT5_QUOTE_";
     this.env = env;
     this.snapshot = snapshot;
     this.jdbc = jdbc;
@@ -68,12 +76,16 @@ public class NativeQuotes {
 
   @Scheduled(fixedDelay = 1000)
   public synchronized void poll() {
-    if (env.getProperty("LEX_MT5_QUOTE_HOST", "").isBlank()) return;
+    if (env.getProperty(prefix + "HOST", "").isBlank()) return;
     try {
       if (client == null) {
         if (Instant.now().isBefore(retry)) return;
         if (!provisioned) {
-          templates.provisionNative(env.getRequiredProperty("LEX_MT5_QUOTE_SERVER"));
+          templates.provisionNative(
+              source,
+              env.getRequiredProperty(prefix + "SERVER"),
+              feedId == 2,
+              !env.getProperty("LEX_MT5_REFERENCE_HOST", "").isBlank());
           provisioned = true;
         }
         if (!claim()) return;
@@ -97,14 +109,16 @@ public class NativeQuotes {
           if (session != null)
             watches.add(new Watch(symbol, latest.getOrDefault(symbol, started), session));
         }
-      if (!engine.nativeQuotes(owner, generation, points.size(), batch, watches, now)) disconnect();
+      if (!engine.nativeQuotes(
+          source, feedId, owner, generation, points.size(), batch, watches, now)) disconnect();
     } catch (Exception failure) {
       // The native client may include connection details in exception messages.
       org.slf4j.LoggerFactory.getLogger(getClass())
           .warn("MT5 quote connection interrupted ({})", failure.getClass().getSimpleName());
       jdbc.update(
-          "UPDATE native_quote_feed SET state='DISCONNECTED',heartbeat=UTC_TIMESTAMP(3) WHERE id=1"
+          "UPDATE native_quote_feed SET state='DISCONNECTED',heartbeat=UTC_TIMESTAMP(3) WHERE id=?"
               + " AND owner=?",
+          feedId,
           owner);
       disconnect();
       retry = Instant.now().plusSeconds(10);
@@ -114,27 +128,29 @@ public class NativeQuotes {
   private boolean claim() {
     jdbc.update(
         "INSERT IGNORE INTO native_quote_feed(id,owner,generation,state,heartbeat)"
-            + " VALUES(1,?,'','CONNECTING',UTC_TIMESTAMP(3))",
+            + " VALUES(?,?,'','CONNECTING',UTC_TIMESTAMP(3))",
+        feedId,
         owner);
     return jdbc.update(
             """
             UPDATE native_quote_feed SET owner=?,state='CONNECTING',heartbeat=UTC_TIMESTAMP(3)
-            WHERE id=1 AND (owner=? OR owner='' OR heartbeat<UTC_TIMESTAMP(3)-INTERVAL 90 SECOND)
+            WHERE id=? AND (owner=? OR owner='' OR heartbeat<UTC_TIMESTAMP(3)-INTERVAL 90 SECOND)
             """,
             owner,
+            feedId,
             owner)
         > 0;
   }
 
   private void connect() throws Exception {
-    long login = Long.parseLong(env.getRequiredProperty("LEX_MT5_QUOTE_LOGIN"));
-    String server = env.getRequiredProperty("LEX_MT5_QUOTE_SERVER");
+    long login = Long.parseLong(env.getRequiredProperty(prefix + "LOGIN"));
+    String server = env.getRequiredProperty(prefix + "SERVER");
     var api =
         new MT5API(
             login,
-            env.getRequiredProperty("LEX_MT5_QUOTE_PASSWORD"),
-            env.getRequiredProperty("LEX_MT5_QUOTE_HOST"),
-            env.getProperty("LEX_MT5_QUOTE_PORT", Integer.class, 443));
+            env.getRequiredProperty(prefix + "PASSWORD"),
+            env.getRequiredProperty(prefix + "HOST"),
+            env.getProperty(prefix + "PORT", Integer.class, 443));
     client = api;
     api.ConnectTimeout = 20000;
     api.ProcessEventsIn = ProcessEvents.SingleThread;
@@ -144,7 +160,7 @@ public class NativeQuotes {
         || !server.equals(api.ServerDetails.getKey().ServerName))
       throw new IllegalStateException("Broker identity mismatch");
     zone = ZoneOffset.ofTotalSeconds(Math.multiplyExact(api.ServrTimeZoneInMinutes(), 60));
-    String selection = env.getRequiredProperty("LEX_MT5_QUOTE_SYMBOLS").trim();
+    String selection = env.getRequiredProperty(prefix + "SYMBOLS").trim();
     var targets = new TreeSet<String>();
     if ("@snapshot".equals(selection)) {
       targets.addAll(
@@ -164,8 +180,12 @@ public class NativeQuotes {
     for (String symbol : targets) {
       var info = api.Symbols.Exist(symbol) ? api.Symbols.GetInfo(symbol) : null;
       boolean valid = info != null && Double.isFinite(info.Points) && info.Points > 0;
-      if (valid) points.put(symbol, info.Points);
-      subscriptions.add(new Object[] {symbol, generation, valid ? "SUBSCRIBED" : "UNAVAILABLE"});
+      if (valid) {
+        points.put(symbol, info.Points);
+        currencies.put(symbol, Objects.toString(info.ProfitCurrency, "").strip());
+      }
+      subscriptions.add(
+          new Object[] {feedId, symbol, generation, valid ? "SUBSCRIBED" : "UNAVAILABLE"});
     }
     if (points.isEmpty()) throw new IllegalStateException("Empty quote subscription");
     started = Instant.now();
@@ -173,7 +193,7 @@ public class NativeQuotes {
     api.SubscribeAll(points.keySet().toArray(String[]::new));
     jdbc.batchUpdate(
         """
-        INSERT INTO native_quote_subscription(symbol,generation,state) VALUES(?,?,?)
+        INSERT INTO native_feed_symbol(feed_id,symbol,generation,state) VALUES(?,?,?,?)
         ON DUPLICATE KEY UPDATE generation=VALUES(generation),state=VALUES(state)
         """,
         subscriptions);
@@ -195,7 +215,8 @@ public class NativeQuotes {
             broker,
             quote.Bid,
             quote.Ask,
-            point))) overflow = true;
+            point,
+            currencies.get(quote.Symbol)))) overflow = true;
   }
 
   static Instant sessionStart(SymbolSessions sessions, Instant now, ZoneId zone) {
@@ -220,15 +241,16 @@ public class NativeQuotes {
   @PreDestroy
   public synchronized void shutdown() {
     disconnect();
-    if (!env.getProperty("LEX_MT5_QUOTE_HOST", "").isBlank())
+    if (!env.getProperty(prefix + "HOST", "").isBlank())
       jdbc.update(
-          "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=1 AND owner=?",
+          "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=? AND owner=?",
+          feedId,
           owner);
   }
 
   @Scheduled(fixedDelay = 60000)
   public void expireTicks() {
-    if (client != null)
+    if (client != null && feedId == 1)
       jdbc.update(
           "DELETE FROM native_quote_tick WHERE received_ms<? ORDER BY received_ms LIMIT 50000",
           System.currentTimeMillis() - Duration.ofHours(25).toMillis());
@@ -243,6 +265,7 @@ public class NativeQuotes {
       } catch (RuntimeException ignored) {
       }
     points.clear();
+    currencies.clear();
     queue.clear();
     latest.clear();
     overflow = false;
