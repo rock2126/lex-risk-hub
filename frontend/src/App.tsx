@@ -602,7 +602,7 @@ export default function App() {
         },
       }}
     >
-      <AntApp notification={{ stack: false }}>
+      <AntApp notification={{ stack: false, maxCount: 3 }}>
         <ThemeChoice.Provider value={{ value: choice, set: setChoice }}>
           <Workspace />
         </ThemeChoice.Provider>

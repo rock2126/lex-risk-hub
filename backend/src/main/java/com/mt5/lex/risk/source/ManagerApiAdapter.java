@@ -86,10 +86,10 @@ final class ManagerApiAdapter implements SourceAdapter {
       items.add(new Item("position", login + ":" + ticket, login, e.path("symbol").asText(), e));
     }
     for (var order : result.path("orders")) {
-      String ticket = id(order, "order"), login = id(order, "login");
       int type = Integer.parseInt(order.path("type").asText());
       if (type == 0 || type == 1) continue;
       if (type < 2 || type > 7) throw new IllegalArgumentException("Invalid pending order type");
+      String ticket = id(order, "order"), login = id(order, "login");
       BigDecimal remaining = lots(order, "volume_current_ext", "volume_current");
       if (remaining.signum() == 0) continue;
       if (remaining.signum() < 0) throw new IllegalArgumentException("Invalid pending order volume");

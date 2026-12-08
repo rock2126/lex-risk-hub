@@ -875,7 +875,8 @@ VALUES(?,?,?,'pending',?,?,?,?,?,?,(SELECT mode FROM risk_source WHERE id=?))
         rule.id(),
         rule.type(),
         rule.priority(),
-        rule.name() + " · " + hit.reason() + " " + metric,
+        rule.type() == 11 ? TradeRules.quoteSummary(rule.name(), rule.data(), hit)
+            : rule.name() + " · " + hit.reason() + " " + metric,
         hit.evidence().login(),
         hit.evidence().symbol(),
         Timestamp.from(time),

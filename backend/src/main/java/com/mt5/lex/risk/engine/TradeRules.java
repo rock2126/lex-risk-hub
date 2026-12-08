@@ -6,6 +6,14 @@ import com.mt5.lex.risk.SymbolCategories;
 import java.util.*;
 
 final class TradeRules {
+  static String quoteSummary(String name, com.fasterxml.jackson.databind.JsonNode rule, Hit hit) {
+    var params = rule.path("params");
+    String unit = "percent".equals(params.path("mode").asText()) ? "%" : " 点";
+    String metric = java.math.BigDecimal.valueOf(hit.value()).stripTrailingZeros().toPlainString();
+    return name + " · " + hit.evidence().symbol() + " " + params.path("timeWindowSec").asInt()
+        + "s 报价波动 " + metric + unit + "（阈值 " + params.path("maxFluctuation").asText() + unit + "）";
+  }
+
   static double quoteMove(
       com.fasterxml.jackson.databind.JsonNode params, double low, double high, double point) {
     boolean percent = "percent".equals(params.path("mode").asText());

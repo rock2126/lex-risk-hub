@@ -118,6 +118,14 @@ try {
     assert.ok(await second.isVisible());
     await second.locator(".ant-notification-notice-close").click();
     await second.waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      for (let i = 0; i < 5; i++) window.emitTestAlert(900010 + i);
+    });
+    await notices.filter({ hasText: "UI countdown 900014" }).waitFor();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".ant-notification-notice").length === 3,
+    );
+    assert.equal(await notices.count(), 3);
     await context.close();
   }
   await Promise.all([check(1440, 1000), check(375, 812)]);
