@@ -1,0 +1,459 @@
+# python-mt5-connect
+
+gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供：
+
+- **用户管理** - 创建/更新用户、密码管理
+- **资金操作** - 充值、提现、信用操作
+- **交易功能** - 开仓、平仓、修改订单
+- **查询服务** - 用户、账户、持仓、订单、行情
+- **品种管理** - 创建/更新/删除交易品种
+
+项目目录为 `backend/python-mt5-connect`，Python 包名为 `python-mt5-connect`，镜像名为 `python-mt5-connect`（CI 使用 `metatrader-api/python-mt5-connect`）。
+
+此次更名保留现有部署兼容性：K8s release、Service、Envoy Gateway、Teleport 入口和节点调度标签仍沿用 `mt-manager-api`，部署环境显式配置的 `OTEL_SERVICE_NAME` 也保持不变；远端 GitHub 仓库地址未修改。`MT5Manager` SDK、gRPC 服务名 `mt5.MT5Manager` 和 API 路径不变。HTTP `/health` 的 `service` 字段、OpenAPI 标题和未配置时的 OpenTelemetry 服务名改为 `python-mt5-connect`。
+
+**特性：**
+
+- 双协议接入：gRPC (9001) + HTTP REST / WebSocket (8080，FastAPI + OpenAPI 3 / Swagger)
+- WebSocket 实时推送：订单 / 成交 / 持仓 / 行情 / Margin Call / 配置变更
+- 连接池 + Redis 缓存
+- Prometheus 监控 + OpenTelemetry 链路追踪
+- 多种认证模式 (JWT / ApiKey+HMAC / 内部令牌)，gRPC 与 HTTP 共用
+- 飞书告警通知
+
+## 运行架构
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              K8s Pod (Wine 容器)                             │
+│  ┌─────────────────────────────────────────────────────────────────────────┐ │
+│  │                        tobix/pywine:3.13                                │ │
+│  │  ┌──────────────────────────────────────────────────────────────────┐  │ │
+│  │  │                    Wine (Windows 模拟层)                          │  │ │
+│  │  │  ┌────────────────────────────────────────────────────────────┐  │  │ │
+│  │  │  │                  Python 3.13 (Windows)                      │  │  │ │
+│  │  │  │  ┌──────────────────────────────────────────────────────┐  │  │  │ │
+│  │  │  │  │              server/server.py                         │  │  │  │ │
+│  │  │  │  │  ┌────────────────────────────────────────────────┐  │  │  │  │ │
+│  │  │  │  │  │          MT5Manager (Windows DLL)               │  │  │  │  │ │
+│  │  │  │  │  │     (只能在 Windows 环境运行)                    │  │  │  │  │ │
+│  │  │  │  │  └────────────────────────────────────────────────┘  │  │  │  │ │
+│  │  │  │  └──────────────────────────────────────────────────────┘  │  │  │ │
+│  │  │  └────────────────────────────────────────────────────────────┘  │  │ │
+│  │  └──────────────────────────────────────────────────────────────────┘  │ │
+│  └─────────────────────────────────────────────────────────────────────────┘ │
+│                                                                               │
+│  容器端口(集群内): 9001 (gRPC) + 8080 (HTTP/WS) + 9090 (Prometheus)          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 统一入口：Envoy Gateway
+
+服务按 `MT5_SERVICE_MODE` 拆成 12 个微服务部署，**对外不直接暴露 Pod 端口**，统一经 Envoy Gateway（K8s Gateway API，Gateway `mt-manager-api`，namespace `envoy-gateway`）入口路由：
+
+```text
+                        客户端 (Go 服务 / HTTP / WS)
+                                   │
+                    ┌──────────────▼──────────────┐
+                    │  Envoy Gateway (Gateway API) │
+                    │   Gateway: mt-manager-api    │
+                    └──────┬───────────────┬──────┘
+                 GRPCRoute │               │ HTTPRoute
+              (按 gRPC method 精确匹配)  (按 /api/v1/* 路径前缀)
+                           │               │
+                    ┌──────▼───────────────▼──────┐
+                    │  12 个微服务 (trade / query / │
+                    │  admin / quotes-kline / ...) │
+                    └──────────────────────────────┘
+```
+
+- **GRPCRoute**：每个服务在 `.github/services/<service>.yaml` 里声明自己处理的 gRPC method 列表，网关按 method 精确路由；客户端只连网关、不感知后端拆分
+- **HTTPRoute**：同一文件里声明 `/api/v1/...` 路径前缀，REST 和 WebSocket 请求按路径路由到对应服务
+- 路由模板由 Helm Chart `.github/python-mt5-connect` 生成，详见 [服务架构设计](docs/SERVICE_ARCHITECTURE.md)
+
+### 为什么用 Wine？
+
+**MT5Manager API 是 Windows-only 的 DLL**，无法在 Linux 原生运行。解决方案：
+
+| 方案 | 说明 |
+|------|------|
+| ✅ **Wine 容器** | 在 Linux 上模拟 Windows 环境运行 Python + MT5Manager DLL |
+| ❌ Windows Server | 需要 Windows 节点，成本高 |
+| ❌ 原生 Linux | MT5Manager DLL 不支持 |
+
+## 服务模式
+
+通过环境变量 `MT5_SERVICE_MODE` 配置：
+
+| 模式 | 说明 | 包含方法 |
+|------|------|----------|
+| `all` | 全部服务 (默认) | Trade + Query + Admin + Async + Notification + Quotes + Monitoring + Config + Reports |
+| `trade` | 交易服务 | SendOrder, ClosePosition, Deposit, Withdraw... |
+| `query` | 查询服务 | GetUser, GetAccount, GetSymbol... |
+| `admin` | 管理服务 | AddUser, UpdateUser, DeleteUser... |
+| `async` | 异步交易 | BatchClosePositions, CopyTrade... |
+| `notification` | 通知推送 | SubscribeOrderNotifications, SubscribeConfigNotifications... |
+| `quotes` | 行情服务 | GetKlines, GetLatestQuote, SubscribeQuotes... |
+| `monitoring` | 监控服务 | GetSystemMetrics, GetConnectionPoolStats, HealthCheck |
+| `config` | 配置服务 | GetServerConfig, GetHolidays, GetRoutes... |
+| `reports` | 报表服务 | GetAccountSummary, GetDailyReport, GetJournalLogs... |
+
+同一模式可通过 `MT5_METHODS_SUBSET`（逗号分隔白名单）进一步裁剪成不同部署——如 `balance` 服务复用 `trade` 模式只保留 Deposit/Withdraw/CreditDeposit/CreditWithdraw，`cache` 与 `common` 同为 `query` 模式但各管一部分方法。
+
+## HTTP / WebSocket 服务
+
+在 gRPC 之上同时提供标准 HTTP REST API（FastAPI，自动生成 OpenAPI 3 文档）和 WebSocket 实时推送。容器内监听端口 `8080`（`HTTP_ENABLED=true` 默认开启），**对外经 Envoy Gateway 的 HTTPRoute 按路径前缀路由**（见上文"统一入口"）。
+
+**文档入口：**
+
+| 地址 | 说明 |
+|------|------|
+| `http://host:8080/docs` | Swagger UI |
+| `http://host:8080/redoc` | ReDoc |
+| `http://host:8080/openapi.json` | OpenAPI 3 JSON |
+| `http://host:8080/health` | 健康检查 |
+
+**REST 路由（前缀 `/api/v1/`）：**
+
+| 前缀 | 说明 | 对应 gRPC 服务 |
+| ---- | ---- | -------------- |
+| `/api/v1/trade` | 下单、平仓、改单 | Trade |
+| `/api/v1/query` | 用户、账户、持仓、订单查询 | Query |
+| `/api/v1/admin` | 用户管理、资金操作 | Admin |
+| `/api/v1/quotes` | 行情、K 线 | Quotes |
+| `/api/v1/monitoring` | 系统指标、连接池状态 | Monitoring |
+| `/api/v1/config` | 服务器配置、假期、路由 | Config |
+| `/api/v1/reports` | 账户汇总、日报、Journal | Reports |
+
+**WebSocket 推送端点（前缀 `/api/v1/ws/`）：**
+
+| 端点 | 推送内容 |
+| ---- | -------- |
+| `/api/v1/ws/events` | 全量事件流 |
+| `/api/v1/ws/orders` | 订单变更 |
+| `/api/v1/ws/deals` | 成交（deal）推送 |
+| `/api/v1/ws/positions` | 持仓变更 |
+| `/api/v1/ws/margin-calls` | Margin Call / 爆仓预警 |
+| `/api/v1/ws/quotes` | 实时行情（tick） |
+| `/api/v1/ws/config-notifications` | 服务器配置变更通知 |
+
+认证与 gRPC 共用同一套配置（`AUTH_ENABLED` 开启后支持 ApiKey+HMAC / JWT Bearer / 内部服务令牌）。详见 [WebSocket 和 MQ 集成](docs/WEBSOCKET_MQ_GUIDE.md)。
+
+## 连接池
+
+```yaml
+USE_CONNECTION_POOL: "true"
+MT5_POOL_MIN_CONNECTIONS: "5"   # 最小连接数
+MT5_POOL_MAX_CONNECTIONS: "20"  # 最大连接数
+```
+
+```
+┌─────────────────────────────────────────────────┐
+│              MT5ConnectionPool                  │
+│  ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐      │
+│  │Conn1│ │Conn2│ │Conn3│ │Conn4│ │Conn5│ ...  │
+│  └──┬──┘ └──┬──┘ └──┬──┘ └──┬──┘ └──┬──┘      │
+│     │       │       │       │       │          │
+│     └───────┴───────┼───────┴───────┘          │
+│                     ↓                           │
+│           MT5 Access Server                     │
+│        <MT5_ACCESS_SERVER>:443                  │
+└─────────────────────────────────────────────────┘
+```
+
+## 启动流程
+
+```
+1. K8s 拉取镜像 metatrader-api/python-mt5-connect:$tag
+                    ↓
+2. 启动容器: wine python server/server.py
+                    ↓
+3. 初始化顺序:
+   ├── OpenTelemetry (链路追踪)
+   ├── Lark Notifier (飞书告警)
+   ├── Redis Cache (查询缓存)
+   ├── Connection Pool (MT5 连接池)
+   ├── 分离服务 (Trade/Query/Admin)
+   ├── gRPC Server (端口 9001)
+   ├── HTTP/WS Server (FastAPI, 端口 8080)
+   └── Prometheus Metrics (端口 9090)
+                    ↓
+4. 健康检查:
+   ├── startupProbe: TCP 9001 (启动完成)
+   ├── livenessProbe: TCP 9001 (存活检测)
+   └── readinessProbe: TCP 9001 (就绪检测)
+                    ↓
+5. 服务就绪，接受 gRPC 请求
+```
+
+## CI/CD 流程
+
+推送到 `develop`/`main` 分支时自动触发：
+
+```
+push → GitHub Actions → Build Docker → Deploy to K8s
+```
+
+| 文件 | 作用 |
+|------|------|
+| `.github/workflows/build-deploy.yml` | CI/CD 主流程 |
+| `.github/develop.yaml` | Dev 环境配置 |
+| `.github/main.yaml` | Prod 环境配置 |
+| `.github/services/*.yaml` | 各微服务配置（路由声明 + 环境变量） |
+| `.github/python-mt5-connect/` | Helm Chart (K8s 部署模板) |
+
+## 项目结构
+
+```
+.
+├── Dockerfile                    # Docker 构建文件 (pywine)
+├── Makefile                      # 构建命令
+├── README.md
+├── requirements.txt              # Python 依赖
+├── pyproject.toml                # Python 项目配置
+├── proto/                        # gRPC 接口定义
+│   ├── mt5_service.proto         # 主服务定义
+│   ├── admin.proto               # 管理服务
+│   ├── trade.proto               # 交易服务
+│   ├── query.proto               # 查询服务
+│   ├── async_trade.proto         # 异步交易服务
+│   ├── notification.proto        # 通知服务
+│   ├── quotes.proto              # 行情服务
+│   ├── monitoring.proto          # 监控服务
+│   ├── config.proto              # 配置服务
+│   ├── reports.proto             # 报表服务
+│   └── common.proto              # 公共消息定义
+├── server/
+│   ├── server.py                 # 主入口
+│   ├── connection_pool.py        # MT5 连接池
+│   ├── mt5_worker.py             # MT5 调用子进程隔离（每连接一个 worker 进程）
+│   ├── mt5_timeout.py            # API 调用超时封装
+│   ├── mt5_singleflight.py       # 并发去重（相同 key 只发一次 MT5 调用）
+│   ├── cache.py                  # Redis 缓存
+│   ├── auth.py                   # 认证拦截器
+│   ├── telemetry.py              # OpenTelemetry
+│   ├── lark_notify.py            # 飞书告警
+│   ├── pumping.py                # Pumping 模式
+│   ├── http_server.py            # HTTP/WS 服务入口 (FastAPI)
+│   ├── http_routers/             # HTTP REST 路由 + WS 端点
+│   │   ├── trade.py / query.py / admin.py / quotes.py
+│   │   ├── monitoring.py / config.py / reports.py
+│   │   └── ws.py                 # WebSocket 推送端点
+│   ├── http_utils.py             # HTTP 工具函数
+│   ├── mt5_utils.py              # 工具函数
+│   ├── logging_utils.py          # 日志工具
+│   ├── mq_manager.py             # 消息队列管理
+│   ├── pb2/                      # 生成的 protobuf/gRPC 代码
+│   ├── bases/                    # 基础类
+│   └── services/                 # 分离服务
+│       ├── base_service.py       # 基础服务类
+│       ├── trade_service.py      # 交易服务
+│       ├── query_service.py      # 查询服务
+│       ├── admin_service.py      # 管理服务
+│       ├── async_trade_service.py # 异步交易服务
+│       ├── notification_service.py # 通知服务
+│       ├── quotes_service.py     # 行情服务
+│       ├── monitoring_service.py # 监控服务
+│       ├── config_service.py     # 配置服务
+│       └── reports_service.py    # 报表服务
+├── tests/                        # 测试目录
+│   ├── unit/                     # 单元测试
+│   ├── integration/              # 集成测试
+│   ├── e2e/                      # E2E 测试
+│   ├── fuzz/                     # 模糊测试
+│   └── stress/                   # 压力测试
+└── .github/
+    ├── workflows/
+    │   └── build-deploy.yml      # CI/CD 流程
+    ├── develop.yaml              # Dev 环境配置
+    ├── main.yaml                 # Prod 环境配置
+    ├── services/                 # 各微服务配置（trade/balance/cache/...）
+    └── python-mt5-connect/       # Helm Chart
+        ├── Chart.yaml
+        ├── values.yaml
+        └── templates/
+```
+
+## 快速开始
+
+### 本地开发（Windows 或 Wine 环境）
+
+```bash
+# 1. 安装依赖
+pip install -r requirements.txt
+
+# 2. 生成 gRPC 代码
+make api
+
+# 3. 配置环境变量
+export MT5_ACCESS_SERVER=<mt5-server-address>
+export MANAGER_LOGIN=<manager-login>
+export MANAGER_PASSWORD=<manager-password>
+export MT5_SERVICE_MODE=all
+
+# 4. 启动服务
+python server/server.py
+
+# 5. 运行测试 (使用 run_tests.sh 脚本)
+cd tests
+
+# 单元测试
+./run_tests.sh unit
+
+# 集成测试 (需要 Redis)
+./run_tests.sh integration
+
+# E2E 测试（需要 gRPC 服务运行）
+./run_tests.sh e2e
+
+# 压力测试
+./run_tests.sh stress
+
+# 全部测试 (除了 stress)
+./run_tests.sh all
+
+# 覆盖率报告
+./run_tests.sh coverage
+
+# 6. 使用 grpcui 调试（可选）
+make grpcui  # 访问 http://127.0.0.1:8080
+# 自定义端口
+GRPCUI_PORT=9090 make grpcui
+```
+
+### Docker 本地运行
+
+```bash
+# 1. 构建镜像（仅限 x86_64 Linux，Apple Silicon Mac 不支持）
+docker build -t metatrader-api/python-mt5-connect:latest .
+
+# 2. 运行容器
+docker run --rm -p 9001:9001 -p 9090:9090 \
+  -e MT5_ACCESS_SERVER=<mt5-server-address> \
+  -e MANAGER_LOGIN=<manager-login> \
+  -e MANAGER_PASSWORD=<manager-password> \
+  -e MT5_SERVICE_MODE=all \
+  -e REDIS_CACHE_ENABLED=false \
+  metatrader-api/python-mt5-connect:latest
+
+# 3. 测试 gRPC 连接
+# 使用 grpcurl 或 grpcui
+```
+
+## 环境变量
+
+### 必需配置
+
+| 变量 | 说明 | 示例 |
+|------|------|------|
+| `MT5_ACCESS_SERVER` | MT5 服务器地址 | `<mt5-server-address>` |
+| `MANAGER_LOGIN` | Manager 登录账号 | `<manager-login>` |
+| `MANAGER_PASSWORD` | Manager 密码 | `<manager-password>` |
+
+### 服务配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `GRPC_PORT` | gRPC 端口 | `9001` |
+| `GRPC_MAX_WORKERS` | 线程池大小 | `20` |
+| `MT5_SERVICE_MODE` | 服务模式 | `all` |
+| `HTTP_ENABLED` | 启用 HTTP/WS 服务 | `true` |
+| `HTTP_PORT` | HTTP/WS 监听端口 | `8080` |
+
+### 连接池配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `USE_CONNECTION_POOL` | 启用连接池 | `true` |
+| `MT5_POOL_MIN_CONNECTIONS` | 最小连接数 | `5` |
+| `MT5_POOL_MAX_CONNECTIONS` | 最大连接数 | `20` |
+| `MT5_POOL_ACQUIRE_TIMEOUT` | 获取超时(秒) | `30` |
+| `MT5_POOL_MAX_LIFETIME` | 连接最大生命周期(秒) | `1800` |
+
+### Redis 缓存配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `REDIS_CACHE_ENABLED` | 启用缓存 | `false` |
+| `REDIS_HOST` | Redis 地址 | `localhost` |
+| `REDIS_PORT` | Redis 端口 | `6379` |
+| `REDIS_DB` | 数据库索引 | `0` |
+| `REDIS_KEY_PREFIX` | Key 前缀 | `mt5:` |
+
+### 监控配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `PROMETHEUS_METRICS_ENABLED` | 启用指标 | `true` |
+| `PROMETHEUS_METRICS_PORT` | 指标端口 | `9090` |
+| `OTEL_ENABLED` | 启用 OpenTelemetry | `false` |
+| `OTEL_SERVICE_NAME` | 服务名 | `python-mt5-connect` |
+
+### 认证配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `AUTH_ENABLED` | 启用认证 | `false` |
+| `AUTH_MODE` | 认证模式 | `all` |
+| `AUTH_SECRET_KEY` | JWT 密钥 | - |
+| `AUTH_INTERNAL_TOKEN` | 内部服务令牌 | - |
+
+### 告警配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `LARK_ENABLED` | 启用飞书告警 | `false` |
+| `LARK_WEBHOOK_URL` | Webhook URL | - |
+| `LARK_ENV` | 环境标识 | `dev` |
+
+## 生产部署
+
+### 远程 Linux 服务器部署
+
+```bash
+# 1. 登录服务器并克隆代码
+ssh -i /path/to/key.pem ubuntu@server-ip
+git clone <repo-url> python-mt5-connect
+cd python-mt5-connect
+
+# 2. 构建镜像
+docker build -t metatrader-api/python-mt5-connect:$(git rev-parse --short HEAD) .
+docker tag metatrader-api/python-mt5-connect:$(git rev-parse --short HEAD) metatrader-api/python-mt5-connect:latest
+
+# 3. 推送到 registry（根据实际配置）
+# docker tag metatrader-api/python-mt5-connect:xxx your-registry/python-mt5-connect:xxx
+# docker push your-registry/python-mt5-connect:xxx
+
+# 4. 手动部署到 K8s
+kubectl set image deployment/mt-manager-api \
+  mt-manager-api=metatrader-api/python-mt5-connect:xxx \
+  -n metatrader-api
+
+# 查看部署状态
+kubectl -n metatrader-api get pods
+kubectl -n metatrader-api logs -f deployment/mt-manager-api
+```
+
+### GitHub Actions 自动部署
+
+推送到 `develop` 或 `main` 分支时自动触发：
+
+```bash
+git push origin develop
+# 访问仓库的 GitHub Actions 页面查看构建状态
+```
+
+构建完成后自动部署到 K8s，镜像标签为 `metatrader-api/python-mt5-connect:<commit-sha>`
+
+## API 文档
+
+详见 [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md)
+
+## 相关文档
+
+- [MT5 Manager API Python 文档](docs/MT5-Manager-API-Python.md)
+- [服务架构设计](docs/MT5_SERVICE_ARCHITECTURE.md)
+- [Windows 部署指南](docs/WINDOWS_DEPLOYMENT.md)
+- [服务重构方案](docs/MT5%20Manager%20服务重构方案.md)
+- [WebSocket 和 MQ 集成](docs/WEBSOCKET_MQ_GUIDE.md)
+- [部署架构](docs/DEPLOYMENT_ARCH.md)

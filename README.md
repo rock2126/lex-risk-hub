@@ -2,6 +2,8 @@
 
 项目由独立的 Java 17 / Spring Boot API 和 React / TypeScript 管理端组成。风控状态存入 MySQL 8。前端通过同源的 `/api` 调用服务，开发环境由 Vite 代理，容器环境由 Nginx 代理。
 
+独立的 MT5 接入工程位于 [python-mt5-connect](backend/python-mt5-connect/README.md)，提供 gRPC、HTTP 和 WebSocket 服务。
+
 ## 一键部署
 
 在本目录运行 `make deploy`。部署主机需要 GNU Make、Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。目标会校验内置 Demo 数据包、构建前后端、初始化 MySQL 结构，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。也可以使用 `npm start` 调用同一入口。

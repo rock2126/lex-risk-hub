@@ -1,0 +1,28 @@
+{{- if and .Values.backendTrafficPolicy.enabled .Values.backendTrafficPolicy.clusterAllowed -}}
+{{- $fullName := include "python-mt5-connect.fullname" . -}}
+# Envoy Gateway 路由级超时策略。
+# 网关默认 15s 请求超时按总时长掐断请求——gRPC streaming(SubscribeQuotes/
+# Deal 等事件流)和 websocket 会被每 15s 强制断连(2026-08-22 实测,心跳无效),
+# 承载流式方法的服务必须挂长超时。unary 调用不受影响(客户端自带 deadline)。
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ $fullName }}-timeout
+  labels:
+    {{- include "python-mt5-connect.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+  {{- if and .Values.grpcRoute.enabled .Values.backendTrafficPolicy.targetGRPCRoute }}
+  - group: gateway.networking.k8s.io
+    kind: GRPCRoute
+    name: {{ $fullName }}
+  {{- end }}
+  {{- if and .Values.httpRoute.enabled .Values.backendTrafficPolicy.targetHTTPRoute }}
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: {{ $fullName }}
+  {{- end }}
+  timeout:
+    http:
+      requestTimeout: {{ .Values.backendTrafficPolicy.requestTimeout }}
+{{- end }}
