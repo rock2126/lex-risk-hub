@@ -22,7 +22,7 @@ baseEnvironments:
 
 # MT5 连接配置
 - name: MT5_ACCESS_SERVER
-  value: "13.215.137.108"
+  value: "8.222.207.207"
 - name: MANAGER_LOGIN
   value: ""
 - name: MANAGER_PASSWORD
