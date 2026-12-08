@@ -57,7 +57,7 @@ import {
   useResource,
   write,
 } from "./api/client";
-import { groups, titles, toolsMenu } from "./catalog";
+import { groups, titles } from "./catalog";
 import TradingAccounts from "./pages/TradingAccounts";
 import ProductDirectory from "./pages/ProductDirectory";
 import Reports from "./pages/Reports";
@@ -493,13 +493,6 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                     label: t("个人资料"),
                     icon: <UserOutlined aria-hidden="true" />,
                   },
-                  ...toolsMenu
-                    .filter(
-                      ([key]) =>
-                        canOpen(session, key) &&
-                        (mode === "live" || key === "liquidity"),
-                    )
-                    .map(([key, label]) => ({ key, label })),
                   {
                     key: "logout",
                     label: t("退出"),

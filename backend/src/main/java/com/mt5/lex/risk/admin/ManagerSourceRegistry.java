@@ -8,6 +8,7 @@ import jakarta.validation.constraints.*;
 import java.security.Principal;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -61,12 +62,12 @@ public class ManagerSourceRegistry {
     String displayName = name;
     return transactions.execute(status -> {
       jdbc.queryForObject("SELECT id FROM source_registry_guard WHERE id=1 FOR UPDATE", Integer.class);
-      if (jdbc.queryForObject("SELECT COUNT(*) FROM risk_source WHERE name=? AND mode='LIVE'",
-              Integer.class, displayName) > 0
-          || jdbc.queryForObject("SELECT COUNT(*) FROM manager_api_source WHERE endpoint=?",
-              Integer.class, endpoint) > 0)
+      if (Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM risk_source WHERE name=? AND mode='LIVE'",
+              Integer.class, displayName)) > 0
+          || Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM manager_api_source WHERE endpoint=?",
+              Integer.class, endpoint)) > 0)
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Manager data source already exists");
-      long id = jdbc.queryForObject("SELECT GREATEST(COALESCE(MAX(id),0),1000)+1 FROM risk_source", Long.class);
+      long id = Objects.requireNonNull(jdbc.queryForObject("SELECT GREATEST(COALESCE(MAX(id),0),1000)+1 FROM risk_source", Long.class));
       jdbc.update("INSERT INTO risk_source(id,name,platform,mode,intake) VALUES(?,?,'MT5','LIVE','mt5-manager')",
           id, displayName);
       String credential = entry.token() == null || entry.token().isBlank() ? null

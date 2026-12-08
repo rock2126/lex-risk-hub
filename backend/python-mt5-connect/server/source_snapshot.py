@@ -19,10 +19,14 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
 
     with pool.get_connection() as connection:
         api = connection.api
+        deadline = time.monotonic() + 25
 
         def call(operation, *args):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Source snapshot deadline exceeded")
             return mt5_call_with_timeout(
-                lambda: getattr(api, operation)(*args), timeout=20, operation=operation
+                lambda: getattr(api, operation)(*args), timeout=min(20, remaining), operation=operation
             )
 
         def rows(operation, *args):

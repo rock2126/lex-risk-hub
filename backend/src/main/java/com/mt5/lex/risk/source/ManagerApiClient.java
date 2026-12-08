@@ -44,7 +44,7 @@ public class ManagerApiClient {
     try {
       var request = HttpRequest.newBuilder(URI.create(endpoint(endpoint) + path))
           .timeout(Duration.ofSeconds(30)).header("User-Agent", "LEX-Risk/1.0")
-          .header("Accept", "application/json");
+          .header("Accept", "application/json").header("Cache-Control", "no-cache");
       if (token != null && !token.isBlank()) request.header("X-Internal-Token", token);
       var response = http.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() != 200 || response.body().length() > 16_777_216)
