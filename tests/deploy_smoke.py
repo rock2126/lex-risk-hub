@@ -52,18 +52,16 @@ def verify():
                     "node_modules",
                     "target",
                     "dist",
+                    ".env",
                 }
                 archive.extract(entry, directory)
         app = Path(directory) / "lex-risk"
         args = dict(cwd=app, env=environment)
-        creds = app / ".env.demo"
+        creds = app / ".env"
         compose = ["docker", "compose", "--env-file", str(creds)]
         try:
             subprocess.run(["make", "deploy"], check=True, **args)
-            assert (
-                not (app / "reference").exists()
-                and not (app / ".env.live").exists()
-            )
+            assert not (app / "reference").exists()
             assert creds.stat().st_mode & 0o077 == 0
             digest = hashlib.sha256(creds.read_bytes()).digest()
 

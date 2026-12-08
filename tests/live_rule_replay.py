@@ -53,9 +53,7 @@ def verify(base, project, receipt):
         "docker",
         "compose",
         "--env-file",
-        str(ROOT / ".env.demo"),
-        "--env-file",
-        str(ROOT / ".env.live"),
+        str(ROOT / ".env"),
     ]
     live_api = output(deployment + ["ps", "-q", "api"])
     config = dict(

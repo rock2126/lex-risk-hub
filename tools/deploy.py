@@ -111,20 +111,20 @@ def main():
         help="Override settings or supply read-only Live source connections",
     )
     args = parser.parse_args()
-    extra = args.env_file.resolve() if args.env_file else ROOT / ".env.live"
-    if args.env_file and not extra.is_file():
+    extra = args.env_file.resolve() if args.env_file else None
+    if extra is not None and not extra.is_file():
         parser.error("Deployment environment file does not exist")
     if not shutil.which("docker"):
         raise SystemExit("Install Docker Engine with Compose v2, then run make deploy")
     subprocess.run(["docker", "compose", "version"], check=True)
     verify_bundle()
     DATA.mkdir(exist_ok=True, mode=0o700)
-    creds = ROOT / ".env.demo"
+    creds = ROOT / ".env"
     with (DATA / "deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ensure_credentials(creds)
         compose = ["docker", "compose", "--env-file", str(creds)]
-        if extra.is_file():
+        if extra is not None and extra != creds:
             compose.extend(["--env-file", str(extra)])
         subprocess.run([*compose, "up", "--build", "-d"], cwd=ROOT, check=True)
         origin = web_origin(compose)

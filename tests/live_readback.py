@@ -179,16 +179,16 @@ def verify_products(api, source, records):
 
 def verify():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".env.live")
+    parser.add_argument("--env-file", type=Path)
     args = parser.parse_args()
     compose = [
         "docker",
         "compose",
         "--env-file",
-        str(ROOT / ".env.demo"),
-        "--env-file",
-        str(args.env_file),
+        str(ROOT / ".env"),
     ]
+    if args.env_file:
+        compose.extend(["--env-file", str(args.env_file)])
     container = output(compose + ["ps", "-q", "db"])
     service = output(compose + ["ps", "-q", "api"])
     entries = json.loads(output(["docker", "inspect", service]))[0]["Config"]["Env"]
