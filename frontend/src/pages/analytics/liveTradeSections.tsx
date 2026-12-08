@@ -104,7 +104,7 @@ export function positionsSection({
     ]),
     panel(
       "detail",
-      "在仓明细 · Open Positions",
+      "持仓明细 · Open Positions",
       detailTable(
         "positions",
         facts.map((r) => ({

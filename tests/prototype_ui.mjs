@@ -323,7 +323,7 @@ try {
       .getByRole("heading", { name: "持仓报告", exact: true })
       .waitFor();
     assert.equal(await modeSwitch.inputValue(), mode);
-    assert.ok(!(await page.locator("body").innerText()).includes("在仓"));
+    assert.ok(!(await page.locator("body").innerText()).includes("持仓"));
   }
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(origin + "/#/dashboard");

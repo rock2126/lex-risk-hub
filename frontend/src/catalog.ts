@@ -21,7 +21,7 @@ export const groups = [
   {
     title: t("报表"),
     items: [
-      ["hub-open", t("在仓报告")],
+      ["hub-open", t("持仓报告")],
       ["hub-report", t("平仓报告")],
       ["hub-eodpos", t("EOD 日切持仓")],
       ["hub-sympnl", t("品种盈亏")],

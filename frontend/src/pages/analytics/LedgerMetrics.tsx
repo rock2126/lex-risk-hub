@@ -23,7 +23,7 @@ export function EndOfDayMetrics({
     {
       label: "持仓数",
       value: data?.positions.toLocaleString("en-US"),
-      detail: "该日在仓",
+      detail: "该日持仓",
     },
     {
       label: "账户数",
