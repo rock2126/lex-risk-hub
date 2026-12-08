@@ -110,6 +110,7 @@ public class ManagerApiSources {
     public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
       message.append(data);
       if (message.length() > 1_048_576) {
+        message.setLength(0);
         webSocket.abort();
         disconnected();
       } else if (last) {

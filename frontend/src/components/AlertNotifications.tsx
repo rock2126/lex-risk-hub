@@ -53,7 +53,7 @@ export default function AlertNotifications() {
         "Notification" in window &&
         Notification.permission === "granted"
       ) {
-        const desktop = new Notification(t("新风控告警"), {
+        const desktop = new Notification(t("风控告警"), {
           body: alert.summary,
           icon: "/brand/lex-icon.png",
           tag: "lex-" + alert.id,
@@ -71,7 +71,7 @@ export default function AlertNotifications() {
       if (preference.current?.alertPopup)
         notification.open({
           key: String(alert.id),
-          message: t("新风控告警"),
+          message: t("风控告警"),
           description: alert.summary,
           placement: "bottomRight",
           duration: 6,

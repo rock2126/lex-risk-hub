@@ -44,9 +44,15 @@ try {
 
   let id = existing?.id;
   if (!existing && process.argv.includes("--register")) {
-    const saved = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/admin/sources/manager-api");
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    const saved = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/admin/sources/manager-api",
+      { timeout: 10000 }).catch(() => null);
+    await dialog.getByRole("button", { name: /保\s*存/ }).click();
     const created = await saved;
+    assert.ok(created, "Source save did not submit: " + JSON.stringify({
+      errors: await dialog.locator(".ant-form-item-explain-error,.ant-alert-error").allTextContents(),
+      fields: await dialog.locator("input:not([type=password])").evaluateAll((inputs) =>
+        inputs.map((node) => ({ id: node.id, value: node.value, disabled: node.disabled }))),
+    }));
     assert.equal(created.status(), 200);
     id = (await created.json()).id;
     await dialog.waitFor({ state: "hidden" });
@@ -58,7 +64,13 @@ try {
   await page.waitForFunction(async (sourceId) => {
     const sources = await (await fetch("/api/sources?mode=live")).json();
     const source = sources.find((item) => item.id === sourceId);
-    return source?.lastSuccessAt && !source.lastError && source.streamState === "STREAMING";
+    if (!source?.lastSuccessAt || source.lastError || source.streamState !== "STREAMING") return false;
+    const [snapshot, accounts, catalog] = await Promise.all([
+      fetch(`/api/sources/${sourceId}/snapshot?mode=live&size=1`).then((response) => response.json()),
+      fetch(`/api/reports/trading-accounts?mode=live&source=${sourceId}&size=1`).then((response) => response.json()),
+      fetch(`/api/reports/products/${sourceId}/directory?mode=live`).then((response) => response.json()),
+    ]);
+    return accounts.total > 0 && snapshot.total >= accounts.total && catalog.products?.length > 0;
   }, id, { timeout: 90000, polling: 2000 });
   const result = await page.evaluate(async (sourceId) => {
     const sources = await (await fetch("/api/sources?mode=live")).json();
