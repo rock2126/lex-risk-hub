@@ -73,4 +73,15 @@ class ManagerApiAdapterTest {
     assertEquals(0.2, events.get(1).path("lots").asDouble());
     assertFalse(events.get(1).has("profit"));
   }
+
+  @Test
+  void currentOrdersDoNotTurnMarketExecutionsOrEmptyOrdersIntoPendingPositions() throws Exception {
+    var data = baseline();
+    var orders = (com.fasterxml.jackson.databind.node.ArrayNode) data.path("orders");
+    orders.addObject().put("order", "31").put("login", "101").put("type", "0");
+    orders.addObject().put("order", "32").put("login", "101").put("type", "1");
+    orders.addObject().put("order", "33").put("login", "101").put("type", "2")
+        .put("symbol", "EURUSD").put("volume_current_ext", 0);
+    assertEquals(1, adapter().snapshot(data).items().stream().filter(i -> i.kind().equals("pending")).count());
+  }
 }
