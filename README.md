@@ -8,9 +8,9 @@
 
 在本目录运行 `make deploy`。部署主机需要 GNU Make、Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。目标会校验内置 Demo 数据包、构建前后端、初始化 MySQL 结构，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。也可以使用 `npm start` 调用同一入口。
 
-默认地址为 <http://127.0.0.1:5180>。首次启动生成管理员 `admin`、数据库密码和加密密钥，保存在仅部署用户可读的 `.env.demo`。管理员密码字段为 `LEX_ADMIN_PASSWORD`。部署读取 `LEX_` 环境变量。已有安装更换 Compose 项目名、数据库名或数据库用户时，须先迁移原 MySQL 数据并配置相应权限，再启动新项目。
+默认地址为 <http://127.0.0.1:5180>。首次启动生成管理员 `admin`、数据库密码和加密密钥，保存在仅部署用户可读的 `.env`。管理员密码字段为 `LEX_ADMIN_PASSWORD`。部署读取 `LEX_` 环境变量。已有安装更换 Compose 项目名、数据库名或数据库用户时，须先迁移原 MySQL 数据并配置相应权限，再启动新项目。
 
-部署自有 Live 数据源时，运行 `make deploy ENV_FILE=/path/to/.env.live`，或将连接参数放在本机的 `.env.live` 中。仓库自带的 `fixtures/bundle/` 包含 Demo 报表、规则、告警、账户详情及下钻快照，安装时逐一校验四个文件的 SHA-256。Live 连接由部署环境提供。
+部署自有 Live 数据源时，运行 `make deploy ENV_FILE=/path/to/.env`，或将连接参数放在本机的 `.env` 中。仓库自带的 `fixtures/bundle/` 包含 Demo 报表、规则、告警、账户详情及下钻快照，安装时逐一校验四个文件的 SHA-256。Live 连接由部署环境提供。
 
 `LEX_BIND_ADDRESS` 默认绑定回环地址。`LEX_WEB_PORT` 默认 5180。在有 HTTPS 反向代理的主机设置 `LEX_COOKIE_SECURE=true`。维护时保留 MySQL 卷、凭据文件和 Live 连接配置。
 
@@ -83,7 +83,7 @@ MT5 SQL 快照支持身份关联、休眠历史与规则 79。规则 79 按券�
 
 ### MT5 实时行情
 
-风控后端的 [NativeQuotes](backend/src/main/java/com/mt5/lex/risk/source/NativeQuotes.java) 使用随 API 镜像打包的 MT5 客户端连接券商。在 `.env.live` 或 `make deploy ENV_FILE=…` 指定的文件中配置以下变量，字段示例见 [.env.example](.env.example)。
+风控后端的 [NativeQuotes](backend/src/main/java/com/mt5/lex/risk/source/NativeQuotes.java) 使用随 API 镜像打包的 MT5 客户端连接券商。在 `.env` 或 `make deploy ENV_FILE=…` 指定的文件中配置以下变量，字段示例见 [.env.example](.env.example)。
 
 | 环境变量 | 用途 |
 | --- | --- |
@@ -126,7 +126,7 @@ make build
 ```sh
 mvn -q -f backend/pom.xml test
 python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
-(set -a; . ./.env.demo; set +a; python3 tests/api_coverage.py --isolated /tmp/lex-isolated-api.json --out data/verification/api-status.json)
+(set -a; . ./.env; set +a; python3 tests/api_coverage.py --isolated /tmp/lex-isolated-api.json --out data/verification/api-status.json)
 ```
 
 ## 管理和分仓配置
