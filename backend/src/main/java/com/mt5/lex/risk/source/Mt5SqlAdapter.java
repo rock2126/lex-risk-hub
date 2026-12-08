@@ -101,6 +101,10 @@ public class Mt5SqlAdapter implements SourceAdapter {
     }
     var positions = Mt5SnapshotDatabase.rows(conn, Mt5Tables.POSITION);
     for (var row : positions) asOf = max(asOf, instant(row.get("updatedAt")));
+    var prices = latestPrices(conn);
+    for (var quote : prices.values()) asOf = max(asOf, instant(quote.get("Time")));
+    Instant dayStart = asOf.atZone(db.zone()).toLocalDate().atStartOfDay(db.zone()).toInstant();
+    cursor.put("_dayStart", dayStart.toString());
     Instant coverage = historyStart(conn, tables, asOf);
     if (coverage == null) cursor.remove("_historyFrom");
     else cursor.put("_historyFrom", coverage.toString());
@@ -127,6 +131,21 @@ public class Mt5SqlAdapter implements SourceAdapter {
       String id = row.get("positionId").toString(), login = row.get("login").toString();
       var event = event(row, "position", "position:" + id, instant(row.get("updatedAt")));
       event.put("openTimeUtc", instant(row.get("openTime")).toString());
+      // After midnight the last pre-midnight tick is authoritative while it is still the
+      // latest broker quote. Require an unchanged position, matching mark and direct USD P&L.
+      var closing = prices.get(event.path("symbol").asText());
+      if (closing != null
+          && instant(closing.get("Time")).isBefore(dayStart)
+          && instant(row.get("updatedAt")).isBefore(dayStart)
+          && event.path("currency").asText().equals("USD")
+          && event.path("quoteCurrency").asText().equals("USD")
+          && event.path("profitRate").asDouble() == 1d) {
+        String side = event.path("side").asText().equals("buy") ? "BidLast" : "AskLast";
+        double mark = ((Number) closing.get(side)).doubleValue();
+        if (mark > 0 && mark == event.path("priceCurrent").asDouble()) {
+          event.put("openingQuoteUtc", instant(closing.get("Time")).toString());
+        }
+      }
       notional(event, "priceOpen");
       String currency = event.path("currency").asText(),
           quote = event.path("quoteCurrency").asText(),
@@ -150,6 +169,25 @@ public class Mt5SqlAdapter implements SourceAdapter {
     return new Snapshot(items, events, cursor, asOf, false, changed);
   }
 
+  private Map<String, Map<String, Object>> latestPrices(Connection conn) throws SQLException {
+    var quotes = new HashMap<String, Map<String, Object>>();
+    if (TradingDatabase.rows(
+            conn,
+            """
+SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='mt5_prices'
+""")
+        .isEmpty()) return quotes;
+    for (var row :
+        TradingDatabase.rows(
+            conn,
+            """
+            SELECT Symbol,Time,BidLast,AskLast FROM mt5_prices
+            WHERE Time >= '1971-01-01' ORDER BY Time,Price_ID
+            """))
+      quotes.put(row.get("Symbol").toString(), row);
+    return quotes;
+  }
+
   // Keep contact fields out of the public accounts report and out of stored snapshot payloads.
   private static List<Map<String, Object>> accountRows(Connection conn) throws SQLException {
     var columns = new HashSet<String>();
@@ -166,11 +204,15 @@ public class Mt5SqlAdapter implements SourceAdapter {
     String status = columns.contains("mt5_users.status") ? "NULLIF(TRIM(u.Status),'')" : "NULL";
     if (columns.contains("mt5_users.rights")) {
       // MT5 USER_RIGHT_ENABLED is bit zero. Other rights govern trading permissions.
-      status = "CASE WHEN u.Rights IS NULL THEN " + status
-          + " WHEN (u.Rights & 1)=1 THEN 'enabled' ELSE 'disabled' END";
+      status =
+          "CASE WHEN u.Rights IS NULL THEN "
+              + status
+              + " WHEN (u.Rights & 1)=1 THEN 'enabled' ELSE 'disabled' END";
     }
     String sql =
-        "SELECT a.*," + status + " AS status"
+        "SELECT a.*,"
+            + status
+            + " AS status"
             + (columns.contains("mt5_users.name") ? ",u.Name name" : "")
             + (columns.contains("mt5_users.country") ? ",u.Country country" : "")
             + (columns.contains("mt5_users.registration") ? ",u.Registration registration" : "")

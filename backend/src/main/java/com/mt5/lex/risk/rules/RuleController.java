@@ -47,9 +47,25 @@ public class RuleController {
     String sql =
         "SELECT * FROM risk_rule WHERE source_id IN (SELECT id FROM risk_source WHERE mode=?)"
             + CompanyVisibility.current().rules();
-    return type == null
-        ? jdbc.query(sql + " ORDER BY id DESC", this::map, mode.name())
-        : jdbc.query(sql + " AND rule_type=? ORDER BY id DESC", this::map, mode.name(), type);
+    var rules =
+        type == null
+            ? jdbc.query(sql + " ORDER BY id DESC", this::map, mode.name())
+            : jdbc.query(sql + " AND rule_type=? ORDER BY id DESC", this::map, mode.name(), type);
+    if (rules.stream().anyMatch(r -> r.path("dataSourceId").asLong() == 103)) {
+      var byId = new HashMap<Long, ObjectNode>();
+      rules.forEach(r -> byId.put(r.path("id").asLong(), r));
+      jdbc.query(
+          "SELECT rule_id,revision,evaluated_at,coverage FROM rule_scan_coverage",
+          rs -> {
+            var rule = byId.get(rs.getLong(1));
+            if (rule != null && rule.path("revision").asLong() == rs.getLong(2)) {
+              var coverage = (ObjectNode) json.parse(rs.getString(4));
+              coverage.put("checkedAt", rs.getTimestamp(3).toInstant().toString());
+              rule.set("coverage", coverage);
+            }
+          });
+    }
+    return rules;
   }
 
   private ObjectNode map(ResultSet rs, int index) throws SQLException {

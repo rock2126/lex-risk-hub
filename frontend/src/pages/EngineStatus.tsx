@@ -5,18 +5,22 @@ import type { Source } from "../api/types";
 import { Failure } from "../components/Results";
 import SourceStatus from "../components/SourceStatus";
 export default function EngineStatus() {
-  const data =
-    useResource<
-      (Source & {
-        configured: boolean;
-        historyPartitions?: {
-          partitionName: string;
-          lastDeal: string;
-          throughDeal: string;
-          complete: boolean;
-        }[];
-      })[]
-    >("/sources");
+  const data = useResource<
+    (Source & {
+      configured: boolean;
+      quoteFeed?: {
+        state: string;
+        subscribed: number;
+        symbols: { symbol: string; state: string; lastTickMs?: number }[];
+      };
+      historyPartitions?: {
+        partitionName: string;
+        lastDeal: string;
+        throughDeal: string;
+        complete: boolean;
+      }[];
+    })[]
+  >("/sources");
   return (
     <>
       <div className="heading">
@@ -35,6 +39,39 @@ export default function EngineStatus() {
           columns={[
             { title: t("数据源"), dataIndex: "name" },
             { title: t("平台"), dataIndex: "platform" },
+            ...(data.data?.some((s) => s.quoteFeed)
+              ? [
+                  {
+                    title: t("行情订阅"),
+                    key: "quotes",
+                    render: (
+                      _: unknown,
+                      s: NonNullable<typeof data.data>[number],
+                    ) => {
+                      const feed = s.quoteFeed;
+                      if (!feed) return null;
+                      return (
+                        <details>
+                          <summary>
+                            {feed.state} · {feed.subscribed} /{" "}
+                            {feed.symbols.length}
+                          </summary>
+                          {feed.symbols.map((row) => (
+                            <div key={row.symbol}>
+                              {row.symbol} ·{" "}
+                              {row.state === "UNAVAILABLE"
+                                ? t("终端不支持")
+                                : row.lastTickMs
+                                  ? new Date(row.lastTickMs).toISOString()
+                                  : t("等待首笔报价")}
+                            </div>
+                          ))}
+                        </details>
+                      );
+                    },
+                  },
+                ]
+              : []),
             ...(data.data?.some((s) => s.historyPartitions?.length)
               ? [
                   {

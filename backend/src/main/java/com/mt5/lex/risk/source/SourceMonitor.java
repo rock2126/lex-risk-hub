@@ -95,6 +95,18 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='managed' AND s.platform='MT5
                     + " fresh,subscribed,tick_count AS tickCount FROM native_quote_feed WHERE"
                     + " id=1");
         if (!states.isEmpty()) {
+          var symbols =
+              jdbc.queryForList(
+                  """
+SELECT s.symbol,s.state,MAX(t.broker_ms) AS lastTickMs
+FROM native_quote_subscription s JOIN native_quote_feed f ON f.generation=s.generation AND f.id=1
+LEFT JOIN engine_inventory i ON i.source_id=105 AND i.kind='tick' AND i.item_key=s.symbol
+LEFT JOIN native_quote_tick t ON t.generation=f.generation
+  AND t.seq=CAST(SUBSTRING_INDEX(i.payload->>'$.eventId',':',-1) AS UNSIGNED) AND t.symbol=s.symbol
+  AND SUBSTRING_INDEX(SUBSTRING_INDEX(i.payload->>'$.eventId',':',2),':',-1)=f.generation
+GROUP BY s.symbol,s.state ORDER BY s.symbol
+""");
+          states.get(0).put("symbols", symbols);
           row.put("quoteFeed", states.get(0));
           if (!"STREAMING".equals(states.get(0).get("state")))
             row.put("lastError", states.get(0).get("state"));

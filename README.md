@@ -137,6 +137,6 @@ python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
 
 ### 原生 MT5 行情
 
-Live 来源 105 使用 VTS 的 `trade-quote-mt5` 客户端直连券商，订阅 `LEX_MT5_QUOTE_SYMBOLS` 中的原生品种。把主机、端口、服务器全名、登录号和只读密码配置在 `data/live.env`（变量见 `.env.example`）。登录后核对服务器和账号，使用券商点值、报价时段和服务器时差。规则 6 仅在已连接且处于报价时段时计算未收到报价的秒数，规则 11 在同一连接的逐笔 Bid 上计算时间窗口内的最高最低差。最新报价可在“实时数据源”打开该来源查看。原始交易请求价需要交易侧数据。
+Live 来源 105 使用 VTS 的 `trade-quote-mt5` 客户端直连券商，按 `LEX_MT5_QUOTE_SYMBOLS=@snapshot` 订阅 MT5 SQL 目录和终端目录中名称完全一致且点值有效的品种，也可配置逗号分隔的明确名单。把主机、端口、服务器全名、登录号和只读密码配置在 `data/live.env`（变量见 `.env.example`）。登录后核对服务器和账号，使用券商点值、报价时段和服务器时差。规则 6 仅在已连接且处于报价时段时计算未收到报价的秒数，规则 11 在同一连接的逐笔 Bid 上计算时间窗口内的最高最低差。最新报价可在“实时数据源”打开该来源查看。原始交易请求价需要交易侧数据。
 
 MT5 的 TCP 连接、认证、首次同步、行情订阅和逐笔解码由风控 backend 编译，源码位于 `backend/src/main/java/org/trade/market/mt5`。本次移植对应 VTS 的 `trade-quote-mt5` 提交 `6caed60a`。Linux 运行组件位于 `backend/native/mt5-worker`，构建 `lex-risk-api` 时随镜像打包并按架构选择。运行 `python3 tools/deploy.py` 后可在来源 105 查看最新报价。自定义运行组件可通过 Compose 覆盖文件只读挂载到 `/app/native/mt5-worker`。

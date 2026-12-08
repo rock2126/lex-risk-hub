@@ -56,6 +56,48 @@ export default function RuleCard({ rule, schema, source, actions }: Props) {
       </p>
       <p className="rule-meaning">{meaning}</p>
       <dl className="rule-details">
+        {rule.enabled && rule.coverage && (
+          <>
+            <DetailRow label={t("监控覆盖")}>
+              {t(
+                {
+                  READY: "可计算",
+                  NO_ELIGIBLE_ACCOUNTS: "当前账户均未达到休眠期限",
+                  WAITING_HISTORY: "等待成交历史",
+                  MISSING_MARKS: "日初估值覆盖不完整",
+                }[rule.coverage.state],
+              )}
+            </DetailRow>
+            {rule.coverage.coveredSymbols && (
+              <DetailRow label={t("可计算品种")}>
+                {rule.coverage.coveredSymbols.join(", ") || "0"}
+              </DetailRow>
+            )}
+            {!!rule.coverage.missingSymbols?.length && (
+              <DetailRow label={t("缺少估值的品种")}>
+                {rule.coverage.missingSymbols.join(", ")}
+              </DetailRow>
+            )}
+            {rule.coverage.historyFrom && (
+              <DetailRow label={t("成交历史起点")}>
+                {rule.coverage.historyFrom}
+              </DetailRow>
+            )}
+            {rule.coverage.readyAt && rule.coverage.state !== "READY" && (
+              <DetailRow label={t("所需历史覆盖至")}>
+                {rule.coverage.readyAt}
+              </DetailRow>
+            )}
+            {rule.coverage.ageEligible != null && (
+              <DetailRow label={t("达到休眠期限的账户数")}>
+                {rule.coverage.ageEligible}
+              </DetailRow>
+            )}
+            <DetailRow label={t("最近覆盖检查")}>
+              {rule.coverage.checkedAt}
+            </DetailRow>
+          </>
+        )}
         {schema.fields.map((field) => {
           const value = rule.params[field.key];
           return (

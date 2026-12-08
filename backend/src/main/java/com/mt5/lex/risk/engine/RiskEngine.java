@@ -263,48 +263,34 @@ VALUES(?,?,?,?,?,?,?,?)
         }
       } else if (rule.type() == 11) {
         long window = rule.data().path("params").path("timeWindowSec").asLong() * 1000L;
-        for (var event : latest.values()) {
+        if (batch.isEmpty()) continue;
+        var ranges = quoteRanges(generation, window, batch);
+        for (var tick : batch) {
+          var event = latest.get(tick.symbol());
           if (!RuleScope.matches(rule.data(), event, false)) continue;
-          // Evaluate each received tick, including bursts sharing a millisecond; exclude later
-          // sequence numbers.
-          for (var tick : batch) {
-            if (!event.symbol().equals(tick.symbol())) continue;
-            var range =
-                jdbc.queryForMap(
-                    """
-SELECT COUNT(*) n,MIN(bid) lo,MAX(bid) hi FROM native_quote_tick WHERE generation=? AND symbol=?
-  AND broker_ms BETWEEN ? AND ? AND seq<=?
-""",
-                    generation,
-                    tick.symbol(),
-                    tick.broker().toEpochMilli() - window,
-                    tick.broker().toEpochMilli(),
-                    tick.seq());
-            var params = rule.data().path("params");
-            if (((Number) range.get("n")).intValue() < params.path("minTicksInWindow").asInt(1))
-              continue;
-            double lo = ((Number) range.get("lo")).doubleValue(),
-                hi = ((Number) range.get("hi")).doubleValue();
-            double move = TradeRules.quoteMove(params, lo, hi, tick.point());
-            if (move >= params.path("maxFluctuation").asDouble()) {
-              var data =
-                  event
-                      .data()
-                      .deepCopy()
-                      .put("eventId", "quote:" + generation + ":" + tick.seq())
-                      .put("timeUtc", tick.broker().toString())
-                      .put("receivedUtc", tick.received().toString())
-                      .put("bid", tick.bid())
-                      .put("ask", tick.ask())
-                      .put("windowMinBid", lo)
-                      .put("windowMaxBid", hi)
-                      .put("windowTicks", ((Number) range.get("n")).intValue());
-              report(
-                  source,
-                  rule,
-                  tick.broker(),
-                  new RuleWindow.Hit(tick.symbol(), move, MarketEvent.from(data), "报价波动"));
-            }
+          var range = ranges.get(tick.seq());
+          var params = rule.data().path("params");
+          if (range.count() < params.path("minTicksInWindow").asInt(1)) continue;
+          double lo = range.low(), hi = range.high();
+          double move = TradeRules.quoteMove(params, lo, hi, tick.point());
+          if (move >= params.path("maxFluctuation").asDouble()) {
+            var data =
+                event
+                    .data()
+                    .deepCopy()
+                    .put("eventId", "quote:" + generation + ":" + tick.seq())
+                    .put("timeUtc", tick.broker().toString())
+                    .put("receivedUtc", tick.received().toString())
+                    .put("bid", tick.bid())
+                    .put("ask", tick.ask())
+                    .put("windowMinBid", lo)
+                    .put("windowMaxBid", hi)
+                    .put("windowTicks", range.count());
+            report(
+                source,
+                rule,
+                tick.broker(),
+                new RuleWindow.Hit(tick.symbol(), move, MarketEvent.from(data), "报价波动"));
           }
         }
       }
@@ -333,6 +319,31 @@ source_as_of=COALESCE(GREATEST(COALESCE(source_as_of,'1970-01-01'),?),source_as_
     return true;
   }
 
+  private record QuoteRange(int count, double low, double high) {}
+
+  private Map<Long, QuoteRange> quoteRanges(
+      String generation, long window, List<NativeQuotes.Tick> batch) {
+    var ranges = new HashMap<Long, QuoteRange>();
+    // All rows of this connection's batch were committed together. The sequence predicate also
+    // prevents a later tick at the same broker millisecond from leaking into an earlier alert.
+    jdbc.query(
+        """
+        SELECT t.seq,COUNT(*),MIN(h.bid),MAX(h.bid)
+        FROM native_quote_tick t JOIN native_quote_tick h
+          ON h.generation=t.generation AND h.symbol=t.symbol
+          AND h.broker_ms BETWEEN CAST(t.broker_ms AS SIGNED)-? AND t.broker_ms AND h.seq<=t.seq
+        WHERE t.generation=? AND t.seq BETWEEN ? AND ? GROUP BY t.seq
+        """,
+        rs -> {
+          ranges.put(rs.getLong(1), new QuoteRange(rs.getInt(2), rs.getDouble(3), rs.getDouble(4)));
+        },
+        window,
+        generation,
+        batch.get(0).seq(),
+        batch.get(batch.size() - 1).seq());
+    return ranges;
+  }
+
   @Transactional
   public void tick(long source, Instant now) {
     tick(source, now, null);
@@ -356,32 +367,30 @@ SELECT EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=103)
 AND (NOT EXISTS(SELECT 1 FROM mt5_history_cursor) OR EXISTS(SELECT 1 FROM mt5_history_cursor WHERE NOT complete))
 """,
                 Boolean.class))) {
-      activeRules = activeRules.stream().filter(r -> historyKinds(r.type()).isEmpty()).toList();
-    }
-    if (source == 103 && activeRules.stream().anyMatch(rule -> rule.type() == 74)) {
-      Set<String> completed =
-          new HashSet<>(
-              jdbc.queryForList(
-                  "SELECT partition_name FROM mt5_history_cursor WHERE complete", String.class));
-      boolean complete = cursor != null && cursor.hasNonNull("_historyFrom");
-      if (complete) {
-        for (var it = cursor.fieldNames(); it.hasNext(); ) {
-          String name = it.next();
-          if (name.startsWith("mt5_deals_") && !completed.contains(name)) complete = false;
-        }
-      }
-      Instant earliest =
-          complete ? Instant.parse(cursor.path("_historyFrom").asText()) : Instant.MAX;
       activeRules =
           activeRules.stream()
-              .filter(
-                  rule ->
-                      rule.type() != 74
-                          || !now.minusSeconds(dormancyWindow(rule.data().path("params")))
-                              .isBefore(earliest))
+              .filter(r -> r.type() == 74 || r.type() == 12 || historyKinds(r.type()).isEmpty())
               .toList();
     }
+    if (source == 103 && cursor != null) {
+      if (cursor.hasNonNull("_dayStart")) marker.set("dayStart", cursor.get("_dayStart"));
+      // A completed partition only establishes inactivity from its first verified trade.
+      if (cursor.hasNonNull("_historyFrom") && partitionsComplete(cursor))
+        marker.set("historyFrom", cursor.get("_historyFrom"));
+    }
     evaluate(source, activeRules, MarketEvent.from(marker), SymbolCategories.Rules.EMPTY);
+  }
+
+  private boolean partitionsComplete(ObjectNode cursor) {
+    var complete =
+        new HashSet<>(
+            jdbc.queryForList(
+                "SELECT partition_name FROM mt5_history_cursor WHERE complete", String.class));
+    for (var fields = cursor.fieldNames(); fields.hasNext(); ) {
+      String name = fields.next();
+      if (name.startsWith("mt5_deals_") && !complete.contains(name)) return false;
+    }
+    return !complete.isEmpty();
   }
 
   /**
@@ -561,7 +570,7 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     for (var rule : rules) {
       if (EVENT_TYPES.contains(rule.type())) {
         if (!event.kind().equals("clock") && applicable(rule.type(), event)) due.add(rule);
-      } else if (periodicDue(rule, event.time())) due.add(rule);
+      } else if (periodicDue(rule, event)) due.add(rule);
     }
     if (due.isEmpty()) return 0;
     var history = history(source, event, due);
@@ -579,6 +588,78 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     int count = 0;
     for (var rule : due) {
       var window = new RuleWindow(rule.data(), history, inventory, event);
+      if (source == 103 && rule.type() == 12) {
+        if (!event.data().hasNonNull("dayStart")) continue;
+        Instant start = Instant.parse(event.text("dayStart"));
+        if (event.text("historyFrom").isEmpty()
+            || Instant.parse(event.text("historyFrom")).isAfter(start)) {
+          saveCoverage(
+              rule,
+              event,
+              mapper
+                  .createObjectNode()
+                  .put("state", "WAITING_HISTORY")
+                  .put("historyFrom", event.text("historyFrom")));
+          continue;
+        }
+        var marks = new HashMap<String, SnapshotDailyPnl.Opening>();
+        jdbc.query(
+            "SELECT position_key,lots,profit_usd FROM mt5_opening_valuation WHERE source_id=? AND"
+                + " day_start=?",
+            rs -> {
+              marks.put(
+                  rs.getString(1),
+                  new SnapshotDailyPnl.Opening(rs.getBigDecimal(2), rs.getDouble(3)));
+            },
+            source,
+            Timestamp.from(start));
+        var result = SnapshotDailyPnl.evaluate(window, start, marks);
+        var coverage =
+            mapper
+                .createObjectNode()
+                .put("state", result.missing().isEmpty() ? "READY" : "MISSING_MARKS");
+        coverage.put("historyFrom", event.text("historyFrom"));
+        coverage.set("coveredSymbols", mapper.valueToTree(result.covered()));
+        coverage.set("missingSymbols", mapper.valueToTree(result.missing()));
+        saveCoverage(rule, event, coverage);
+        for (var hit : result.hits()) if (report(source, rule, event.time(), hit)) count++;
+        continue;
+      }
+      if (source == 103 && rule.type() == 74) {
+        var start = event.time().minusSeconds(dormancyWindow(rule.data().path("params")));
+        String from = event.text("historyFrom");
+        boolean enough = !from.isEmpty() && !Instant.parse(from).isAfter(start);
+        var coverage =
+            mapper
+                .createObjectNode()
+                .put("state", enough ? "READY" : "WAITING_HISTORY")
+                .put("requiredFrom", start.toString())
+                .put("historyFrom", from);
+        if (!from.isEmpty())
+          coverage.put(
+              "readyAt",
+              Instant.parse(from)
+                  .plusSeconds(dormancyWindow(rule.data().path("params")))
+                  .toString());
+        long eligible =
+            window.accounts().stream()
+                .filter(
+                    a ->
+                        !a.text("createdAt").isEmpty()
+                            && !Instant.parse(a.text("createdAt")).isAfter(start))
+                .count();
+        var candidates = PerformanceRules.evaluate(74, window);
+        boolean allRegistrationsKnown =
+            window.accounts().stream().allMatch(a -> !a.text("createdAt").isEmpty());
+        coverage.put("ageEligible", eligible);
+        // Younger accounts cannot meet the threshold even if their entire ledger is unavailable.
+        // With complete recent activity, any possible alert still requires the full inactivity
+        // proof.
+        if (allRegistrationsKnown && eligible == 0) coverage.put("state", "NO_ELIGIBLE_ACCOUNTS");
+        saveCoverage(rule, event, coverage);
+        if (enough) for (var hit : candidates) if (report(source, rule, event.time(), hit)) count++;
+        continue;
+      }
       var hits =
           source == 103 && rule.type() == 79
               ? SnapshotSlippageRule.evaluate(
@@ -598,6 +679,18 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     return count;
   }
 
+  private void saveCoverage(Config rule, MarketEvent event, ObjectNode details) {
+    jdbc.update(
+        """
+INSERT INTO rule_scan_coverage(rule_id,revision,evaluated_at,coverage) VALUES(?,?,?,?)
+ON DUPLICATE KEY UPDATE revision=VALUES(revision),evaluated_at=VALUES(evaluated_at),coverage=VALUES(coverage)
+""",
+        rule.id(),
+        rule.revision(),
+        Timestamp.from(event.time()),
+        details.toString());
+  }
+
   private void applySymbolPath(MarketEvent event, Map<String, String> paths) {
     var path = paths.get(event.symbol());
     if (path != null) event.data().put("symbolPath", path);
@@ -614,7 +707,8 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     };
   }
 
-  private boolean periodicDue(Config rule, Instant now) {
+  private boolean periodicDue(Config rule, MarketEvent event) {
+    Instant now = event.time();
     var p = rule.data().path("params");
     int seconds = rule.type() == 21 ? 3600 : 1;
     for (String key :
@@ -629,9 +723,24 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
             Timestamp.class,
             rule.id(),
             rule.revision());
-    if (seconds <= 0
-        || !previous.isEmpty() && now.isBefore(previous.get(0).toInstant().plusSeconds(seconds)))
-      return false;
+    if (seconds <= 0) return false;
+    if (!previous.isEmpty() && now.isBefore(previous.get(0).toInstant().plusSeconds(seconds))) {
+      if (rule.data().path("dataSourceId").asLong() != 103
+          || (rule.type() != 12 && rule.type() != 74)) return false;
+      // Backfill can finish while the broker clock is stationary. Re-evaluate immediately when
+      // a verified history boundary appears or moves, including after upgrades.
+      var stored =
+          jdbc.queryForList(
+              "SELECT coverage FROM rule_scan_coverage WHERE rule_id=? AND revision=?",
+              String.class,
+              rule.id(),
+              rule.revision());
+      if (!stored.isEmpty()
+          && json.parse(stored.get(0))
+              .path("historyFrom")
+              .asText("")
+              .equals(event.text("historyFrom"))) return false;
+    }
     jdbc.update(
         """
         INSERT INTO rule_evaluation(rule_id,revision,evaluated_at) VALUES(?,?,?)
@@ -668,6 +777,7 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
       if (rule.type() == 10 || rule.type() == 12) seconds = Math.max(seconds, 86400 * 2);
 
       for (String kind : historyKinds(rule.type())) lookback.merge(kind, seconds, Math::max);
+      if (source == 103 && rule.type() == 12) lookback.merge("open", seconds, Math::max);
     }
     if (lookback.isEmpty()) return List.of();
     var conditions = new StringJoiner(" OR ");

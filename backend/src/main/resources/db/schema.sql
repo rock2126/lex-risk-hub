@@ -509,3 +509,26 @@ CREATE TABLE IF NOT EXISTS native_quote_tick (
   KEY quote_window(generation,symbol,broker_ms),
   KEY quote_expiry(received_ms)
 );
+
+CREATE TABLE IF NOT EXISTS mt5_opening_valuation (
+  source_id bigint NOT NULL,
+  day_start datetime(3) NOT NULL,
+  position_key varchar(100) NOT NULL,
+  lots decimal(28,8) NOT NULL,
+  profit_usd double NOT NULL,
+  quote_at datetime(3) NOT NULL,
+  PRIMARY KEY(source_id,day_start,position_key)
+);
+
+CREATE TABLE IF NOT EXISTS rule_scan_coverage (
+  rule_id bigint NOT NULL PRIMARY KEY,
+  revision bigint NOT NULL,
+  evaluated_at datetime(3) NOT NULL,
+  coverage json NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS native_quote_subscription (
+  symbol varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL PRIMARY KEY,
+  generation varchar(36) NOT NULL,
+  state varchar(32) NOT NULL
+);

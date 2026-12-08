@@ -34,6 +34,7 @@ public class NativeQuotes {
   }
 
   private final Environment env;
+  private final Mt5SnapshotDatabase snapshot;
   private final JdbcTemplate jdbc;
   private final RiskEngine engine;
   private final com.mt5.lex.risk.rules.LiveRuleTemplates templates;
@@ -52,10 +53,12 @@ public class NativeQuotes {
 
   public NativeQuotes(
       Environment env,
+      Mt5SnapshotDatabase snapshot,
       JdbcTemplate jdbc,
       RiskEngine engine,
       com.mt5.lex.risk.rules.LiveRuleTemplates templates) {
     this.env = env;
+    this.snapshot = snapshot;
     this.jdbc = jdbc;
     this.engine = engine;
     this.templates = templates;
@@ -139,16 +142,39 @@ public class NativeQuotes {
         || !server.equals(api.ServerDetails.getKey().ServerName))
       throw new IllegalStateException("Broker identity mismatch");
     zone = ZoneOffset.ofTotalSeconds(Math.multiplyExact(api.ServrTimeZoneInMinutes(), 60));
-    for (String name : env.getRequiredProperty("LEX_MT5_QUOTE_SYMBOLS").split(",")) {
-      String symbol = name.strip();
-      var info = api.Symbols.GetInfo(symbol);
-      if (!(info.Points > 0)) throw new IllegalStateException("Missing symbol point");
-      points.put(symbol, info.Points);
+    String selection = env.getRequiredProperty("LEX_MT5_QUOTE_SYMBOLS").trim();
+    var targets = new TreeSet<String>();
+    if ("@snapshot".equals(selection)) {
+      targets.addAll(
+          snapshot.read(
+              conn ->
+                  TradingDatabase.rows(conn, "SELECT Symbol FROM mt5_symbols").stream()
+                      .map(r -> r.get("Symbol").toString())
+                      .toList()));
+    } else {
+      Arrays.stream(selection.split(","))
+          .map(String::trim)
+          .filter(s -> !s.isEmpty())
+          .forEach(targets::add);
     }
     generation = UUID.randomUUID().toString();
+    var subscriptions = new ArrayList<Object[]>();
+    for (String symbol : targets) {
+      var info = api.Symbols.Exist(symbol) ? api.Symbols.GetInfo(symbol) : null;
+      boolean valid = info != null && Double.isFinite(info.Points) && info.Points > 0;
+      if (valid) points.put(symbol, info.Points);
+      subscriptions.add(new Object[] {symbol, generation, valid ? "SUBSCRIBED" : "UNAVAILABLE"});
+    }
+    if (points.isEmpty()) throw new IllegalStateException("Empty quote subscription");
     started = Instant.now();
     api.OnQuote.addListener((sender, q) -> accept(sender, q));
     api.SubscribeAll(points.keySet().toArray(String[]::new));
+    jdbc.batchUpdate(
+        """
+        INSERT INTO native_quote_subscription(symbol,generation,state) VALUES(?,?,?)
+        ON DUPLICATE KEY UPDATE generation=VALUES(generation),state=VALUES(state)
+        """,
+        subscriptions);
   }
 
   private void accept(MT5API sender, Quote quote) {

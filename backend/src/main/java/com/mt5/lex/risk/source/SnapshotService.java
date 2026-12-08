@@ -12,9 +12,7 @@ public class SnapshotService {
   private final JdbcTemplate jdbc;
   private final com.mt5.lex.risk.engine.RiskEngine engine;
 
-  public SnapshotService(
-      JdbcTemplate jdbc,
-      com.mt5.lex.risk.engine.RiskEngine engine) {
+  public SnapshotService(JdbcTemplate jdbc, com.mt5.lex.risk.engine.RiskEngine engine) {
     this.jdbc = jdbc;
     this.engine = engine;
   }
@@ -51,6 +49,32 @@ public class SnapshotService {
                 source));
     for (var row : rows)
       if (row.kind().equals("pending") && !pending.contains(row.key())) events.add(row.data());
+    if (source == 103
+        && snapshot.cursor().hasNonNull("_dayStart")
+        && (snapshot.inventoryChanged()
+            || previousTime == null
+            || snapshot.asOf().isAfter(previousTime.toInstant()))) {
+      var marks = new ArrayList<Object[]>();
+      for (var item : rows) {
+        var row = item.data();
+        if (!row.hasNonNull("openingQuoteUtc") || !row.path("profit").isNumber()) continue;
+        marks.add(
+            new Object[] {
+              source,
+              Timestamp.from(Instant.parse(snapshot.cursor().path("_dayStart").asText())),
+              item.login() + "|" + row.path("positionId").asText(),
+              row.path("lots").decimalValue(),
+              row.path("profit").decimalValue(),
+              Timestamp.from(Instant.parse(row.path("openingQuoteUtc").asText()))
+            });
+      }
+      jdbc.batchUpdate(
+          """
+INSERT INTO mt5_opening_valuation(source_id,day_start,position_key,lots,profit_usd,quote_at)
+VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE position_key=VALUES(position_key)
+""",
+          marks);
+    }
     engine.collect(source, events, cursor == null);
     if (snapshot.inventoryChanged() || !events.isEmpty())
       engine.replaceSnapshotInventory(source, rows);

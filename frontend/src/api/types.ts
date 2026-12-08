@@ -91,6 +91,16 @@ export interface RuleSchema {
   };
 }
 export interface Rule {
+  coverage?: {
+    state:
+      "READY" | "WAITING_HISTORY" | "MISSING_MARKS" | "NO_ELIGIBLE_ACCOUNTS";
+    checkedAt: string;
+    coveredSymbols?: string[];
+    missingSymbols?: string[];
+    historyFrom?: string;
+    readyAt?: string;
+    ageEligible?: number;
+  };
   triggerCount?: number;
   appliedVersion?: number;
   updatedAt?: string;

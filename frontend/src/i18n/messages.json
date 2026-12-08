@@ -1502,5 +1502,19 @@
   "残差 = A-book 区间盈亏（客户口径）− 全部 LP 日盈亏。Demo 每日汇总和归因明细来自两份原型快照，部分交易日的 A-book 区间盈亏与所列明细合计有差异。": "Residual equals client-side A-book interval P&L minus daily P&L across all LPs. The Demo daily totals and attribution details come from separate prototype snapshots. On some days the listed details sum to a different A-book interval P&L.",
   "每日归因明细": "Daily attribution detail",
   "平仓核对明细 · 按品种": "Closed deal reconciliation by symbol",
-  "客户已实现净盈亏（USD）": "Client realised net P&L (USD)"
+  "客户已实现净盈亏（USD）": "Client realised net P&L (USD)",
+  "当前账户均未达到休眠期限": "No accounts old enough for the dormancy window",
+  "监控覆盖": "Monitoring coverage",
+  "可计算": "Ready to evaluate",
+  "等待成交历史": "Waiting for deal history",
+  "日初估值覆盖不完整": "Incomplete opening valuations",
+  "可计算品种": "Covered symbols",
+  "缺少估值的品种": "Symbols missing valuations",
+  "成交历史起点": "Earliest verified trade",
+  "所需历史覆盖至": "Required coverage through",
+  "达到休眠期限的账户数": "Accounts old enough for the window",
+  "最近覆盖检查": "Last coverage check",
+  "行情订阅": "Quote subscriptions",
+  "终端不支持": "Unavailable on terminal",
+  "等待首笔报价": "Awaiting first tick"
 }

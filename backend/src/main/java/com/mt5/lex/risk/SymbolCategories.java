@@ -39,12 +39,13 @@ public class SymbolCategories {
   // A symbol common to multiple catalogs has a mode-wide category only when all agree.
   // Keep uncategorized/conflicting symbols in the index so legacy masks cannot infer from a subset.
   private static final class Directory {
+    final Set<String> quoteSymbols = new HashSet<>();
     boolean complete = true;
     final SortedSet<String> paths = new TreeSet<>();
     final Map<String, String> symbols = new HashMap<>();
     final Map<String, String> sourceSymbols = new HashMap<>();
 
-    void add(ProductCatalog.Product product, boolean currentSource) {
+    void add(ProductCatalog.Product product, boolean currentSource, boolean quoteOnly) {
       String path = Objects.toString(product.category(), "");
       int end = -1;
       while ((end = path.indexOf('\\', end + 1)) >= 0) {
@@ -54,7 +55,8 @@ public class SymbolCategories {
       if (product.symbol() == null || product.symbol().isBlank()) return;
       String symbol = product.symbol().toUpperCase(Locale.ROOT);
       String category = path.isBlank() ? "" : path;
-      symbols.merge(symbol, category, Directory::agree);
+      if (!quoteOnly || !category.isEmpty()) symbols.merge(symbol, category, Directory::agree);
+      else quoteSymbols.add(symbol);
       if (currentSource) sourceSymbols.merge(symbol, category, Directory::agree);
     }
 
@@ -102,8 +104,10 @@ public class SymbolCategories {
         directory.complete = false;
         continue;
       }
-      for (var product : catalog.get()) directory.add(product, engine && source == item.id());
+      for (var product : catalog.get())
+        directory.add(product, engine && source == item.id(), "mt5-quotes".equals(item.intake()));
     }
+    directory.quoteSymbols.forEach(symbol -> directory.symbols.putIfAbsent(symbol, ""));
     return directory;
   }
 

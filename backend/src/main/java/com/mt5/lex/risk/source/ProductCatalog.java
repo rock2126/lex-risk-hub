@@ -24,10 +24,7 @@ public class ProductCatalog {
   private final Map<Long, CachedProducts> categoryCache = new ConcurrentHashMap<>();
 
   public ProductCatalog(
-      DataMode mode,
-      JdbcTemplate jdbc,
-      Mt5SnapshotDatabase mt5,
-      Mt5SymbolDirectory paths) {
+      DataMode mode, JdbcTemplate jdbc, Mt5SnapshotDatabase mt5, Mt5SymbolDirectory paths) {
     this.mode = mode;
     this.jdbc = jdbc;
     this.mt5 = mt5;
@@ -130,8 +127,9 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
       return new Catalog(
           "native",
           jdbc.query(
-              "SELECT item_key FROM engine_inventory WHERE source_id=105 AND kind='tick' ORDER BY"
-                  + " item_key",
+              "SELECT s.symbol FROM native_quote_subscription s JOIN native_quote_feed f ON"
+                  + " f.generation=s.generation WHERE f.id=1 AND s.state='SUBSCRIBED' ORDER BY"
+                  + " s.symbol",
               (rs, i) -> new Product(rs.getString(1), null, null, null, null, null)));
     // API sources can publish symbol metadata on their normal trading events. Only observed
     // symbols are listed until the source supplies its own full instrument catalog.
