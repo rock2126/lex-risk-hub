@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+import "common.proto";
+
+// ==================== Quotes Service ====================
+// Market data and quotes
+
+service QuotesService {
+    rpc GetTicks (GetTicksRequest) returns (GetTicksResponse);
+    rpc GetKlines (GetKlinesRequest) returns (GetKlinesResponse);
+    rpc GetHistoryKlines (GetHistoryKlinesRequest) returns (GetHistoryKlinesResponse);
+    rpc GetLatestQuote (GetLatestQuoteRequest) returns (GetLatestQuoteResponse);
+    rpc GetLatestQuotes (GetLatestQuotesRequest) returns (GetLatestQuotesResponse);
+    rpc GetTickStat (GetTickStatRequest) returns (GetTickStatResponse);
+}
+
+// ==================== Tick Data ====================
+
+message GetTicksRequest {
+    string symbol = 1;
+    int64 from_timestamp = 2;
+    int64 to_timestamp = 3;
+    int32 limit = 4;
+    bool raw = 5;
+}
+
+message GetTicksResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTTickShort data = 1;
+    }
+}
+
+// ==================== K-line Data ====================
+
+message GetKlinesRequest {
+    string symbol = 1;
+    string interval = 2; // "1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M"
+    int64 from_timestamp = 3;
+    int64 to_timestamp = 4;
+    int32 limit = 5;
+}
+
+message GetKlinesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated Kline klines = 1;
+    }
+    message Kline {
+        int64 time = 1;
+        double open = 2;
+        double high = 3;
+        double low = 4;
+        double close = 5;
+        int64 volume = 6;
+    }
+}
+
+// ==================== History K-line Data (from MT5 ChartRequest) ====================
+
+message GetHistoryKlinesRequest {
+    string symbol = 1; // 交易品种
+    int64 from_timestamp = 2; // 开始时间戳（秒）
+    int64 to_timestamp = 3; // 结束时间戳（秒）
+    string interval = 4; // K线周期: "1m", "5m", "15m", "30m", "1h", "4h", "1d"
+}
+
+message GetHistoryKlinesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated Kline klines = 1;
+    }
+    message Kline {
+        int64 time = 1; // K线开始时间戳（秒）
+        double open = 2;
+        double high = 3;
+        double low = 4;
+        double close = 5;
+        int64 volume = 6;
+        int64 tick_volume = 7; // Tick成交量
+        int32 spread = 8; // 点差
+    }
+}
+
+// ==================== Latest Quote ====================
+
+message GetLatestQuoteRequest {
+    string symbol = 1;
+}
+
+message GetLatestQuoteResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Quote result = 4;
+}
+
+// ==================== Tick Statistics (Daily OHLC) ====================
+
+message GetTickStatRequest {
+    string symbol = 1;
+}
+
+message GetTickStatResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTTickStat result = 4;
+}
+
+// ==================== Batch Latest Quotes ====================
+
+message GetLatestQuotesRequest {
+    repeated string symbols = 1; // 品种列表
+}
+
+message GetLatestQuotesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    repeated Quote quotes = 4; // 最新行情列表
+}

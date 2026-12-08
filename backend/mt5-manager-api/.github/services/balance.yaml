@@ -1,0 +1,49 @@
+# mt5-balance-api - 资金操作服务（从 trade 拆出）
+# 出入金/信用操作走 DealerBalance，属于慢调用；独立成服务避免占用下单连接池。
+# 量小，5-10 连接池即可（控制 MT5 服务器会话数）。
+
+replicaCount: 2
+
+grpcRoute:
+  enabled: true
+  methods:
+  - Deposit
+  - Withdraw
+  - CreditDeposit
+  - CreditWithdraw
+
+httpRoute:
+  enabled: true
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/balance/deposit
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/balance/withdraw
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/balance/credit-deposit
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/balance/credit-withdraw
+
+environments:
+- name: MT5_SERVICE_MODE
+  value: "balance"
+- name: MT5_POOL_MIN_CONNECTIONS
+  value: "5"
+- name: MT5_POOL_MAX_CONNECTIONS
+  value: "10"
+- name: MT5_PUMPING_ENABLED
+  value: "false"
+- name: REDIS_CACHE_ENABLED
+  value: "true"
+- name: LARK_SERVICE_NAME
+  value: "mt5-balance"
+- name: MT5_METHODS_SUBSET
+  value: "Deposit,Withdraw,CreditDeposit,CreditWithdraw"

@@ -1,0 +1,40 @@
+# mt5-trade-api - 交易服务
+# 直连模式，10-20连接池
+
+replicaCount: 2
+
+grpcRoute:
+  enabled: true
+  methods:
+  - SendOrder
+  - ClosePosition
+  - DeleteOrder
+  - UpdateOrder
+  - RequestFirst
+  - RequestLock
+  - RequestConfirm
+  - RequestSend
+
+httpRoute:
+  enabled: true
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/trade
+
+environments:
+- name: MT5_SERVICE_MODE
+  value: "trade"
+- name: MT5_POOL_MIN_CONNECTIONS
+  value: "10"
+- name: MT5_POOL_MAX_CONNECTIONS
+  value: "20"
+- name: MT5_PUMPING_ENABLED
+  value: "false"
+- name: REDIS_CACHE_ENABLED
+  value: "true"
+- name: LARK_SERVICE_NAME
+  value: "mt5-trade"
+- name: MT5_METHODS_SUBSET
+  value: "SendOrder,ClosePosition,DeleteOrder,UpdateOrder,RequestFirst,RequestLock,RequestConfirm,RequestSend"

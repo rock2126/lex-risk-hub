@@ -1,0 +1,15 @@
+.idea/
+server/logs
+server/bases
+server/__pycache__
+tests/__pycache__
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+*.egg-info/
+.coverage
+htmlcov/
+.hypothesis/
+.gstack/

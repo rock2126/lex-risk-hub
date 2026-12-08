@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+import "trade.proto";
+
+// ==================== Async Trade Service ====================
+// Batch and async trading operations
+
+service AsyncTradeService {
+    rpc BatchClosePositions (BatchClosePositionsRequest) returns (BatchClosePositionsResponse);
+    rpc BatchSendOrders (BatchSendOrdersRequest) returns (BatchSendOrdersResponse);
+    rpc BatchDeleteOrders (BatchDeleteOrdersRequest) returns (BatchDeleteOrdersResponse);
+    rpc CopyTrade (CopyTradeRequest) returns (CopyTradeResponse);
+    rpc CopyClose (CopyCloseRequest) returns (CopyTradeResponse);
+}
+
+// ==================== Batch Close Positions ====================
+
+message BatchClosePositionsRequest {
+    int64 login = 1;
+    repeated int64 positions = 2;
+    double volume = 3; // Volume to close (0 = all)
+}
+
+message BatchClosePositionsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated CloseResult results = 1;
+    }
+    message CloseResult {
+        int64 position = 1;
+        bool success = 2;
+        string error = 3;
+        double profit = 4;
+    }
+}
+
+// ==================== Batch Send Orders ====================
+
+message BatchSendOrdersRequest {
+    repeated SendOrderRequest orders = 1;
+}
+
+message BatchSendOrdersResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated OrderResult results = 1;
+    }
+    message OrderResult {
+        int64 order_id = 1;
+        bool success = 2;
+        string error = 3;
+    }
+}
+
+// ==================== Batch Delete Orders ====================
+
+message BatchDeleteOrdersRequest {
+    repeated int64 order_ids = 1;
+}
+
+message BatchDeleteOrdersResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated DeleteResult results = 1;
+    }
+    message DeleteResult {
+        int64 order_id = 1;
+        bool success = 2;
+        string error = 3;
+    }
+}
+
+// ==================== Copy Trade ====================
+
+message CopyTradeRequest {
+    int64 master_login = 1;
+    repeated int64 follower_logins = 2;
+    string symbol = 3; // 交易品种(可选，会从主持仓获取)
+    double volume_multiplier = 4; // 跟单倍数
+    string direction = 5; // "same" 同向 或 "reverse" 反向
+    int64 master_position = 6; // 主账户持仓ticket，跟单的目标持仓
+    double lots = 7; // 固定跟单手数，>0 时优先于 volume_multiplier
+}
+
+message CopyCloseRequest {
+    int64 master_login = 1;
+    repeated int64 follower_logins = 2;
+    int64 master_position = 3; // 开仓跟单时的主仓 ticket，按 comment 找回跟随仓
+    double lots = 4; // >0 部分平仓手数，0 = 全平
+}
+
+message CopyTradeResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated CopyResult results = 1;
+    }
+    message CopyResult {
+        int64 follower_login = 1;
+        int64 order_id = 2;
+        bool success = 3;
+        string error = 4;
+    }
+}

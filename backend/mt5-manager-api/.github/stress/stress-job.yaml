@@ -1,0 +1,72 @@
+# 集群内压测 Job 模板 — 由 stress-test.yml workflow 用 envsubst 渲染后 kubectl apply
+# 直连 Envoy Gateway（mt-manager-api.envoy-gateway.svc:9001），绕开外部隧道/ELB，
+# 测出的才是服务真实容量。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: stress-${RUN_ID}
+  namespace: metatrader-api
+  labels:
+    app: mt-manager-api-stress
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  activeDeadlineSeconds: ${DEADLINE_SECONDS}
+  template:
+    metadata:
+      labels:
+        app: mt-manager-api-stress
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: locust
+        image: python:3.13-slim
+        env:
+        - name: GH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: stress-git-token-${RUN_ID}
+              key: token
+        - name: STRESS_BRANCH
+          value: "${STRESS_BRANCH}"
+        - name: STRESS_TARGET
+          value: "mt-manager-api.envoy-gateway.svc.cluster.local:9001"
+        - name: STRESS_HTTP_HOST
+          value: "http://mt-manager-api.envoy-gateway.svc.cluster.local:9001"
+        - name: STRESS_FILES
+          value: "${STRESS_FILES}"
+        - name: STRESS_USERS
+          value: "${STRESS_USERS}"
+        - name: STRESS_SPAWN_RATE
+          value: "${STRESS_SPAWN_RATE}"
+        - name: STRESS_RUN_TIME
+          value: "${STRESS_RUN_TIME}"
+        - name: TEST_LOGIN
+          value: "90994021"
+        - name: STRESS_LOGIN
+          value: "9527"
+        - name: ORDER_SYMBOL
+          value: "BTCUSD"
+        command: ["bash", "-c"]
+        args:
+        - |
+          set -euo pipefail
+          apt-get update -qq && apt-get install -y -qq git > /dev/null
+          git clone --depth 1 -b "$STRESS_BRANCH" \
+            "https://x-access-token:${GH_TOKEN}@github.com/decodeex/mt-manager-api.git" /src
+          cd /src
+          pip install -q locust grpcio grpcio-tools websocket-client requests
+          python generate_grpc.py
+          exec locust -f "$STRESS_FILES" \
+            --host "$STRESS_TARGET" \
+            --users "$STRESS_USERS" \
+            --spawn-rate "$STRESS_SPAWN_RATE" \
+            --run-time "$STRESS_RUN_TIME" \
+            --headless --only-summary
+        resources:
+          requests:
+            cpu: "1"
+            memory: 1Gi
+          limits:
+            cpu: "2"
+            memory: 2Gi

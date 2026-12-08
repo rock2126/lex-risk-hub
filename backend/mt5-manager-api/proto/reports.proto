@@ -1,0 +1,278 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+// ==================== Reports Service ====================
+// Reporting and analytics
+
+service ReportsService {
+    rpc GetAccountSummary (GetAccountSummaryRequest) returns (GetAccountSummaryResponse);
+    rpc GetCurrencySummary (GetCurrencySummaryRequest) returns (GetCurrencySummaryResponse);
+    rpc GetDailyReport (GetDailyReportRequest) returns (GetDailyReportResponse);
+    rpc GenerateReport (GenerateReportRequest) returns (GenerateReportResponse);
+    rpc GetSpreadConfig (GetSpreadConfigRequest) returns (GetSpreadConfigResponse);
+    rpc UpdateSpread (UpdateSpreadRequest) returns (UpdateSpreadResponse);
+    rpc GetJournalLogs (GetJournalLogsRequest) returns (GetJournalLogsResponse);
+    
+    // Market summary (replaces Brokeree /summary API)
+    rpc GetMarketSummary (GetMarketSummaryRequest) returns (GetMarketSummaryResponse);
+}
+
+// ==================== Account Summary ====================
+
+message GetAccountSummaryRequest {
+    string group = 1;
+}
+
+message GetAccountSummaryResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 total_accounts = 1;
+        double total_balance = 2;
+        double total_equity = 3;
+        double total_profit = 4;
+        int64 active_positions = 5;
+    }
+}
+
+// ==================== Currency Summary ====================
+
+message GetCurrencySummaryRequest {
+}
+
+message GetCurrencySummaryResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated CurrencyStats stats = 1;
+    }
+    message CurrencyStats {
+        string currency = 1;
+        double total_balance = 2;
+        int64 account_count = 3;
+    }
+}
+
+// ==================== Daily Report ====================
+
+message GetDailyReportRequest {
+    int64 date = 1;
+    string group = 2;
+}
+
+message GetDailyReportResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 date = 1;
+        double total_deposit = 2;
+        double total_withdrawal = 3;
+        double total_profit = 4;
+        int64 total_orders = 5;
+        int64 total_deals = 6;
+    }
+}
+
+// ==================== Generate Report ====================
+
+message GenerateReportRequest {
+    string report_type = 1; // "equity", "trades", "positions", etc.
+    int64 from = 2;
+    int64 to = 3;
+    string group = 4;
+    string format = 5; // "json", "csv"
+}
+
+message GenerateReportResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        string report_id = 1;
+        string data = 2;
+    }
+}
+
+// ==================== Spread Config ====================
+
+message GetSpreadConfigRequest {
+    string symbol = 1;
+}
+
+message GetSpreadConfigResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated SpreadConfig spreads = 1;
+    }
+    message SpreadConfig {
+        string symbol = 1;
+        int32 spread = 2;
+        int32 spread_balance = 3;
+    }
+}
+
+message UpdateSpreadRequest {
+    string symbol = 1;
+    int32 spread = 2;
+    int32 spread_balance = 3;
+}
+
+message UpdateSpreadResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+// ==================== Journal Logs ====================
+
+message GetJournalLogsRequest {
+    int64 from = 1;
+    int64 to = 2;
+    string level = 3; // "info", "warning", "error"
+    int32 limit = 4;
+}
+
+message GetJournalLogsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated JournalEntry entries = 1;
+    }
+    message JournalEntry {
+        int64 time = 1;
+        string level = 2;
+        string source = 3;
+        string message = 4;
+    }
+}
+
+// ==================== Service-Compatible Types ====================
+// CommonResponse is defined in common.proto
+
+message AccountSummary {
+    double total_balance = 1;
+    double total_equity = 2;
+    double total_margin = 3;
+    double total_free_margin = 4;
+    double total_profit = 5;
+    int64 account_count = 6;
+}
+
+message AccountSummaryResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    AccountSummary summary = 4;
+}
+
+message CurrencySummary {
+    string currency = 1;
+    double total_volume = 2;
+    double total_margin = 3;
+    double total_profit = 4;
+}
+
+message CurrencySummaryResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    repeated CurrencySummary summaries = 4;
+}
+
+message DailyReport {
+    int64 date = 1;
+    int64 new_accounts = 2;
+    int64 deals_count = 3;
+    double total_volume = 4;
+    double total_profit = 5;
+    double deposits = 6;
+    double withdrawals = 7;
+}
+
+message DailyReportResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    DailyReport report = 4;
+}
+
+message ReportResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    string report_data = 4;
+}
+
+message SpreadConfig {
+    string symbol = 1;
+    int32 spread = 2;
+    int32 spread_balance = 3;
+}
+
+message SpreadConfigResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    SpreadConfig spread = 4;
+}
+
+message JournalLog {
+    int64 time = 1;
+    string level = 2;
+    string source = 3;
+    string message = 4;
+}
+
+message JournalLogsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    repeated JournalLog logs = 4;
+}
+
+// ==================== Market Summary ====================
+// Replaces Brokeree /summary API - provides per-symbol position statistics
+
+message GetMarketSummaryRequest {
+    string symbol = 1; // Optional: filter by symbol, empty = all symbols
+}
+
+message GetMarketSummaryResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated SymbolSummary data = 1;
+    }
+}
+
+message SymbolSummary {
+    string symbol = 1;
+    int32 digits = 2;
+    int32 position_clients = 3; // Number of clients with positions
+    double volume_buy_clients = 4; // Total buy volume
+    double volume_sell_clients = 5; // Total sell volume
+    double volume_net = 6; // Net volume (buy - sell)
+    double price_buy_clients = 7; // Average buy price
+    double price_sell_clients = 8; // Average sell price
+    double profit_clients = 9; // Total profit
+    double profit_full_clients = 10; // Total profit including swap
+    double profit_uncovered = 11; // Uncovered profit
+    double profit_uncovered_full = 12; // Uncovered profit including swap
+}

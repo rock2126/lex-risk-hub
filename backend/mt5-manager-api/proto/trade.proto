@@ -1,0 +1,198 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+import "common.proto";
+
+// ==================== Trade Service ====================
+// Core trading operations
+
+service TradeService {
+    rpc SendOrder (SendOrderRequest) returns (SendOrderResponse);
+    rpc UpdateOrder (UpdateOrderRequest) returns (UpdateOrderResponse);
+    rpc DeleteOrder (DeleteOrderRequest) returns (DeleteOrderResponse);
+    rpc ClosePosition (ClosePositionRequest) returns (ClosePositionResponse);
+    
+    // Balance operations
+    rpc Deposit (DepositRequest) returns (DepositResponse);
+    rpc Withdraw (WithdrawRequest) returns (WithdrawResponse);
+    rpc CreditDeposit (CreditDepositRequest) returns (CreditDepositResponse);
+    rpc CreditWithdraw (CreditWithdrawRequest) returns (CreditWithdrawResponse);
+    
+    // Request queue operations
+    rpc RequestFirst (RequestFirstRequest) returns (RequestFirstResponse);
+    rpc RequestLock (RequestLockRequest) returns (RequestLockResponse);
+    rpc RequestConfirm (RequestConfirmRequest) returns (RequestConfirmResponse);
+    rpc RequestSend (RequestSendRequest) returns (RequestSendResponse);
+}
+
+// ==================== Order Requests ====================
+
+message SendOrderRequest {
+    int64 login = 1;
+    string symbol = 2;
+    double volume = 3;
+    string type = 4; // BUY / SELL / buyLimit / sellLimit / buyStop / sellStop / buyStopLimit / sellStopLimit
+    double price = 5;
+    double sl = 6;
+    double tp = 7;
+    string comment = 8;
+    string expiration = 9; // 挂单过期时间 (ISO 8601格式，可选)
+}
+
+message SendOrderResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 order_id = 1;
+    }
+}
+
+message UpdateOrderRequest {
+    int64 order_id = 1;
+    MTOrder order = 2;
+}
+
+message UpdateOrderResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+message DeleteOrderRequest {
+    int64 order_id = 1;
+    int64 login = 2; // 用于缓存失效
+}
+
+message DeleteOrderResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+// ==================== Position Requests ====================
+
+message ClosePositionRequest {
+    int64 login = 1;
+    int64 position = 2;
+    double volume = 3; // Volume to close, 0 = close all
+}
+
+message ClosePositionResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 order_id = 1;
+        double close_price = 2;
+        int64 close_time = 3;
+        double profit = 4;
+    }
+}
+
+// ==================== Balance Requests ====================
+
+message DepositRequest {
+    int64 login = 1;
+    double amount = 2;
+    string currency = 3;
+    string comment = 4;
+    bool enable_trading = 5; // 入金后是否启用交易权限 (首次入金时设为 true)
+}
+
+message DepositResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    AccountDetail result = 4;
+}
+
+message WithdrawRequest {
+    int64 login = 1;
+    double amount = 2;
+    string currency = 3;
+    string comment = 4;
+}
+
+message WithdrawResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    AccountDetail result = 4;
+}
+
+message CreditDepositRequest {
+    int64 login = 1;
+    double amount = 2;
+    string comment = 3;
+}
+
+message CreditDepositResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    AccountDetail result = 4;
+}
+
+message CreditWithdrawRequest {
+    int64 login = 1;
+    double amount = 2;
+    string comment = 3;
+}
+
+message CreditWithdrawResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    AccountDetail result = 4;
+}
+
+// ==================== Request Queue ====================
+
+message RequestFirstRequest {
+}
+
+message RequestFirstResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTRequest result = 4;
+}
+
+message RequestLockRequest {
+    int64 id = 1;
+}
+
+message RequestLockResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTRequest result = 4;
+}
+
+message RequestConfirmRequest {
+    int64 id = 1;
+    MTConfirm confirm = 2;
+}
+
+message RequestConfirmResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+message RequestSendRequest {
+    DealerRequest request = 1;
+}
+
+message RequestSendResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    DealerResponse result = 4;
+}

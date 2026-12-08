@@ -1,0 +1,171 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+import "common.proto";
+
+// ==================== Notification Service ====================
+// Real-time event streaming and notifications
+
+service NotificationService {
+    // Real-time event streaming (Pumping mode)
+    rpc StreamEvents (StreamEventsRequest) returns (stream PumpingEvent);
+    
+    // Notification subscriptions
+    rpc SubscribeOrderNotifications (SubscribeOrderNotificationsRequest) returns (stream OrderNotification);
+    rpc SubscribeDealNotifications (SubscribeDealNotificationsRequest) returns (stream DealNotification);
+    rpc SubscribePositionNotifications (SubscribePositionNotificationsRequest) returns (stream PositionNotification);
+    rpc SubscribeMarginCallNotifications (SubscribeMarginCallNotificationsRequest) returns (stream MarginCallNotification);
+    rpc SubscribeConfigNotifications (SubscribeConfigNotificationsRequest) returns (stream ConfigNotification);
+    rpc SubscribeQuotes (SubscribeQuotesRequest) returns (stream QuoteNotification);
+}
+
+// ==================== Pumping Events ====================
+
+message StreamEventsRequest {
+    repeated string event_types = 1; // Event types: "tick", "order.add", "position.update", etc. Empty = all
+    repeated string symbols = 2; // Symbols to watch. Empty = all
+}
+
+message PumpingEvent {
+    string event_id = 1;
+    string event_type = 2; // tick, order.add, order.update, position.add, etc.
+    int64 timestamp = 3;
+    string data_json = 4;
+}
+
+// ==================== Order Notifications ====================
+
+message SubscribeOrderNotificationsRequest {
+    int64 login = 1; // User login ID to filter orders (0 = all users)
+}
+
+message OrderNotification {
+    enum NotificationType {
+        UNKNOWN = 0;
+        SUBSCRIBED = 1;
+        HEARTBEAT = 2;
+        ORDER_CREATED = 10;
+        ORDER_UPDATED = 11;
+        ORDER_DELETED = 12;
+        ORDER_FILLED = 13;
+    }
+    NotificationType notification_type = 1;
+    int64 timestamp = 2;
+    int64 order_id = 3;
+    int64 login = 4;
+    string symbol = 5;
+    string message = 6;
+    MTOrder order = 7;
+}
+
+// ==================== Deal Notifications ====================
+
+message SubscribeDealNotificationsRequest {
+    int64 login = 1; // User login ID to filter deals (0 = all users)
+}
+
+message DealNotification {
+    enum NotificationType {
+        UNKNOWN = 0;
+        SUBSCRIBED = 1;
+        HEARTBEAT = 2;
+        DEAL_ADD = 10;
+    }
+    NotificationType notification_type = 1;
+    int64 timestamp = 2;
+    int64 deal_id = 3;
+    int64 order_id = 4;
+    int64 login = 5;
+    string symbol = 6;
+    string message = 7;
+    MTDeal deal = 8;
+}
+
+// ==================== Position Notifications ====================
+
+message SubscribePositionNotificationsRequest {
+    int64 login = 1; // User login ID to filter positions (0 = all users)
+}
+
+message PositionNotification {
+    enum NotificationType {
+        UNKNOWN = 0;
+        SUBSCRIBED = 1;
+        HEARTBEAT = 2;
+        POSITION_OPEN = 10;
+        POSITION_UPDATE = 11;
+        POSITION_CLOSE = 12;
+    }
+    NotificationType notification_type = 1;
+    int64 timestamp = 2;
+    int64 position_id = 3;
+    int64 login = 4;
+    string symbol = 5;
+    string message = 6;
+    MTPosition position = 7;
+}
+
+// ==================== Margin Call Notifications ====================
+
+message SubscribeMarginCallNotificationsRequest {
+    int64 login = 1; // User login ID to filter margin calls (0 = all users)
+}
+
+message MarginCallNotification {
+    enum NotificationType {
+        UNKNOWN = 0;
+        SUBSCRIBED = 1;
+        HEARTBEAT = 2;
+        MARGIN_CALL = 10; // Margin call warning
+        STOP_OUT = 11; // Stop out executed
+    }
+    NotificationType notification_type = 1;
+    int64 timestamp = 2;
+    int64 login = 3;
+    double margin_level = 4; // Current margin level (%)
+    double equity = 5;
+    double margin = 6;
+    double free_margin = 7;
+    string message = 8;
+    string data_json = 9; // Additional data (positions closed, etc.)
+}
+
+// ==================== Config Notifications ====================
+
+message SubscribeConfigNotificationsRequest {
+    repeated string config_types = 1; // "user", "group", "symbol". Empty = all
+}
+
+message ConfigNotification {
+    enum NotificationType {
+        UNKNOWN = 0;
+        SUBSCRIBED = 1;
+        HEARTBEAT = 2;
+        USER_CREATED = 10;
+        USER_UPDATED = 11;
+        USER_DELETED = 12;
+        GROUP_UPDATED = 20;
+        SYMBOL_UPDATED = 30;
+        CONFIG_UPDATED = 99;
+    }
+    NotificationType notification_type = 1;
+    int64 timestamp = 2;
+    string config_type = 3;
+    string message = 4;
+    string data_json = 5;
+}
+
+// ==================== Quote Notifications ====================
+
+message SubscribeQuotesRequest {
+    repeated string symbols = 1; // Symbols to subscribe. Empty = all
+}
+
+message QuoteNotification {
+    int64 timestamp = 1;
+    repeated Quote quotes = 2;
+    string message = 3;
+}

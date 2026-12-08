@@ -1,0 +1,118 @@
+image:
+  pullPolicy: Always
+
+teleportNamePrefix: "live-"
+
+serviceAnnotations:
+  teleport.dev/port: "9001"
+  teleport.dev/protocol: tcp
+
+resources:
+  limits:
+    cpu: "4"
+    memory: 2Gi
+  requests:
+    cpu: "200m"
+    memory: 500Mi
+
+baseEnvironments:
+# gRPC
+- name: GRPC_PORT
+  value: "9001"
+- name: GRPC_MAX_WORKERS
+  value: "100"
+
+# HTTP REST API
+- name: HTTP_ENABLED
+  value: "true"
+- name: HTTP_PORT
+  value: "8080"
+
+# MT5 连接配置
+- name: MT5_ACCESS_SERVER
+  # value: "access.mt5.decodefx.org"
+  value: "mt5-jp-2.dc.decodefx.org"
+- name: MANAGER_LOGIN
+  value: ""
+- name: MANAGER_PASSWORD
+  value: ""
+- name: ADMIN_LOGIN
+  value: ""
+- name: ADMIN_PASSWORD
+  value: ""
+
+# 连接池公共参数（各服务的 MIN/MAX 由 services/*.yaml 控制）
+- name: USE_CONNECTION_POOL
+  value: "true"
+- name: MT5_POOL_MAX_AGE
+  value: "3600"
+- name: MT5_POOL_MAX_IDLE
+  value: "300"
+- name: MT5_POOL_MAX_LIFETIME
+  value: "1800"
+- name: MT5_POOL_HEALTH_CHECK_INTERVAL
+  value: "30"
+- name: MT5_POOL_ACQUIRE_TIMEOUT
+  value: "30"
+- name: MT5_PUMPING_RECONNECT_INTERVAL
+  value: "5"
+
+# MT5 API 调用超时
+- name: MT5_API_CALL_TIMEOUT
+  value: "10"
+
+# Redis（连接信息，cache 参数由 services/*.yaml 控制）
+- name: REDIS_HOST
+  value: "mt-manager-valkey-cache.xnmoqj.clustercfg.apse1.cache.amazonaws.com"
+- name: REDIS_PORT
+  value: "6379"
+- name: REDIS_PASSWORD
+  value: ""
+- name: REDIS_DB
+  value: "0"
+- name: REDIS_KEY_PREFIX
+  value: "mt5:"
+- name: REDIS_DEFAULT_TTL
+  value: "60"
+
+# Prometheus
+- name: PROMETHEUS_METRICS_ENABLED
+  value: "true"
+- name: PROMETHEUS_METRICS_PORT
+  value: "9090"
+
+# OpenTelemetry
+- name: OTEL_ENABLED
+  value: "true"
+- name: OTEL_SERVICE_NAME
+  value: "mt5-manager"
+- name: OTEL_TRACES_EXPORTER
+  value: "none"
+- name: OTEL_METRICS_EXPORTER
+  value: "prometheus"
+
+# 认证
+- name: AUTH_ENABLED
+  value: "false"
+- name: AUTH_MODE
+  value: "all"
+
+# Lark/飞书（service name 由 services/*.yaml 控制）
+- name: LARK_ENABLED
+  value: "true"
+- name: LARK_ENV
+  value: "live"
+- name: LARK_WEBHOOK_URL
+  value: "https://open.larksuite.com/open-apis/bot/v2/hook/fd58f241-619c-48f7-9dcc-d30a75b6413a"
+
+# MT5 品种监控（88 个基础品种，供 quotes-kline / notice 等 pumping 服务使用）
+- name: MT5_WATCH_SYMBOLS
+  value: "AAPL.NAS,AMZN.NAS,AUDCAD,AUDCHF,AUDJPY,AUDNZD,AUDSGD,AUDUSD,AUS200,AVGO.NAS,BRKB.NYS,BTCUSD,CADCHF,CADJPY,CADSGD,CHFJPY,CHFSGD,CNA50,COST.NAS,DAX40,DOGEUSD,DOWJ30,DXY,ETHUSD,EURAUD,EURCAD,EURCHF,EURGBP,EURJPY,EURNOK,EURNZD,EURSEK,EURSGD,EURTRY,EURUSD,EUSTX50,FTSE100,GAUCNH,GBPAUD,GBPCAD,GBPCHF,GBPJPY,GBPNOK,GBPNZD,GBPSGD,GBPUSD,GOOG.NAS,HK50,JNJ.NYS,JP225,JPM.NYS,LLY.NYS,LTCUSD,MA.NYS,META.NAS,MSFT.NAS,NAS100,NFLX.NAS,NVDA.NAS,NZDCAD,NZDCHF,NZDJPY,NZDSGD,NZDUSD,ORCL.NYS,PG.NYS,SGDJPY,SPX500,TSLA.NAS,UKOIL,USDCAD,USDCHF,USDCNH,USDHKD,USDJPY,USDMXN,USDNOK,USDSEK,USDSGD,USDTRY,USOIL,V.NYS,WMT.NAS,XAGUSD,XAUEUR,XAUUSD,XOM.NYS,XRPUSD"
+
+# 其他
+- name: TEST_GROUP
+  value: "demo\\TEST\\COPY\\DEV\\USD"
+- name: XDG_RUNTIME_DIR
+  value: "/tmp/runtime-dir"
+- name: PYTHONIOENCODING
+  value: "utf-8"

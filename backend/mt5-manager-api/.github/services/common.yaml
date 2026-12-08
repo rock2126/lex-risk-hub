@@ -1,0 +1,42 @@
+# mt5-common-api - 查询服务 (直连模式)
+# 直连模式，10-20连接池
+
+replicaCount: 2
+
+grpcRoute:
+  enabled: true
+  methods:
+  - GetOrder
+  - GetHistoryOrdersByTickets
+  - GetDeals
+  - GetAllRequests
+  - GetRequest
+  - TotalRequest
+
+httpRoute:
+  enabled: true
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/query/deals
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/query/requests
+
+environments:
+- name: MT5_SERVICE_MODE
+  value: "query"
+- name: MT5_POOL_MIN_CONNECTIONS
+  value: "10"
+- name: MT5_POOL_MAX_CONNECTIONS
+  value: "20"
+- name: MT5_PUMPING_ENABLED
+  value: "false"
+- name: REDIS_CACHE_ENABLED
+  value: "true"
+- name: LARK_SERVICE_NAME
+  value: "mt5-common"
+- name: MT5_METHODS_SUBSET
+  value: "GetOrder,GetHistoryOrdersByTickets,GetDeals,GetAllRequests,GetRequest,TotalRequest"

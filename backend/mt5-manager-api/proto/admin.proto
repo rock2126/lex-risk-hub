@@ -1,0 +1,180 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+import "common.proto";
+
+// ==================== Admin Service ====================
+// User management operations
+
+service AdminService {
+    rpc AddUser (AddUserRequest) returns (AddUserResponse);
+    rpc UpdateUser (UpdateUserRequest) returns (UpdateUserResponse);
+    rpc GetUser (GetUserRequest) returns (GetUserResponse);
+    rpc GetUsersFromGroup (GetUsersFromGroupRequest) returns (GetUsersFromGroupResponse);
+    rpc GetUsersTotal (GetUsersTotalRequest) returns (GetUsersTotalResponse);
+    
+    // Group management
+    rpc GetAllGroups (GetAllGroupsRequest) returns (GetAllGroupsResponse);
+    
+    // Symbol management (写操作，GetSymbol/GetAllSymbols 已移至 QueryService)
+    rpc CreateOrUpdateSymbol (CreateOrUpdateSymbolRequest) returns (CreateOrUpdateSymbolResponse);
+    rpc DeleteSymbol (DeleteSymbolRequest) returns (DeleteSymbolResponse);
+}
+
+// ==================== User Requests ====================
+
+message AddUserRequest {
+    int64 login = 1;
+    string group = 2;
+    double balance = 3;
+    string name = 4;
+    string email = 5;
+    string rights = 6;
+    int64 registration = 7;
+    string company = 8;
+    string city = 9;
+    string phone = 10;
+    string comment = 11;
+    string status = 12;
+    string phone_password = 13;
+    string first_name = 14;
+    string last_name = 15;
+    string middle_name = 16;
+    int32 leverage = 17;
+    int64 agent = 18;
+    int32 limit_orders = 19;
+    double credit = 20;
+    string master_password = 21;
+    string investor_password = 22;
+}
+
+message AddUserResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    UserDetail result = 4;
+}
+
+message UpdateUserRequest {
+    int64 login = 1;
+    string master_password = 2;
+    string group = 3;
+    int64 leverage = 4;
+    string first_name = 5;
+    string last_name = 6;
+    string status = 7;
+    int64 agent = 8;
+    string name = 9;
+    string investor_password = 10;
+    string email = 11;
+    string phone = 12;
+    string company = 13;
+    string city = 14;
+    string middle_name = 15;
+    string comment = 16;
+}
+
+message UpdateUserResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    UserDetail result = 4;
+}
+
+message GetUserRequest {
+    int64 login = 1;
+}
+
+message GetUserResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    UserDetail result = 4;
+}
+
+message GetUsersFromGroupRequest {
+    string group = 1;
+}
+
+message GetUsersFromGroupResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTUser data = 1;
+    }
+}
+
+message GetUsersTotalRequest {
+}
+
+message GetUsersTotalResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 total = 1;
+    }
+}
+
+// ==================== Group Requests ====================
+
+message GetAllGroupsRequest {
+}
+
+message GetAllGroupsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTConGroup data = 1;
+    }
+}
+
+message MTConGroup {
+    string group = 1;
+    string currency = 2;
+    string description = 3;
+    int64 margin_call = 4;
+    int64 margin_stopout = 5;
+    int64 margin_mode = 6;
+    int64 trade_rights = 7;
+    int64 color = 8;
+    repeated MTConGroupSymbol symbols = 9;
+}
+
+message MTConGroupSymbol {
+    string path = 1;
+    int32 spread_diff = 2;
+    int32 spread_diff_balance = 3;
+}
+
+// ==================== Symbol Requests (写操作) ====================
+// 注意: GetSymbolRequest/GetAllSymbolsRequest 已移至 query.proto
+
+message CreateOrUpdateSymbolRequest {
+    MTConSymbol symbol = 1;
+}
+
+message CreateOrUpdateSymbolResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTConSymbol result = 4;
+}
+
+message DeleteSymbolRequest {
+    string symbol = 1;
+}
+
+message DeleteSymbolResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}

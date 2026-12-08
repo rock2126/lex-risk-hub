@@ -1,0 +1,57 @@
+# mt5-trade-async - 批量平仓，跟随开平仓
+# 直连模式，5-10连接池
+
+replicaCount: 2
+
+grpcRoute:
+  enabled: true
+  methods:
+  - BatchClosePositions
+  - CopyTrade
+  - CopyClose
+  - BatchSendOrders
+  - BatchDeleteOrders
+
+httpRoute:
+  enabled: true
+  rules:
+  - matches:
+    - path:
+        type: Exact
+        value: /api/v1/trade-async/positions/batch-close
+      method: POST
+  - matches:
+    - path:
+        type: Exact
+        value: /api/v1/trade-async/copy-trade
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/trade-async/copy-close
+      method: POST
+  - matches:
+    - path:
+        type: Exact
+        value: /api/v1/trade-async/orders/batch
+      method: POST
+  - matches:
+    - path:
+        type: Exact
+        value: /api/v1/trade-async/orders/batch
+      method: DELETE
+
+environments:
+- name: MT5_SERVICE_MODE
+  value: "async"
+- name: MT5_POOL_MIN_CONNECTIONS
+  value: "5"
+- name: MT5_POOL_MAX_CONNECTIONS
+  value: "10"
+- name: MT5_PUMPING_ENABLED
+  value: "false"
+- name: REDIS_CACHE_ENABLED
+  value: "true"
+- name: LARK_SERVICE_NAME
+  value: "mt5-trade-async"
+- name: MT5_METHODS_SUBSET
+  value: "BatchClosePositions,CopyTrade,CopyClose,BatchSendOrders,BatchDeleteOrders"

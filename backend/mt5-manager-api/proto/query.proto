@@ -1,0 +1,215 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+import "common.proto";
+
+// ==================== Query Service ====================
+// Data query operations
+
+service QueryService {
+    // Account queries
+    rpc GetAccount (GetAccountRequest) returns (GetAccountResponse);
+    rpc GetAllAccounts (GetAllAccountsRequest) returns (GetAllAccountsResponse);
+    
+    // Order queries
+    rpc GetAllOrders (GetAllOrdersRequest) returns (GetAllOrdersResponse);
+    rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
+    
+    // Position queries
+    rpc GetPositions (GetPositionsRequest) returns (GetPositionsResponse);
+    
+    // Deal history
+    rpc GetDeals (GetDealsRequest) returns (GetDealsResponse);
+
+    // History order queries (by ticket)
+    rpc GetHistoryOrdersByTickets (GetHistoryOrdersByTicketsRequest) returns (GetHistoryOrdersByTicketsResponse);
+    
+    // Symbol queries
+    rpc GetAllSymbols (GetAllSymbolsRequest) returns (GetAllSymbolsResponse);
+    rpc GetSymbol (GetSymbolRequest) returns (GetSymbolResponse);
+    
+    // Request queue queries
+    rpc GetAllRequests (GetAllRequestsRequest) returns (GetAllRequestsResponse);
+    rpc GetRequest (GetRequestRequest) returns (GetRequestResponse);
+    rpc TotalRequest (TotalRequestRequest) returns (TotalRequestResponse);
+}
+
+// ==================== Account Queries ====================
+
+message GetAccountRequest {
+    int64 login = 1;
+    bool force_request = 2;
+}
+
+message GetAccountResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTAccount result = 4;
+}
+
+message GetAllAccountsRequest {
+    string group = 1;
+    string filter = 2;
+}
+
+message GetAllAccountsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTAccount data = 1;
+    }
+}
+
+// ==================== Order Queries ====================
+
+message GetAllOrdersRequest {
+    int64 login = 1;
+    int64 from = 2;
+    int64 to = 3;
+    string type = 4;
+    bool force_refresh = 5; // true=绕过Redis缓存直查MT5(账户迁移冻结窗口快照等强一致场景)
+}
+
+message GetAllOrdersResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTOrder data = 1;
+    }
+}
+
+message GetOrderRequest {
+    int64 order_id = 1;
+}
+
+message GetOrderResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTOrder result = 4;
+}
+
+// ==================== Position Queries ====================
+
+message GetPositionsRequest {
+    int64 login = 1;
+    bool force_refresh = 2; // true=绕过Redis缓存(Pump本地缓存为事件驱动实时数据,保留)
+}
+
+message GetPositionsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTPosition data = 1;
+    }
+}
+
+// ==================== Deal History ====================
+
+message GetDealsRequest {
+    int64 login = 1;
+    int64 from = 2;
+    int64 to = 3;
+}
+
+message GetDealsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTDeal data = 1;
+    }
+}
+
+// ==================== History Orders By Tickets ====================
+
+message GetHistoryOrdersByTicketsRequest {
+    repeated int64 tickets = 1;
+}
+
+message GetHistoryOrdersByTicketsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTOrder data = 1;
+    }
+}
+
+// ==================== Request Queue Queries ====================
+
+message GetAllRequestsRequest {
+}
+
+message GetAllRequestsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTRequest data = 1;
+    }
+}
+
+message GetRequestRequest {
+    int64 id = 1;
+}
+
+message GetRequestResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTRequest result = 4;
+}
+
+message TotalRequestRequest {
+}
+
+message TotalRequestResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 total = 1;
+    }
+}
+
+// ==================== Symbol Queries ====================
+
+message GetAllSymbolsRequest {
+}
+
+message GetAllSymbolsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTConSymbol data = 1;
+        int64 total = 2;
+    }
+}
+
+message GetSymbolRequest {
+    string name = 1;
+}
+
+message GetSymbolResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTConSymbol result = 4;
+}

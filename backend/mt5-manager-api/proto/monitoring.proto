@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+// ==================== Monitoring Service ====================
+// System monitoring and health checks
+
+service MonitoringService {
+    rpc GetOnlineUsers (GetOnlineUsersRequest) returns (GetOnlineUsersResponse);
+    rpc GetSystemMetrics (GetSystemMetricsRequest) returns (GetSystemMetricsResponse);
+    rpc GetConnectionPoolStats (GetConnectionPoolStatsRequest) returns (GetConnectionPoolStatsResponse);
+    rpc GetSubscriberStats (GetSubscriberStatsRequest) returns (GetSubscriberStatsResponse);
+    rpc HealthCheck (HealthCheckRequest) returns (HealthCheckResponse);
+    rpc GetServerTime (GetServerTimeRequest) returns (GetServerTimeResponse);
+}
+
+// ==================== Online Users ====================
+
+message GetOnlineUsersRequest {
+    string group = 1;
+}
+
+message GetOnlineUsersResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated OnlineUser users = 1;
+        int64 total = 2;
+    }
+    message OnlineUser {
+        int64 login = 1;
+        string group = 2;
+        string ip = 3;
+        int64 connected_at = 4;
+    }
+}
+
+// ==================== System Metrics ====================
+
+message GetSystemMetricsRequest {
+}
+
+message GetSystemMetricsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        double cpu_usage = 1;
+        double memory_usage = 2;
+        int64 active_connections = 3;
+        int64 pending_orders = 4;
+        double orders_per_second = 5;
+        int64 uptime_seconds = 6;
+    }
+}
+
+// ==================== Connection Pool Stats ====================
+
+message GetConnectionPoolStatsRequest {
+}
+
+message GetConnectionPoolStatsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 pool_size = 1; // 最大连接数
+        int64 active = 2; // 正在使用的连接数
+        int64 idle = 3; // 空闲连接数
+        int64 timeout_count = 4; // 历史获取超时次数 (原 waiting)
+        double avg_wait_time_ms = 5; // 平均等待时间
+        int64 pending = 6; // 当前等待获取连接的请求数
+    }
+}
+
+// ==================== Subscriber Stats ====================
+
+message GetSubscriberStatsRequest {
+}
+
+message GetSubscriberStatsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 subscriber_count = 1; // 总订阅者数量
+        int64 zombie_count = 2; // 僵尸订阅者数量 (长时间无消费)
+        int64 max_queue_size = 3; // 队列最大容量
+        int64 active_streams = 4; // 活跃流数量
+        bool pumping_connected = 5; // Pumping 是否连接
+        repeated SubscriberInfo subscribers = 6;
+    }
+    message SubscriberInfo {
+        string subscriber_id = 1;
+        int64 queue_size = 2; // 当前队列大小
+        int64 dropped_count = 3; // 丢弃消息数
+        double idle_time = 4; // 空闲时间 (秒)
+        int64 get_count = 5; // 已获取消息数
+        bool is_zombie = 6; // 是否为僵尸 (idle > 60s)
+    }
+}
+
+// ==================== Health Check ====================
+
+message HealthCheckRequest {
+    string service = 1;
+}
+
+message HealthCheckResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        string status = 1; // "healthy", "degraded", "unhealthy"
+        repeated ComponentStatus components = 2;
+    }
+    message ComponentStatus {
+        string name = 1;
+        string status = 2;
+        string message = 3;
+    }
+}
+
+// ==================== Server Time ====================
+
+message GetServerTimeRequest {
+}
+
+message GetServerTimeResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 server_time = 1; // MT5 服务器当前时间 (Unix timestamp 秒)
+        int32 timezone_offset = 2; // 有效时区偏移 (小时，已含夏令时，如 UTC+3 则为 3)
+        string timezone_name = 3; // 时区名称 (如 "UTC", "EET" 等)
+    }
+}

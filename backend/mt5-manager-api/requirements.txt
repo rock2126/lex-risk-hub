@@ -1,0 +1,23 @@
+grpcio
+grpcio-tools
+grpcio-reflection
+grpcio-health-checking
+protobuf
+numpy==2.2.1
+
+# Core dependencies
+mt5manager
+prometheus-client>=0.24.1
+redis>=7.1.0
+
+# OpenTelemetry for tracing and metrics
+opentelemetry-api>=1.39.1
+opentelemetry-sdk>=1.39.1
+opentelemetry-instrumentation-grpc
+
+# Auth
+PyJWT>=2.10.1
+
+# HTTP REST API
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0

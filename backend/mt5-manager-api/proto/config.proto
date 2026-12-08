@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+// ==================== Config Service ====================
+// Server configuration management
+
+service ConfigService {
+    rpc GetServerConfig (GetServerConfigRequest) returns (GetServerConfigResponse);
+    rpc UpdateServerConfig (UpdateServerConfigRequest) returns (UpdateServerConfigResponse);
+    rpc GetHolidays (GetHolidaysRequest) returns (GetHolidaysResponse);
+    rpc AddHoliday (AddHolidayRequest) returns (AddHolidayResponse);
+    rpc DeleteHoliday (DeleteHolidayRequest) returns (DeleteHolidayResponse);
+    rpc GetRoutes (GetRoutesRequest) returns (GetRoutesResponse);
+    rpc UpdateRoute (UpdateRouteRequest) returns (UpdateRouteResponse);
+    rpc GetDataSources (GetDataSourcesRequest) returns (GetDataSourcesResponse);
+}
+
+// ==================== Server Config ====================
+
+message GetServerConfigRequest {
+    string section = 1;
+}
+
+message GetServerConfigResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        string config_json = 1;
+    }
+}
+
+message UpdateServerConfigRequest {
+    string section = 1;
+    string config_json = 2;
+}
+
+message UpdateServerConfigResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+// ==================== Holidays ====================
+
+message GetHolidaysRequest {
+    int32 year = 1;
+}
+
+message GetHolidaysResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated Holiday holidays = 1;
+    }
+    message Holiday {
+        string name = 1;
+        int64 date = 2;
+        bool full_day = 3;
+        int64 start_time = 4;
+        int64 end_time = 5;
+    }
+}
+
+message AddHolidayRequest {
+    string name = 1;
+    string start_date = 2;
+    string end_date = 3;
+    bool full_day = 4;
+}
+
+message AddHolidayResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+message DeleteHolidayRequest {
+    string holiday_id = 1;
+}
+
+message DeleteHolidayResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+// ==================== Routes ====================
+
+message GetRoutesRequest {
+}
+
+message GetRoutesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated Route routes = 1;
+    }
+    message Route {
+        string symbol = 1;
+        string gateway = 2;
+        bool enabled = 3;
+    }
+}
+
+message UpdateRouteRequest {
+    string route_id = 1;
+    string symbol = 2;
+    string gateway = 3;
+    bool enabled = 4;
+}
+
+message UpdateRouteResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+// ==================== Data Sources ====================
+
+message GetDataSourcesRequest {
+}
+
+message GetDataSourcesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated DataSource sources = 1;
+    }
+    message DataSource {
+        string name = 1;
+        string type = 2;
+        string address = 3;
+        bool connected = 4;
+    }
+}
+
+// ==================== Service-Compatible Types ====================
+// These types are used by Python services for simpler response structures
+// CommonResponse is defined in common.proto
+
+message ServerConfig {
+    int32 max_connections = 1;
+    int32 timeout_seconds = 2;
+    bool enable_pumping = 3;
+    bool enable_logging = 4;
+}
+
+message ServerConfigResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    ServerConfig config = 4;
+}
+
+message Holiday {
+    string holiday_id = 1;
+    string name = 2;
+    string start_date = 3;
+    string end_date = 4;
+    bool enabled = 5;
+}
+
+message HolidaysResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    repeated Holiday holidays = 4;
+}
+
+message Route {
+    string route_id = 1;
+    string symbol = 2;
+    string gateway = 3;
+    bool enabled = 4;
+}
+
+message RoutesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    repeated Route routes = 4;
+}
+
+message DataSource {
+    string name = 1;
+    string type = 2;
+    string address = 3;
+    bool connected = 4;
+}
+
+message DataSourcesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    repeated DataSource data_sources = 4;
+}
