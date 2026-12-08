@@ -13,7 +13,7 @@ class GetAccountRequest(_message.Message):
     FORCE_REQUEST_FIELD_NUMBER: _ClassVar[int]
     login: int
     force_request: bool
-    def __init__(self, login: _Optional[int] = ..., force_request: _Optional[bool] = ...) -> None: ...
+    def __init__(self, login: _Optional[int] = ..., force_request: bool = ...) -> None: ...
 
 class GetAccountResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
@@ -63,7 +63,7 @@ class GetAllOrdersRequest(_message.Message):
     to: int
     type: str
     force_refresh: bool
-    def __init__(self, login: _Optional[int] = ..., to: _Optional[int] = ..., type: _Optional[str] = ..., force_refresh: _Optional[bool] = ..., **kwargs) -> None: ...
+    def __init__(self, login: _Optional[int] = ..., to: _Optional[int] = ..., type: _Optional[str] = ..., force_refresh: bool = ..., **kwargs) -> None: ...
 
 class GetAllOrdersResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
@@ -106,7 +106,7 @@ class GetPositionsRequest(_message.Message):
     FORCE_REFRESH_FIELD_NUMBER: _ClassVar[int]
     login: int
     force_refresh: bool
-    def __init__(self, login: _Optional[int] = ..., force_refresh: _Optional[bool] = ...) -> None: ...
+    def __init__(self, login: _Optional[int] = ..., force_refresh: bool = ...) -> None: ...
 
 class GetPositionsResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")

@@ -94,11 +94,13 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 | `async` | 异步交易 | BatchClosePositions, CopyTrade... |
 | `notification` | 通知推送 | SubscribeOrderNotifications, SubscribeConfigNotifications... |
 | `quotes` | 行情服务 | GetKlines, GetLatestQuote, SubscribeQuotes... |
-| `monitoring` | 监控服务 | GetSystemMetrics, GetConnectionPoolStats, HealthCheck |
+| `monitoring` | 监控服务 | GetSystemMetrics, GetConnectionPoolStats, HealthCheck, GetServerInfo |
 | `config` | 配置服务 | GetServerConfig, GetHolidays, GetRoutes... |
 | `reports` | 报表服务 | GetAccountSummary, GetDailyReport, GetJournalLogs... |
 
 同一模式可通过 `MT5_METHODS_SUBSET`（逗号分隔白名单）进一步裁剪成不同部署——如 `balance` 服务复用 `trade` 模式只保留 Deposit/Withdraw/CreditDeposit/CreditWithdraw，`cache` 与 `common` 同为 `query` 模式但各管一部分方法。
+
+服务器身份查询：gRPC `GetServerInfo` / HTTP `GET /api/v1/monitoring/server-info`。复用同一个 Manager 连接的 `NetworkServer()` 和 `NetworkAddress()`，返回 `server_name` 与 `server_address`，不依赖 AdminAPI。空白值在 HTTP 返回 `null`、在 Protobuf 中不设置字段；每次查询重新读取，调用失败或超时返回错误，不用配置名称或地址代替 SDK 结果。名称和连接地址不是全局唯一、永久不变的服务器 ID。
 
 ## HTTP / WebSocket 服务
 

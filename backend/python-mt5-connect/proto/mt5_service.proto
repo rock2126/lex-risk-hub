@@ -100,6 +100,7 @@ service MT5Manager {
     rpc GetSubscriberStats (GetSubscriberStatsRequest) returns (GetSubscriberStatsResponse);
     rpc HealthCheck (HealthCheckRequest) returns (HealthCheckResponse);
     rpc GetServerTime (GetServerTimeRequest) returns (GetServerTimeResponse);
+    rpc GetServerInfo (GetServerInfoRequest) returns (GetServerInfoResponse);
 
     // === Config ===
     rpc GetServerConfig (GetServerConfigRequest) returns (GetServerConfigResponse);

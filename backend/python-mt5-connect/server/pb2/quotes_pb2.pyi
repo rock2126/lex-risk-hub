@@ -19,7 +19,7 @@ class GetTicksRequest(_message.Message):
     to_timestamp: int
     limit: int
     raw: bool
-    def __init__(self, symbol: _Optional[str] = ..., from_timestamp: _Optional[int] = ..., to_timestamp: _Optional[int] = ..., limit: _Optional[int] = ..., raw: _Optional[bool] = ...) -> None: ...
+    def __init__(self, symbol: _Optional[str] = ..., from_timestamp: _Optional[int] = ..., to_timestamp: _Optional[int] = ..., limit: _Optional[int] = ..., raw: bool = ...) -> None: ...
 
 class GetTicksResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")

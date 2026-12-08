@@ -5,7 +5,7 @@ import warnings
 
 from . import monitoring_pb2 as monitoring__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class MonitoringServiceStub:
+class MonitoringServiceStub(object):
     """==================== Monitoring Service ====================
     System monitoring and health checks
 
@@ -67,9 +67,14 @@ class MonitoringServiceStub:
                 request_serializer=monitoring__pb2.GetServerTimeRequest.SerializeToString,
                 response_deserializer=monitoring__pb2.GetServerTimeResponse.FromString,
                 _registered_method=True)
+        self.GetServerInfo = channel.unary_unary(
+                '/mt5.MonitoringService/GetServerInfo',
+                request_serializer=monitoring__pb2.GetServerInfoRequest.SerializeToString,
+                response_deserializer=monitoring__pb2.GetServerInfoResponse.FromString,
+                _registered_method=True)
 
 
-class MonitoringServiceServicer:
+class MonitoringServiceServicer(object):
     """==================== Monitoring Service ====================
     System monitoring and health checks
 
@@ -111,6 +116,12 @@ class MonitoringServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetServerInfo(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_MonitoringServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -144,6 +155,11 @@ def add_MonitoringServiceServicer_to_server(servicer, server):
                     request_deserializer=monitoring__pb2.GetServerTimeRequest.FromString,
                     response_serializer=monitoring__pb2.GetServerTimeResponse.SerializeToString,
             ),
+            'GetServerInfo': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetServerInfo,
+                    request_deserializer=monitoring__pb2.GetServerInfoRequest.FromString,
+                    response_serializer=monitoring__pb2.GetServerInfoResponse.SerializeToString,
+            ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
             'mt5.MonitoringService', rpc_method_handlers)
@@ -152,7 +168,7 @@ def add_MonitoringServiceServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class MonitoringService:
+class MonitoringService(object):
     """==================== Monitoring Service ====================
     System monitoring and health checks
 
@@ -310,6 +326,33 @@ class MonitoringService:
             '/mt5.MonitoringService/GetServerTime',
             monitoring__pb2.GetServerTimeRequest.SerializeToString,
             monitoring__pb2.GetServerTimeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetServerInfo(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MonitoringService/GetServerInfo',
+            monitoring__pb2.GetServerInfoRequest.SerializeToString,
+            monitoring__pb2.GetServerInfoResponse.FromString,
             options,
             channel_credentials,
             insecure,

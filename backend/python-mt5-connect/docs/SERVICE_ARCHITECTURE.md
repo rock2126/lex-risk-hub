@@ -228,6 +228,7 @@
 |---|---|
 | `HealthCheck` | 健康检查 |
 | `GetServerTime` | 服务器时间 |
+| `GetServerInfo` | 同一 Manager 连接的服务器名称和地址，不依赖 AdminAPI |
 | `GetOnlineUsers` | 在线用户数 |
 | `GetSystemMetrics` | 系统指标 |
 | `GetConnectionPoolStats` | 连接池统计 |

@@ -126,7 +126,7 @@ class DepositRequest(_message.Message):
     currency: str
     comment: str
     enable_trading: bool
-    def __init__(self, login: _Optional[int] = ..., amount: _Optional[float] = ..., currency: _Optional[str] = ..., comment: _Optional[str] = ..., enable_trading: _Optional[bool] = ...) -> None: ...
+    def __init__(self, login: _Optional[int] = ..., amount: _Optional[float] = ..., currency: _Optional[str] = ..., comment: _Optional[str] = ..., enable_trading: bool = ...) -> None: ...
 
 class DepositResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")

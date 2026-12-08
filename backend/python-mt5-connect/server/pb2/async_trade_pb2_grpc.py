@@ -5,7 +5,7 @@ import warnings
 
 from . import async_trade_pb2 as async__trade__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class AsyncTradeServiceStub:
+class AsyncTradeServiceStub(object):
     """==================== Async Trade Service ====================
     Batch and async trading operations
 
@@ -64,7 +64,7 @@ class AsyncTradeServiceStub:
                 _registered_method=True)
 
 
-class AsyncTradeServiceServicer:
+class AsyncTradeServiceServicer(object):
     """==================== Async Trade Service ====================
     Batch and async trading operations
 
@@ -136,7 +136,7 @@ def add_AsyncTradeServiceServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class AsyncTradeService:
+class AsyncTradeService(object):
     """==================== Async Trade Service ====================
     Batch and async trading operations
 

@@ -5,7 +5,7 @@ import warnings
 
 from . import reports_pb2 as reports__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class ReportsServiceStub:
+class ReportsServiceStub(object):
     """==================== Reports Service ====================
     Reporting and analytics
 
@@ -79,7 +79,7 @@ class ReportsServiceStub:
                 _registered_method=True)
 
 
-class ReportsServiceServicer:
+class ReportsServiceServicer(object):
     """==================== Reports Service ====================
     Reporting and analytics
 
@@ -185,7 +185,7 @@ def add_ReportsServiceServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class ReportsService:
+class ReportsService(object):
     """==================== Reports Service ====================
     Reporting and analytics
 

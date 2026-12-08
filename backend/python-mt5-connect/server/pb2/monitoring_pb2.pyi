@@ -124,7 +124,7 @@ class GetSubscriberStatsResponse(_message.Message):
         active_streams: int
         pumping_connected: bool
         subscribers: _containers.RepeatedCompositeFieldContainer[GetSubscriberStatsResponse.SubscriberInfo]
-        def __init__(self, subscriber_count: _Optional[int] = ..., zombie_count: _Optional[int] = ..., max_queue_size: _Optional[int] = ..., active_streams: _Optional[int] = ..., pumping_connected: _Optional[bool] = ..., subscribers: _Optional[_Iterable[_Union[GetSubscriberStatsResponse.SubscriberInfo, _Mapping]]] = ...) -> None: ...
+        def __init__(self, subscriber_count: _Optional[int] = ..., zombie_count: _Optional[int] = ..., max_queue_size: _Optional[int] = ..., active_streams: _Optional[int] = ..., pumping_connected: bool = ..., subscribers: _Optional[_Iterable[_Union[GetSubscriberStatsResponse.SubscriberInfo, _Mapping]]] = ...) -> None: ...
     class SubscriberInfo(_message.Message):
         __slots__ = ("subscriber_id", "queue_size", "dropped_count", "idle_time", "get_count", "is_zombie")
         SUBSCRIBER_ID_FIELD_NUMBER: _ClassVar[int]
@@ -139,7 +139,7 @@ class GetSubscriberStatsResponse(_message.Message):
         idle_time: float
         get_count: int
         is_zombie: bool
-        def __init__(self, subscriber_id: _Optional[str] = ..., queue_size: _Optional[int] = ..., dropped_count: _Optional[int] = ..., idle_time: _Optional[float] = ..., get_count: _Optional[int] = ..., is_zombie: _Optional[bool] = ...) -> None: ...
+        def __init__(self, subscriber_id: _Optional[str] = ..., queue_size: _Optional[int] = ..., dropped_count: _Optional[int] = ..., idle_time: _Optional[float] = ..., get_count: _Optional[int] = ..., is_zombie: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -208,3 +208,26 @@ class GetServerTimeResponse(_message.Message):
     time_now: int
     result: GetServerTimeResponse.Result
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetServerTimeResponse.Result, _Mapping]] = ...) -> None: ...
+
+class GetServerInfoRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class GetServerInfoResponse(_message.Message):
+    __slots__ = ("ret_code", "ret_msg", "time_now", "result")
+    class Result(_message.Message):
+        __slots__ = ("server_name", "server_address")
+        SERVER_NAME_FIELD_NUMBER: _ClassVar[int]
+        SERVER_ADDRESS_FIELD_NUMBER: _ClassVar[int]
+        server_name: str
+        server_address: str
+        def __init__(self, server_name: _Optional[str] = ..., server_address: _Optional[str] = ...) -> None: ...
+    RET_CODE_FIELD_NUMBER: _ClassVar[int]
+    RET_MSG_FIELD_NUMBER: _ClassVar[int]
+    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    ret_code: int
+    ret_msg: str
+    time_now: int
+    result: GetServerInfoResponse.Result
+    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetServerInfoResponse.Result, _Mapping]] = ...) -> None: ...

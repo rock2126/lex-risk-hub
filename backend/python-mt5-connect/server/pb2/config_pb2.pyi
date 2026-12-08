@@ -72,7 +72,7 @@ class GetHolidaysResponse(_message.Message):
         full_day: bool
         start_time: int
         end_time: int
-        def __init__(self, name: _Optional[str] = ..., date: _Optional[int] = ..., full_day: _Optional[bool] = ..., start_time: _Optional[int] = ..., end_time: _Optional[int] = ...) -> None: ...
+        def __init__(self, name: _Optional[str] = ..., date: _Optional[int] = ..., full_day: bool = ..., start_time: _Optional[int] = ..., end_time: _Optional[int] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -93,7 +93,7 @@ class AddHolidayRequest(_message.Message):
     start_date: str
     end_date: str
     full_day: bool
-    def __init__(self, name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., full_day: _Optional[bool] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., full_day: bool = ...) -> None: ...
 
 class AddHolidayResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now")
@@ -140,7 +140,7 @@ class GetRoutesResponse(_message.Message):
         symbol: str
         gateway: str
         enabled: bool
-        def __init__(self, symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: _Optional[bool] = ...) -> None: ...
+        def __init__(self, symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -161,7 +161,7 @@ class UpdateRouteRequest(_message.Message):
     symbol: str
     gateway: str
     enabled: bool
-    def __init__(self, route_id: _Optional[str] = ..., symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: _Optional[bool] = ...) -> None: ...
+    def __init__(self, route_id: _Optional[str] = ..., symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: bool = ...) -> None: ...
 
 class UpdateRouteResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now")
@@ -194,7 +194,7 @@ class GetDataSourcesResponse(_message.Message):
         type: str
         address: str
         connected: bool
-        def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., address: _Optional[str] = ..., connected: _Optional[bool] = ...) -> None: ...
+        def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., address: _Optional[str] = ..., connected: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -215,7 +215,7 @@ class ServerConfig(_message.Message):
     timeout_seconds: int
     enable_pumping: bool
     enable_logging: bool
-    def __init__(self, max_connections: _Optional[int] = ..., timeout_seconds: _Optional[int] = ..., enable_pumping: _Optional[bool] = ..., enable_logging: _Optional[bool] = ...) -> None: ...
+    def __init__(self, max_connections: _Optional[int] = ..., timeout_seconds: _Optional[int] = ..., enable_pumping: bool = ..., enable_logging: bool = ...) -> None: ...
 
 class ServerConfigResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "config")
@@ -241,7 +241,7 @@ class Holiday(_message.Message):
     start_date: str
     end_date: str
     enabled: bool
-    def __init__(self, holiday_id: _Optional[str] = ..., name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., enabled: _Optional[bool] = ...) -> None: ...
+    def __init__(self, holiday_id: _Optional[str] = ..., name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., enabled: bool = ...) -> None: ...
 
 class HolidaysResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "holidays")
@@ -265,7 +265,7 @@ class Route(_message.Message):
     symbol: str
     gateway: str
     enabled: bool
-    def __init__(self, route_id: _Optional[str] = ..., symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: _Optional[bool] = ...) -> None: ...
+    def __init__(self, route_id: _Optional[str] = ..., symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: bool = ...) -> None: ...
 
 class RoutesResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "routes")
@@ -289,7 +289,7 @@ class DataSource(_message.Message):
     type: str
     address: str
     connected: bool
-    def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., address: _Optional[str] = ..., connected: _Optional[bool] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., address: _Optional[str] = ..., connected: bool = ...) -> None: ...
 
 class DataSourcesResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "data_sources")

@@ -38,6 +38,7 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
     - GetSubscriberStats: 获取 Pumping 订阅者统计
     - HealthCheck: 健康检查
     - GetServerTime: 获取服务器时间
+    - GetServerInfo: 获取当前连接的服务器名称和地址
     
     注意: 在 standalone 模式 (SERVICE_MODE=monitoring) 下，
     notification_service/quotes_service/async_trade_service 为 None，
@@ -51,6 +52,7 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
         "GetSubscriberStats",
         "HealthCheck",
         "GetServerTime",
+        "GetServerInfo",
     ]
     
     def __init__(
@@ -172,6 +174,12 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
                 ret_msg=f"连接超时: {error_msg}",
                 time_now=get_current_timestamp(),
             )
+        elif method_name == "GetServerInfo":
+            return pb.GetServerInfoResponse(
+                ret_code=ERROR_TIMEOUT,
+                ret_msg=f"连接超时: {error_msg}",
+                time_now=get_current_timestamp(),
+            )
         raise ValueError(f"Unknown method: {method_name}")
 
     def _unknown_error_response(self, method_name: str, error_msg: str):
@@ -207,7 +215,41 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
                 ret_msg=f"系统异常: {error_msg}",
                 time_now=get_current_timestamp(),
             )
+        elif method_name == "GetServerInfo":
+            return pb.GetServerInfoResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"系统异常: {error_msg}",
+                time_now=get_current_timestamp(),
+            )
         raise ValueError(f"Unknown method: {method_name}")
+
+    @with_pool_connection
+    def GetServerInfo(self, request, context):
+        """从同一个 Manager 连接读取身份信息，不依赖 AdminAPI 或配置名称。"""
+        api = self.api
+        result = pb.GetServerInfoResponse.Result()
+        try:
+            for field, operation in (
+                ("server_name", "NetworkServer"),
+                ("server_address", "NetworkAddress"),
+            ):
+                value = mt5_call_with_timeout(
+                    getattr(api, operation), timeout=5, operation=operation
+                )
+                if not isinstance(value, str):
+                    raise ValueError(f"{operation} returned invalid server information")
+                if value.strip():
+                    setattr(result, field, value)
+        except TimeoutError:
+            self._mark_conn_poisoned("GetServerInfo")
+            raise
+
+        return pb.GetServerInfoResponse(
+            ret_code=SUCCESS,
+            ret_msg="Server information retrieved",
+            time_now=get_current_timestamp(),
+            result=result,
+        )
 
     @with_pool_connection
     def GetOnlineUsers(self, request, context, _conn_wrapper):

@@ -34,7 +34,7 @@ class BatchClosePositionsResponse(_message.Message):
         success: bool
         error: str
         profit: float
-        def __init__(self, position: _Optional[int] = ..., success: _Optional[bool] = ..., error: _Optional[str] = ..., profit: _Optional[float] = ...) -> None: ...
+        def __init__(self, position: _Optional[int] = ..., success: bool = ..., error: _Optional[str] = ..., profit: _Optional[float] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -66,7 +66,7 @@ class BatchSendOrdersResponse(_message.Message):
         order_id: int
         success: bool
         error: str
-        def __init__(self, order_id: _Optional[int] = ..., success: _Optional[bool] = ..., error: _Optional[str] = ...) -> None: ...
+        def __init__(self, order_id: _Optional[int] = ..., success: bool = ..., error: _Optional[str] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -98,7 +98,7 @@ class BatchDeleteOrdersResponse(_message.Message):
         order_id: int
         success: bool
         error: str
-        def __init__(self, order_id: _Optional[int] = ..., success: _Optional[bool] = ..., error: _Optional[str] = ...) -> None: ...
+        def __init__(self, order_id: _Optional[int] = ..., success: bool = ..., error: _Optional[str] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -156,7 +156,7 @@ class CopyTradeResponse(_message.Message):
         order_id: int
         success: bool
         error: str
-        def __init__(self, follower_login: _Optional[int] = ..., order_id: _Optional[int] = ..., success: _Optional[bool] = ..., error: _Optional[str] = ...) -> None: ...
+        def __init__(self, follower_login: _Optional[int] = ..., order_id: _Optional[int] = ..., success: bool = ..., error: _Optional[str] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]

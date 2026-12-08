@@ -5,7 +5,7 @@ import warnings
 
 from . import config_pb2 as config__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class ConfigServiceStub:
+class ConfigServiceStub(object):
     """==================== Config Service ====================
     Server configuration management
 
@@ -79,7 +79,7 @@ class ConfigServiceStub:
                 _registered_method=True)
 
 
-class ConfigServiceServicer:
+class ConfigServiceServicer(object):
     """==================== Config Service ====================
     Server configuration management
 
@@ -184,7 +184,7 @@ def add_ConfigServiceServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class ConfigService:
+class ConfigService(object):
     """==================== Config Service ====================
     Server configuration management
 

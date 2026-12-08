@@ -5,7 +5,7 @@ import warnings
 
 from . import quotes_pb2 as quotes__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class QuotesServiceStub:
+class QuotesServiceStub(object):
     """==================== Quotes Service ====================
     Market data and quotes
 
@@ -69,7 +69,7 @@ class QuotesServiceStub:
                 _registered_method=True)
 
 
-class QuotesServiceServicer:
+class QuotesServiceServicer(object):
     """==================== Quotes Service ====================
     Market data and quotes
 
@@ -152,7 +152,7 @@ def add_QuotesServiceServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class QuotesService:
+class QuotesService(object):
     """==================== Quotes Service ====================
     Market data and quotes
 

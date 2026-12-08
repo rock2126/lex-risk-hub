@@ -156,6 +156,7 @@ def test_monitoring():
     print("\n── Monitoring ──────────────────────────────────────────")
     check("HealthCheck",           "GET", "/api/v1/monitoring/health",           expect_keys=["healthy"])
     check("GetServerTime",         "GET", "/api/v1/monitoring/server-time",       expect_keys=["time_now"])
+    check("GetServerInfo",         "GET", "/api/v1/monitoring/server-info",       expect_keys=["result"])
     check("GetConnectionPoolStats","GET", "/api/v1/monitoring/pool-stats",        expect_keys=["ret_code"])
     check("GetSystemMetrics",      "GET", "/api/v1/monitoring/system-metrics",    expect_keys=["ret_code"])
     check("GetOnlineUsers",        "GET", "/api/v1/monitoring/online-users",      expect_keys=["ret_code"])

@@ -5,7 +5,7 @@ import warnings
 
 from . import notification_pb2 as notification__pb2
 
-GRPC_GENERATED_VERSION = '1.82.1'
+GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class NotificationServiceStub:
+class NotificationServiceStub(object):
     """==================== Notification Service ====================
     Real-time event streaming and notifications
 
@@ -74,7 +74,7 @@ class NotificationServiceStub:
                 _registered_method=True)
 
 
-class NotificationServiceServicer:
+class NotificationServiceServicer(object):
     """==================== Notification Service ====================
     Real-time event streaming and notifications
 
@@ -170,7 +170,7 @@ def add_NotificationServiceServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class NotificationService:
+class NotificationService(object):
     """==================== Notification Service ====================
     Real-time event streaming and notifications
 

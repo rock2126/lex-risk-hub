@@ -1379,6 +1379,41 @@ request = SendOrderRequest(
 
 ---
 
+### 10.6 GetServerInfo - 获取当前连接的服务器身份
+
+**gRPC**: `/mt5.MT5Manager/GetServerInfo`（同时定义于 `MonitoringService`）
+
+**HTTP**: `GET /api/v1/monitoring/server-info`，沿用现有 HTTP 认证配置。
+
+**请求参数** `GetServerInfoRequest`: 无
+
+复用连接池中的同一个 Manager 连接，分别调用 `NetworkServer()` 和 `NetworkAddress()`，不依赖 AdminAPI、账户查询或服务器配置枚举。每次请求重新读取，不缓存空名称，也不从连接配置或 `CommonGet().Name` 拼装结果。HTTP 路由在工作线程执行同步查询，不阻塞事件循环。
+
+**HTTP 响应**（gRPC 使用相同的 `result` 字段）：
+
+```json
+{
+  "ret_code": 0,
+  "ret_msg": "Server information retrieved",
+  "time_now": 1796702400,
+  "result": {
+    "server_name": "Broker-Trade",
+    "server_address": "192.0.2.10:443"
+  }
+}
+```
+
+| result 字段 | 类型 | 来源与语义 |
+|------|------|------|
+| `server_name` | optional string | `ManagerAPI.NetworkServer()` 返回的当前平台名称 |
+| `server_address` | optional string | `ManagerAPI.NetworkAddress()` 返回的当前连接地址，不是配置中的地址 |
+
+空字符串或纯空白字符串在 Protobuf 中不设置对应字段，HTTP 显式返回 `null`；非空字符串保留 SDK 原值。两者用于识别当前连接，不构成全局唯一、永久稳定的服务器 ID。
+
+调用失败或 SDK 返回非法类型时，`ret_code` 非零且不返回部分身份信息；超时返回 `9` 并丢弃当前连接。HTTP 错误响应的 `result` 为 `null`，遵循现有业务返回码约定。
+
+---
+
 ## 十一、报表 API
 
 ### 11.1 GetAccountSummary - 账户汇总

@@ -4,6 +4,7 @@
   GET /api/v1/monitoring/online-users      在线用户 (GetOnlineUsers)
   GET /api/v1/monitoring/health            服务健康 (HealthCheck)
   GET /api/v1/monitoring/server-time       服务器时间 (GetServerTime)
+  GET /api/v1/monitoring/server-info       服务器名称和地址 (GetServerInfo)
   GET /api/v1/monitoring/pool-stats        连接池统计 (GetConnectionPoolStats)
   GET /api/v1/monitoring/system-metrics    系统指标 (GetSystemMetrics)
   GET /api/v1/monitoring/subscriber-stats  订阅者统计 (GetSubscriberStats)
@@ -41,6 +42,15 @@ class HealthResp(BaseResp):
 
 class ServerTimeResp(BaseResp):
     server_time: int = 0
+
+
+class ServerInfoResult(BaseModel):
+    server_name: str | None = None
+    server_address: str | None = None
+
+
+class ServerInfoResp(BaseResp):
+    result: ServerInfoResult | None = None
 
 
 class PoolStatsResp(BaseResp):
@@ -111,6 +121,18 @@ async def get_pool_stats(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetConnectionPoolStats(_R(), _Ctx())
     stats = _proto_to_dict(getattr(r, "result", None))
     return PoolStatsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, stats=stats)
+
+
+@router.get("/server-info", response_model=ServerInfoResp, summary="获取服务器名称和地址 (GetServerInfo)")
+def get_server_info(request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetServerInfo(_R(), _Ctx())
+    result = None
+    if r.ret_code == 0:
+        result = ServerInfoResult(
+            server_name=r.result.server_name if r.result.HasField("server_name") else None,
+            server_address=r.result.server_address if r.result.HasField("server_address") else None,
+        )
+    return ServerInfoResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
 @router.get("/system-metrics", response_model=SystemMetricsResp, summary="系统指标 (GetSystemMetrics)")
