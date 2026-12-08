@@ -29,15 +29,39 @@ export default function AlertNotifications() {
   const { notification } = App.useApp();
   useEffect(() => {
     let recent: number[] = [];
-    const stream = new EventSource(apiUrl("/alerts/stream"));
-    stream.addEventListener("ready", () => setConnection("online"));
-    stream.onerror = () => setConnection("reconnecting");
-    stream.addEventListener("alert", (message: MessageEvent<string>) => {
+    let stream: EventSource;
+    let retry: number | undefined;
+    let delay = 1000;
+    let lastId = "";
+    function connect() {
+      const url = new URL(apiUrl("/alerts/stream"), window.location.origin);
+      if (lastId) url.searchParams.set("afterId", lastId);
+      stream = new EventSource(url);
+      stream.addEventListener("ready", (event: MessageEvent<string>) => {
+        lastId = event.lastEventId;
+        delay = 1000;
+        setConnection("online");
+      });
+      stream.addEventListener("alert", onAlert);
+      stream.onerror = () => {
+        setConnection("reconnecting");
+        // CONNECTING retains the native retry and Last-Event-ID. CLOSED needs a new stream.
+        if (stream.readyState === EventSource.CLOSED && retry === undefined) {
+          retry = window.setTimeout(() => {
+            retry = undefined;
+            connect();
+          }, delay);
+          delay = Math.min(delay * 2, 30000);
+        }
+      };
+    }
+    function onAlert(message: MessageEvent<string>) {
       const alert = JSON.parse(message.data) as {
         id: number;
         summary: string;
         priority: string;
       };
+      lastId = message.lastEventId || String(alert.id);
       window.dispatchEvent(new Event("risk-alert-created"));
       const config = currentPolicy.current;
       if (!config?.frontendPush) return;
@@ -81,8 +105,13 @@ export default function AlertNotifications() {
             location.hash = href;
           },
         });
-    });
-    return () => stream.close();
+    }
+    connect();
+    return () => {
+      window.clearTimeout(retry);
+      stream.onerror = null;
+      stream.close();
+    };
   }, [notification]);
   const online = connection === "online";
   const label = online

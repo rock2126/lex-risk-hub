@@ -57,6 +57,7 @@ public class AlertStream {
   @GetMapping(value = "/api/alerts/stream", produces = "text/event-stream")
   public SseEmitter subscribe(
       @RequestHeader(value = "Last-Event-ID", required = false) Long lastId,
+      @RequestParam(required = false) Long afterId,
       @AuthenticationPrincipal ConsoleIdentity identity,
       HttpSession session)
       throws IOException {
@@ -66,10 +67,11 @@ public class AlertStream {
                 + CompanyVisibility.of(identity).rules(),
             Long.class,
             mode.name());
+    Long cursor = lastId != null ? lastId : afterId;
     var client =
         new Client(
             mode.name(),
-            lastId == null ? latest : Math.max(0, Math.min(lastId, latest)),
+            cursor == null ? latest : Math.max(0, Math.min(cursor, latest)),
             identity,
             session);
     client.emitter.onCompletion(() -> clients.remove(client));

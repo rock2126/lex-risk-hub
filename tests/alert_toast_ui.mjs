@@ -129,6 +129,36 @@ try {
     await context.close();
   }
   await Promise.all([check(1440, 1000), check(375, 812)]);
+  const reconnect = await browser.newContext({ storageState });
+  await reconnect.addInitScript(() => {
+    const Native = window.EventSource;
+    window.EventSource = class extends Native {
+      constructor(url, options) {
+        super(url, options);
+        window.testAlertStream = this;
+        for (const type of ["ready", "alert"])
+          this.addEventListener(type, (event) => { window.testAlertId = event.lastEventId; });
+      }
+    };
+  });
+  const page = await reconnect.newPage();
+  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  await page.locator(".connection-pill.online").waitFor();
+  let failedRequest;
+  await page.route("**/api/alerts/stream?*", route => {
+    failedRequest = new URL(route.request().url());
+    return route.fulfill({ status: 502 });
+  }, { times: 1 });
+  const cursor = await page.evaluate(() => {
+    const stream = window.testAlertStream;
+    stream.close();
+    stream.dispatchEvent(new Event("error"));
+    return window.testAlertId;
+  });
+  await page.locator(".connection-pill.pending").waitFor();
+  await page.locator(".connection-pill.online").waitFor();
+  assert.equal(failedRequest.searchParams.get("afterId"), cursor);
+  await reconnect.close();
   console.log(
     "Passed: bottom-right alert placement, independent decreasing progress during hover, automatic and manual dismissal on desktop and mobile.",
   );
