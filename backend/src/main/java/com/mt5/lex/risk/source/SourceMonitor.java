@@ -19,16 +19,19 @@ public class SourceMonitor {
   private final List<SourceAdapter> adapters;
   private final JdbcTemplate jdbc;
   private final JsonValues json;
+  private final ManagerApiSources managers;
 
   public SourceMonitor(
       com.mt5.lex.risk.DataMode mode,
       List<SourceAdapter> adapters,
       JdbcTemplate jdbc,
-      JsonValues json) {
+      JsonValues json,
+      ManagerApiSources managers) {
     this.adapters = adapters;
     this.mode = mode;
     this.jdbc = jdbc;
     this.json = json;
+    this.managers = managers;
   }
 
   @org.springframework.beans.factory.annotation.Value("${LEX_POLL_MS:${FINCTRA_POLL_MS:15000}}")
@@ -52,7 +55,7 @@ FROM report_row WHERE dataset='hub-risk' AND section_name='risk-status' ORDER BY
 SELECT s.name, COALESCE(s.last_error IS NULL
   AND s.last_success_at >= UTC_TIMESTAMP(3)-INTERVAL ? SECOND, FALSE) AS connected
 FROM risk_source s
-WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='managed' AND s.platform='MT5'
+WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') AND s.platform='MT5'
 """
             + CompanyVisibility.current().source("s.id")
             + " ORDER BY s.id",
@@ -73,14 +76,20 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='managed' AND s.platform='MT5
   public List<Map<String, Object>> sources() {
     var records =
         jdbc.queryForList(
-            "SELECT id,name,platform,mode,intake,active,revision, (SELECT COUNT(*) FROM risk_rule r"
+            "SELECT s.id,s.name,s.platform,s.mode,s.intake,s.active,s.revision,"
+                + " m.endpoint AS managerEndpoint,m.server_address AS serverAddress,"
+                + "m.server_zone AS serverZone,CASE WHEN m.source_id IS NOT NULL THEN m.server_name"
+                + " WHEN s.intake='mt5-quotes' THEN SUBSTRING_INDEX(s.name,' · ',-1) END AS serverName,"
+                + " (SELECT COUNT(*) FROM risk_rule r"
                 + " WHERE r.source_id=s.id) AS ruleCount, (SELECT COUNT(*) FROM retained_risk_alert"
                 + " a WHERE a.source_id=s.id) AS alertCount,last_success_at AS"
                 + " lastSuccessAt,last_error AS lastError,source_as_of AS sourceAsOf FROM"
-                + " risk_source s WHERE mode=? ORDER BY id",
+                + " risk_source s LEFT JOIN manager_api_source m ON m.source_id=s.id WHERE s.mode=? ORDER BY s.id",
             mode.name());
     for (var row : records) {
       long id = ((Number) row.get("id")).longValue();
+      if ("mt5-manager".equals(row.get("intake")))
+        row.put("streamState", managers.streamState(id));
       if (id == 103)
         row.put(
             "historyPartitions",
@@ -119,6 +128,7 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
       row.put(
           "configured",
           "api".equals(row.get("intake"))
+              || "mt5-manager".equals(row.get("intake")) && row.get("managerEndpoint") != null
               || id == NativeQuotes.SOURCE && !quoteHost.isBlank()
               || adapters.stream().anyMatch(a -> a.sourceId() == id && a.configured()));
     }
@@ -133,8 +143,9 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
     mode.requireSource(source);
     if (page < 1 || size < 1 || size > 200)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
-    String table =
-        source == 103 || source == NativeQuotes.SOURCE ? "engine_inventory" : "source_snapshot";
+    String intake = jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source);
+    String table = source == 103 || source == NativeQuotes.SOURCE || "mt5-manager".equals(intake)
+        ? "engine_inventory" : "source_snapshot";
     var rows =
         jdbc.query(
             "SELECT kind,payload FROM "

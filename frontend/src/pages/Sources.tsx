@@ -1,7 +1,7 @@
 import { t } from "../i18n/locale";
 import { Button, Input, Pagination, Table } from "antd";
 import { dataMode } from "../api/mode";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useResource } from "../api/client";
 import type { Page, Row, Source } from "../api/types";
 import { Failure, ResultTable } from "../components/Results";
@@ -25,6 +25,11 @@ export default function Sources({ editable }: { editable: boolean }) {
   );
   const rows =
     snapshot.data?.rows.map((r) => ({ kind: r.kind, ...r.data })) || [];
+  useEffect(() => {
+    if (demo || selected?.intake !== "mt5-manager") return;
+    const timer = window.setInterval(() => { sources.reload(); snapshot.reload(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [demo, selected?.intake, sources.reload, snapshot.reload]);
   return (
     <>
       <div className="heading">
@@ -63,7 +68,7 @@ export default function Sources({ editable }: { editable: boolean }) {
           pagination={false}
           scroll={{ x: 680 }}
           dataSource={sources.data?.filter((s) =>
-            (s.name + " " + s.platform + " " + s.id)
+            (s.name + " " + (s.serverName ?? "") + " " + s.platform + " " + s.id)
               .toLowerCase()
               .includes(search.trim().toLowerCase()),
           )}
@@ -85,6 +90,7 @@ export default function Sources({ editable }: { editable: boolean }) {
               ),
             },
             { title: t("平台"), dataIndex: "platform" },
+            { title: t("服务器名称"), dataIndex: "serverName", render: (value) => value || "—" },
             { title: t("规则"), dataIndex: "ruleCount" },
             { title: t("告警"), dataIndex: "alertCount" },
             { title: t("状态"), render: (_, s) => <SourceStatus source={s} /> },
@@ -92,7 +98,7 @@ export default function Sources({ editable }: { editable: boolean }) {
         />
         <div className="table-toolbar">
           <strong>{selected?.name}</strong>
-          {editable && selected?.intake === "api" && (
+          {editable && (selected?.intake === "api" || selected?.intake === "mt5-manager") && (
             <Button onClick={() => setEditor({ source: selected })}>
               {t("编辑数据源")}
             </Button>
@@ -102,6 +108,9 @@ export default function Sources({ editable }: { editable: boolean }) {
           {t("最近成功采集（UTC）")}
           {selected?.lastSuccessAt || "—"}
         </p>
+        {selected?.intake === "mt5-manager" && <p>
+          Manager API · {selected.serverName} · {selected.managerEndpoint} · {selected.streamState}
+        </p>}
         {selected?.intake === "api" ? (
           <p>
             {t("事件接收地址")}{" "}

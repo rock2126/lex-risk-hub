@@ -390,6 +390,16 @@ CREATE TABLE IF NOT EXISTS `risk_source` (
   `revision` bigint NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS `manager_api_source` (
+  `source_id` bigint NOT NULL,
+  `endpoint` varchar(2048) NOT NULL,
+  `credential` text,
+  `server_name` varchar(120) NOT NULL,
+  `server_address` varchar(255) DEFAULT NULL,
+  `server_zone` varchar(80) NOT NULL,
+  PRIMARY KEY (`source_id`),
+  CONSTRAINT `manager_api_source_fk` FOREIGN KEY (`source_id`) REFERENCES `risk_source` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `routing_rule` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `data_mode` enum('DEMO','LIVE') NOT NULL,

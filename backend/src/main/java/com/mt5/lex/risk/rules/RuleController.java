@@ -32,7 +32,8 @@ public class RuleController {
   @GetMapping("/source-requirements")
   public Map<Integer, String> sourceRequirements(@RequestParam long source) {
     mode.requireSource(source);
-    return SourceRequirements.missing(source);
+    return SourceRequirements.missing(source,
+        jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source));
   }
 
   @GetMapping("/schemas")
@@ -141,7 +142,7 @@ WHERE id=? AND revision=? AND source_id IN (SELECT id FROM risk_source WHERE mod
         !schemas.isEmpty() && !sources.isEmpty(), "Unknown rule type or data source");
     RuleValidator.validate(rule, json.parse(schemas.get(0)), sources.get(0));
     String requirement =
-        SourceRequirements.missing(rule.path("dataSourceId").asLong())
+        sourceRequirements(rule.path("dataSourceId").asLong())
             .get(rule.path("type").asInt());
     if (rule.path("enabled").asBoolean() && requirement != null)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, requirement);

@@ -800,6 +800,8 @@ request = SendOrderRequest(
 
 ### 6.1 GetDeals - 获取成交记录 ⭐
 
+风控批量采集入口为 `GET /api/v1/query/source-snapshot`：返回当前连接名称、UTC 毫秒采集时间，以及 users/accounts/positions/orders/groups/symbols/deals 数组。按组批量读取，不逐账户发起查询。可选 `from_time` / `to_time` 为 MT5 服务器本地时间轴的秒值，按同一组读取成交增量，单次窗口不超过一天；未提供时只读取当前状态。SDK 失败不会返回成功的空快照。
+
 获取用户的成交历史记录。
 
 **HTTP**: `GET /api/v1/query/deals/{login}`

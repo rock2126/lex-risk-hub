@@ -78,6 +78,12 @@ VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE position_key=VALUES(position_key)
     engine.collect(source, events, cursor == null);
     if (snapshot.inventoryChanged() || !events.isEmpty())
       engine.replaceSnapshotInventory(source, rows);
+    var catalog = rows.stream().filter(item -> item.kind().equals("symbol")).toList();
+    if (snapshot.cursor().path("managerCatalog").asBoolean() || !catalog.isEmpty()) {
+      jdbc.update("DELETE FROM source_snapshot WHERE source_id=? AND kind='symbol'", source);
+      jdbc.batchUpdate("INSERT INTO source_snapshot(source_id,kind,item_key,symbol,payload) VALUES(?,'symbol',?,?,?)",
+          catalog.stream().map(item -> new Object[] {source, item.key(), item.symbol(), item.data().toString()}).toList());
+    }
     boolean advanced = previousTime == null || snapshot.asOf().isAfter(previousTime.toInstant());
     if (advanced && !snapshot.asOf().equals(Instant.EPOCH)) {
       engine.recordSnapshotAccounts(source, rows, snapshot.asOf());

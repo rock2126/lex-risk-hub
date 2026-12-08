@@ -18,6 +18,11 @@ public class DeliveryScheduling {
     return scheduler("risk-delivery-", 1);
   }
 
+  @Bean
+  ThreadPoolTaskScheduler managerSourceScheduler() {
+    return scheduler("risk-manager-", 2);
+  }
+
   private ThreadPoolTaskScheduler scheduler(String prefix, int size) {
     var scheduler = new ThreadPoolTaskScheduler();
     scheduler.setPoolSize(size);

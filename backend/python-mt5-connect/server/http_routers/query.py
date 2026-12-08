@@ -18,6 +18,7 @@
   GET  /api/v1/query/requests/total            请求总数 (TotalRequest)
   GET  /api/v1/query/requests/{request_id}     单请求详情 (GetRequest)
 """
+import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -27,6 +28,7 @@ from http_utils import _Ctx, _R, require_auth
 from services.query_service import QueryService
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +98,10 @@ class SymbolResp(BaseResp):
     result: Optional[Dict[str, Any]] = None
 
 
+class SourceSnapshotResp(BaseResp):
+    result: Optional[Dict[str, Any]] = None
+
+
 class GroupsResp(BaseResp):
     data: List[Dict[str, Any]] = []
 
@@ -111,6 +117,27 @@ class RequestResp(BaseResp):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+
+@router.get("/source-snapshot", response_model=SourceSnapshotResp, summary="风控批量实时快照")
+def get_source_snapshot(
+    request: Request,
+    group: str = Query("*", min_length=1, max_length=128),
+    from_time: int = Query(0, ge=0),
+    to_time: int = Query(0, ge=0),
+    _=Depends(require_auth),
+):
+    from mt5_utils import get_current_timestamp
+    from source_snapshot import read_source_snapshot
+
+    try:
+        result = read_source_snapshot(request.app.state.pool, group, from_time, to_time)
+        return SourceSnapshotResp(ret_code=0, ret_msg="Snapshot retrieved",
+                                  time_now=get_current_timestamp(), result=result)
+    except Exception as error:
+        logger.error("Source snapshot failed (%s)", type(error).__name__, exc_info=True)
+        return SourceSnapshotResp(ret_code=9 if isinstance(error, TimeoutError) else 2,
+                                  ret_msg="Source snapshot unavailable",
+                                  time_now=get_current_timestamp())
 
 def _svc(req: Request) -> QueryService:
     # 惰性单例：服务对请求无状态（池/缓存注入），每请求 new 一个会带来

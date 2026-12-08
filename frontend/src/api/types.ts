@@ -9,7 +9,12 @@ export interface Page<T> {
   total: number;
 }
 export interface Source {
-  intake?: "managed" | "api" | "mt5-quotes";
+  intake?: "managed" | "api" | "mt5-quotes" | "mt5-manager";
+  serverName?: string;
+  serverAddress?: string;
+  managerEndpoint?: string;
+  serverZone?: string;
+  streamState?: "CONNECTING" | "STREAMING" | "DISCONNECTED";
   ruleCount?: number;
   alertCount?: number;
   active?: boolean;

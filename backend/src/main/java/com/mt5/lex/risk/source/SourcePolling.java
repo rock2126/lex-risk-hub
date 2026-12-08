@@ -37,7 +37,7 @@ public class SourcePolling implements SchedulingConfigurer {
     }
   }
 
-  private void poll(SourceAdapter adapter) {
+  void poll(SourceAdapter adapter) {
     var started = Instant.now();
     try {
       var last =

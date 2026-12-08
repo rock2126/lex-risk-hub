@@ -21,4 +21,8 @@ public final class SourceRequirements {
     if (source == 103) return sqlRequirements;
     return Map.of();
   }
+
+  public static Map<Integer, String> missing(long source, String intake) {
+    return "mt5-manager".equals(intake) ? sqlRequirements : missing(source);
+  }
 }

@@ -1516,5 +1516,11 @@
   "最近覆盖检查": "Last coverage check",
   "行情订阅": "Quote subscriptions",
   "终端不支持": "Unavailable on terminal",
-  "等待首笔报价": "Awaiting first tick"
+  "等待首笔报价": "Awaiting first tick",
+  "接入方式": "Connection type",
+  "事件 API 推送": "Event API push",
+  "Manager API 地址": "Manager API URL",
+  "内部访问令牌（可选）": "Internal access token (optional)",
+  "服务器名称": "Server name",
+  "批量采集账户、持仓和挂单，实时推送触发更新；服务器名称由 Manager API 自动读取。": "Collect accounts, positions and pending orders in batches, refresh on live events, and read the server name directly from Manager API."
 }

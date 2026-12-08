@@ -131,6 +131,13 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                   + " f.generation=s.generation WHERE f.id=1 AND s.state='SUBSCRIBED' ORDER BY"
                   + " s.symbol",
               (rs, i) -> new Product(rs.getString(1), null, null, null, null, null)));
+    if ("mt5-manager".equals(intake))
+      return new Catalog("manager-api", jdbc.query("""
+          SELECT symbol,payload->>'$.symbolPath',JSON_VALUE(payload,'$.digits' RETURNING UNSIGNED),
+          JSON_VALUE(payload,'$.unitsPerLot' RETURNING DECIMAL(28,8)),payload->>'$.profitCurrency'
+          FROM source_snapshot WHERE source_id=? AND kind='symbol' ORDER BY symbol
+          """, (rs, i) -> new Product(rs.getString(1), rs.getString(2), parentPath(rs.getString(2)),
+              rs.getObject(3), rs.getBigDecimal(4), rs.getString(5)), source));
     // API sources can publish symbol metadata on their normal trading events. Only observed
     // symbols are listed until the source supplies its own full instrument catalog.
     return new Catalog(
