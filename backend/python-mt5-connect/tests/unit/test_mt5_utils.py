@@ -9,6 +9,7 @@
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, MagicMock, patch
 
 # 添加server路径
@@ -150,6 +151,61 @@ class TestTimestamp(unittest.TestCase):
         
         result = get_current_timestamp()
         self.assertIsInstance(result, int)
+
+
+class TestVolumeUnits(unittest.TestCase):
+    def test_extended_units_and_explicit_lots_match_across_entities(self):
+        from mt5_utils import build_mt_deal, build_mt_position
+
+        native = SimpleNamespace(
+            Volume=10000, VolumeExt=100000000,
+            VolumeClosed=5000, VolumeClosedExt=50000000,
+        )
+        deal = build_mt_deal(native)
+        position = build_mt_position(native)
+        self.assertEqual(deal.volume_ext, position.volume_ext)
+        self.assertEqual(deal.volume_ext, 100000000)
+        self.assertEqual(deal.volume_closed_ext, 50000000)
+        self.assertEqual(deal.volume_lots, position.volume_lots)
+        self.assertEqual(deal.volume_lots, 1.0)
+        self.assertEqual(deal.volume_closed_lots, 0.5)
+        self.assertEqual(deal.volume, 1.0)
+
+    def test_lots_fall_back_to_standard_native_volume(self):
+        from mt5_utils import build_mt_deal, build_mt_position
+
+        native = SimpleNamespace(Volume=5700, VolumeClosed=3000)
+        self.assertEqual(build_mt_deal(native).volume_lots, 0.57)
+        self.assertEqual(build_mt_deal(native).volume_closed_lots, 0.3)
+        self.assertEqual(build_mt_position(native).volume_lots, 0.57)
+
+    def test_streamed_deal_uses_the_same_extended_units(self):
+        from pumping import _deal_to_dict
+        from services.notification_service import NotificationService
+
+        data = _deal_to_dict(SimpleNamespace(
+            Volume=10000, VolumeExt=100000000,
+            VolumeClosed=5000, VolumeClosedExt=50000000,
+        ))
+        event = SimpleNamespace(data=data, timestamp=1)
+        notification = NotificationService._convert_deal_event_to_notification(Mock(), event)
+        self.assertEqual(notification.deal.volume_ext, 100000000)
+        self.assertEqual(notification.deal.volume_closed_ext, 50000000)
+        self.assertEqual(notification.deal.volume_lots, 1.0)
+        self.assertEqual(notification.deal.volume_closed_lots, 0.5)
+
+    def test_decimal_conversion_and_invalid_volumes(self):
+        from mt5_utils import lots_to_volume
+
+        for lots, scale, expected in (
+            (0.57, 10000, 5700), (1.001, 10000, 10010),
+            (0.0003, 10000, 3), (0.00000057, 100000000, 57),
+        ):
+            with self.subTest(lots=lots, scale=scale):
+                self.assertEqual(lots_to_volume(lots, scale), expected)
+        for invalid in (float("nan"), float("inf"), -0.01):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                lots_to_volume(invalid)
 
 
 class TestBuildUserDetail(unittest.TestCase):

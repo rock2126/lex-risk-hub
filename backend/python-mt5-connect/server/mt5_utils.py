@@ -3,6 +3,7 @@ import logging
 import re
 import threading
 from datetime import datetime, timezone, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Tuple
 
 import MT5Manager as mt5manager
@@ -204,6 +205,14 @@ def get_current_timestamp():
     """获取当前时间戳"""
     import time
     return int(time.time())
+
+
+def lots_to_volume(lots: float, scale: int = 10000) -> int:
+    """按原生数量精度四舍五入，避免二进制浮点乘法后截断少一个单位。"""
+    value = Decimal(str(lots))
+    if not value.is_finite() or value < 0:
+        raise ValueError("Volume must be finite and non-negative")
+    return int((value * scale).to_integral_value(rounding=ROUND_HALF_UP))
 
 
 
@@ -763,14 +772,19 @@ def build_mt_deal(deal) -> pb.MTDeal:
         dealer=int(getattr(deal, "Dealer", 0)),
         price_sl=float(getattr(deal, "PriceSL", 0.0)),
         price_tp=float(getattr(deal, "PriceTP", 0.0)),
-        volume_ext=float(getattr(deal, "VolumeExt", 0)) / 100000000.0,
-        volume_closed_ext=float(getattr(deal, "VolumeClosedExt", 0)) / 100000000.0,
+        volume_ext=float(getattr(deal, "VolumeExt", 0)),
+        volume_closed_ext=float(getattr(deal, "VolumeClosedExt", 0)),
         value=float(getattr(deal, "Value", 0.0)),
         market_bid=float(getattr(deal, "MarketBid", 0.0)),
         market_ask=float(getattr(deal, "MarketAsk", 0.0)),
         market_last=float(getattr(deal, "MarketLast", 0.0)),
         profit_raw=float(getattr(deal, "ProfitRaw", 0.0)),
         print=str(getattr(deal, "Print", "")),
+        volume_lots=(int(getattr(deal, "VolumeExt", 0)) / 100000000.0
+                     if getattr(deal, "VolumeExt", 0) else int(getattr(deal, "Volume", 0)) / 10000.0),
+        volume_closed_lots=(int(getattr(deal, "VolumeClosedExt", 0)) / 100000000.0
+                            if getattr(deal, "VolumeClosedExt", 0)
+                            else int(getattr(deal, "VolumeClosed", 0)) / 10000.0),
     )
 
 
@@ -827,7 +841,8 @@ def build_mt_position(position) -> pb.MTPosition:
         reason=int(getattr(position, "Reason", 0)),
         volume_ext=int(getattr(position, "VolumeExt", 0)),
         # VolumeExt 是扩展精度，单位是 0.00000001 手，需要除以 100000000
-        volume_lots=float(getattr(position, "VolumeExt", 0)) / 100000000.0 if getattr(position, "VolumeExt", 0) else 0.0,
+        volume_lots=(int(getattr(position, "VolumeExt", 0)) / 100000000.0
+                     if getattr(position, "VolumeExt", 0) else int(getattr(position, "Volume", 0)) / 10000.0),
     )
 
 

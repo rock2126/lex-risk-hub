@@ -31,7 +31,7 @@ from mt5_utils import (
     GOOD_RET_CODES,
     get_current_timestamp, get_mt5_error_code, get_mt5_error_message,
     mt5_error, resolve_order_type, get_mt5_retcode_desc, get_mt5_retcode_hint,
-    build_mt_request
+    build_mt_request, lots_to_volume
 )
 
 # MT5 EnOrderState：SDK 枚举缺失时（单测 mock）退化为协议规范值
@@ -296,7 +296,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             "TypeFill": int(type_fill),
             "Login": request.login,
             "Symbol": request.symbol,
-            "Volume": int(request.volume * 10000),
+            "Volume": lots_to_volume(request.volume),
             "PriceOrder": request.price,
             "PriceSL": request.sl,
             "PriceTP": request.tp,
@@ -461,8 +461,8 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         # 否则 MT5 Server 在验证 Position 时会因 VolumeExt=0 返回 10014 Invalid volume
         if request.volume > 0:
             # round 而非截断：float 手数（如 0.29）×10000 可能落在 2899.999…，截断会差一个步长
-            close_volume = int(round(request.volume * 10000))
-            close_volume_ext = int(round(request.volume * 100000000))
+            close_volume = lots_to_volume(request.volume)
+            close_volume_ext = lots_to_volume(request.volume, 100000000)
         else:
             # 全部平仓：直接使用持仓的原始 Volume/VolumeExt 字段，避免整除精度损失
             close_volume = target_position.Volume if target_position.Volume else int(target_position.VolumeExt / 10000)
@@ -706,7 +706,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         confirm_fields = {
             "ID": request.id,
             "Retcode": req_confirm.retcode if req_confirm.retcode else 10009,  # TRADE_RETCODE_DONE
-            "Volume": int(req_confirm.volume * 10000) if req_confirm.volume else 0,
+            "Volume": lots_to_volume(req_confirm.volume) if req_confirm.volume else 0,
             "Price": req_confirm.price if req_confirm.price else 0,
         }
 
@@ -783,7 +783,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             "TypeFill": int(type_fill),
             "TypeTime": int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_GTC),
             # Volume 需要乘以 10000 (0.01 lot = 100)
-            "Volume": int(request.request.volume * 10000),
+            "Volume": lots_to_volume(request.request.volume),
             "PriceOrder": float(request.request.price) if request.request.price else 0.0,
             "PriceSL": float(request.request.sl) if request.request.sl else 0.0,
             "PriceTP": float(request.request.tp) if request.request.tp else 0.0,
@@ -916,9 +916,9 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         if request.order:
             if request.order.price_order > 0:
                 changes["PriceOrder"] = request.order.price_order
-            if request.order.price_sl >= 0:
+            if request.order.HasField("price_sl") and request.order.price_sl >= 0:
                 changes["PriceSL"] = request.order.price_sl
-            if request.order.price_tp >= 0:
+            if request.order.HasField("price_tp") and request.order.price_tp >= 0:
                 changes["PriceTP"] = request.order.price_tp
             # UpdateOrder 无法区分 proto 默认值 0 和“显式清空”，
             # 因此这里以 type_time 作为 expiration 变更意图的主信号。
@@ -1023,8 +1023,12 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             "Type": int(target_pos.Action),
             "Volume": int(target_pos.VolumeExt / 10000) if target_pos.VolumeExt > 0 else target_pos.Volume,
             "PriceOrder": target_pos.PriceOpen,
-            "PriceSL": request.order.price_sl if request.order.price_sl >= 0 else target_pos.PriceSL,
-            "PriceTP": request.order.price_tp if request.order.price_tp >= 0 else target_pos.PriceTP,
+            "PriceSL": (request.order.price_sl
+                        if request.order.HasField("price_sl") and request.order.price_sl >= 0
+                        else target_pos.PriceSL),
+            "PriceTP": (request.order.price_tp
+                        if request.order.HasField("price_tp") and request.order.price_tp >= 0
+                        else target_pos.PriceTP),
         }
 
         logger.info("ModifyPosition sending TA_DEALER_POS_MODIFY login=%s position=%s SL=%s TP=%s",

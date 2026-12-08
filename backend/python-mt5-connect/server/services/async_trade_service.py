@@ -26,7 +26,7 @@ from connection_pool import MT5ConnectionPool
 from mt5_utils import (
     SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, ERROR_GENERIC,
     get_current_timestamp, get_mt5_error_code, get_mt5_error_message,
-    mt5_error, resolve_order_type, get_mt5_retcode_desc
+    mt5_error, resolve_order_type, get_mt5_retcode_desc, lots_to_volume
 )
 from cache import RedisCache, CacheKeys
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
@@ -43,7 +43,7 @@ def copy_close_volume_int(position_volume_int: int, lots: float) -> int:
     """跟单平仓手数（MT5 Volume 整数单位）：lots>0 部分平仓（不超过持仓量），0=全平"""
     if lots <= 0:
         return position_volume_int
-    volume_int = int(lots * 10000)
+    volume_int = lots_to_volume(lots)
     return min(volume_int, position_volume_int) if volume_int >= 100 else 100
 
 
@@ -51,7 +51,7 @@ def copy_follower_volume_int(master_volume: float, multiplier: float, lots: floa
     """跟单手数（MT5 Volume 整数单位，0.01 lot = 100）：
     lots > 0 时为固定手数，否则按主仓手数 × 倍数；下限 0.01 lot。"""
     volume = lots if lots > 0 else master_volume * multiplier
-    volume_int = int(volume * 10000)
+    volume_int = lots_to_volume(volume)
     return volume_int if volume_int >= 100 else 100
 
 
@@ -779,7 +779,7 @@ class AsyncTradeService(BaseService, rpc.MT5ManagerServicer):
                         "Action": int(mt5manager.MTRequest.EnTradeActions.TA_DEALER_POS_EXECUTE),
                         "TypeFill": int(mt5manager.MTOrder.EnOrderFilling.ORDER_FILL_FOK),
                         "TypeTime": int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_GTC),
-                        "Volume": int(order_req.volume * 10000),  # 0.01 lot = 100
+                        "Volume": lots_to_volume(order_req.volume),  # 0.01 lot = 100
                     }
 
                     # 解析订单类型

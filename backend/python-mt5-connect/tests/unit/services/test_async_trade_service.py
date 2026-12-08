@@ -4,6 +4,14 @@ from unittest.mock import Mock, patch, MagicMock
 from concurrent.futures import ThreadPoolExecutor
 
 
+def test_copy_trade_volumes_share_exact_native_conversion():
+    from services.async_trade_service import copy_close_volume_int, copy_follower_volume_int
+
+    assert copy_close_volume_int(10000, 0.57) == 5700
+    assert copy_follower_volume_int(0.57, 1.0, 0) == 5700
+    assert copy_follower_volume_int(1.0, 1.0, 0.57) == 5700
+
+
 class TestAsyncTradeServiceInit:
     """AsyncTradeService 初始化测试"""
     

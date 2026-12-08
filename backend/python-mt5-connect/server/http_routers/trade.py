@@ -127,13 +127,13 @@ async def update_order(
     _=Depends(require_auth),
 ):
     # 服务层从嵌套的 request.order.* 读字段（gRPC UpdateOrderRequest 结构），
-    # 这里必须组装嵌套 _R；sl/tp 用 -1 表示"不修改"（服务层判 >= 0 才生效）
+    # 这里必须组装嵌套 _R；HasField 保留未传/显式 0 的更新语义。
     exp_ts = datetime_to_timestamp(body.expiration) // 1000 if body.expiration else 0
     order = _R(
         login=body.login,
         price_order=body.price,
-        price_sl=body.sl if body.sl is not None else -1.0,
-        price_tp=body.tp if body.tp is not None else -1.0,
+        price_sl=body.sl,
+        price_tp=body.tp,
         time_expiration=exp_ts,
         type_time="",
         comment="",

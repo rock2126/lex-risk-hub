@@ -591,6 +591,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
             action=str(data.get('action', 0)),
             entry=str(data.get('entry', 0)),
             volume=data.get('volume', 0.0),
+            volume_ext=data.get('volume_ext', 0),
+            volume_closed_ext=data.get('volume_closed_ext', 0),
+            volume_lots=data.get('volume_lots', data.get('volume', 0.0)),
+            volume_closed_lots=data.get('volume_closed_lots', 0.0),
             price=data.get('price', 0.0),
             profit=data.get('profit', 0.0),
             storage=data.get('swap', 0.0),  # MT5 SDK 用 Storage 存储 swap

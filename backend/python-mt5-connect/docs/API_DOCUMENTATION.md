@@ -702,6 +702,8 @@ request = SendOrderRequest(
 | order_id | int64 | **是** | 订单 ID |
 | order | MTOrder | **是** | 订单数据 |
 
+`order.price_sl` / `order.price_tp` 为可选字段：未传不修改，显式 `0` 清除，正数更新。HTTP 的 `sl` / `tp` 使用相同语义。
+
 ---
 
 ### 4.5 DeleteOrder - 删除订单
@@ -853,6 +855,8 @@ request = SendOrderRequest(
 ```
 
 **Entry 类型说明**:
+
+成交的 `volume_ext` / `volume_closed_ext` 是原始扩展数量（每手 100000000 单位）；`volume_lots` / `volume_closed_lots` 为手数。既有 `volume` / `volume_closed` 仍为手数。
 
 | 值 | 说明 |
 |---|------|

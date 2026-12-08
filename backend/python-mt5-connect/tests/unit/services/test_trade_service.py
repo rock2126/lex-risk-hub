@@ -204,6 +204,33 @@ class TestTradeServiceErrorResponses:
                 assert "系统异常" in response.ret_msg
 
 
+@pytest.mark.parametrize("operation", ["SendOrder", "RequestSend"])
+@pytest.mark.parametrize("lots, expected", [(0.57, 5700), (1.001, 10010), (0.0003, 3)])
+def test_trade_volume_does_not_truncate_float(operation, lots, expected):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import pb2 as pb
+    from services.trade_service import TradeService
+
+    api = Mock()
+    api.dealer_send.return_value = SimpleNamespace(status="done", order_id=42)
+    pool = Mock()
+    pool.stats.return_value = {}
+    pool.get_connection.side_effect = lambda: nullcontext(SimpleNamespace(api=api))
+    service = TradeService(pool)
+    if operation == "SendOrder":
+        request = pb.SendOrderRequest(login=101, symbol="EURUSD", volume=lots, type="buy")
+    else:
+        request = pb.RequestSendRequest(
+            request=pb.DealerRequest(login=101, symbol="EURUSD", volume=lots, type="buy")
+        )
+
+    response = getattr(service, operation)(request, Mock())
+
+    assert response.ret_code == 0
+    assert api.dealer_send.call_args.args[0]["Volume"] == expected
+
+
 class TestSendOrder:
     """SendOrder 方法测试"""
     

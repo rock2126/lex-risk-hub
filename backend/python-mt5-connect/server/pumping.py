@@ -2707,6 +2707,13 @@ def _deal_to_dict(deal) -> dict:
         "action": int(getattr(deal, 'Action', 0)),
         "entry": int(getattr(deal, 'Entry', 0)),
         "volume": float(getattr(deal, 'Volume', 0)) / 10000.0,
+        "volume_ext": int(getattr(deal, 'VolumeExt', 0)),
+        "volume_closed_ext": int(getattr(deal, 'VolumeClosedExt', 0)),
+        "volume_lots": (int(getattr(deal, 'VolumeExt', 0)) / 100000000.0
+                        if getattr(deal, 'VolumeExt', 0) else int(getattr(deal, 'Volume', 0)) / 10000.0),
+        "volume_closed_lots": (int(getattr(deal, 'VolumeClosedExt', 0)) / 100000000.0
+                               if getattr(deal, 'VolumeClosedExt', 0)
+                               else int(getattr(deal, 'VolumeClosed', 0)) / 10000.0),
         "price": float(getattr(deal, 'Price', 0.0)),
         "profit": float(getattr(deal, 'Profit', 0.0)),
         "swap": float(getattr(deal, 'Storage', 0.0)),

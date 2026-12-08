@@ -114,8 +114,8 @@ message MTOrder {
     double price_order = 7;
     double price_trigger = 8;
     double price_current = 9;
-    double price_sl = 10;
-    double price_tp = 11;
+    optional double price_sl = 10; // UpdateOrder: absent = unchanged, explicit 0 = clear
+    optional double price_tp = 11;
     int64 time_setup = 12;
     int64 time_expiration = 13;
     int64 time_done = 14;
@@ -231,14 +231,16 @@ message MTDeal {
     int64 dealer = 32;
     double price_sl = 33;
     double price_tp = 34;
-    double volume_ext = 35;
-    double volume_closed_ext = 36;
+    double volume_ext = 35; // Raw MT5 extended units (1e8 units per lot)
+    double volume_closed_ext = 36; // Raw MT5 extended units (1e8 units per lot)
     double value = 37;
     double market_bid = 38;
     double market_ask = 39;
     double market_last = 40;
     double profit_raw = 41;
     string print = 42;
+    double volume_lots = 43;
+    double volume_closed_lots = 44;
 }
 
 // MT5 Trade Request

@@ -1329,7 +1329,7 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
         order_type = "0" if action == 0 else "1" if action == 1 else str(action)
         
         volume_ext = float(getattr(deal, 'volume_ext', 0))
-        volume_lots = volume_ext / 100000000.0 if volume_ext > 0 else float(getattr(deal, 'volume', 0)) / 10000.0
+        volume_lots = volume_ext / 100000000.0 if volume_ext > 0 else float(getattr(deal, 'volume', 0))
         
         # 开仓信息（如果有配对的 ENTRY_IN）
         open_time = 0

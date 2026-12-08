@@ -2,11 +2,63 @@
 """TradeService UpdateOrder 单元测试"""
 import os
 import sys
+import asyncio
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../..', 'server'))
+
+
+@pytest.mark.parametrize("transport", ["grpc", "http"])
+@pytest.mark.parametrize("position", [False, True])
+@pytest.mark.parametrize("sl", [None, 0.0, 1.075])
+def test_sltp_presence_matches_for_http_and_grpc(monkeypatch, transport, position, sl):
+    import pb2 as pb
+    from http_routers.trade import UpdateOrderReq, update_order
+    from services.trade_service import TradeService
+
+    api = Mock()
+    target = SimpleNamespace(
+        Position=1001, Symbol="EURUSD", Action=0, Volume=10000,
+        VolumeExt=100000000, PriceOpen=1.1, PriceSL=1.05, PriceTP=1.3,
+    )
+    api.OrderRequest.return_value = None if position else SimpleNamespace(State=1)
+    api.PositionRequestByTickets.return_value = [target]
+    api.order_update.return_value = SimpleNamespace(ok=True)
+    api.dealer_send.return_value = SimpleNamespace(status="done", retcode=10009)
+    pool = Mock()
+    pool.stats.return_value = {}
+    pool.get_connection.side_effect = lambda: nullcontext(SimpleNamespace(api=api))
+    monkeypatch.setattr("services.trade_service.mt5_call_with_timeout", lambda fn, **kwargs: fn())
+    service = TradeService(pool)
+
+    if transport == "grpc":
+        request = pb.UpdateOrderRequest(order_id=1001, order=pb.MTOrder(login=101, price_order=1.2))
+        if sl is not None:
+            request.order.price_sl = sl
+        request = pb.UpdateOrderRequest.FromString(request.SerializeToString())
+        assert request.order.HasField("price_sl") == (sl is not None)
+        response = service.UpdateOrder(request, Mock())
+    else:
+        values = {"login": 101, "price": 1.2}
+        if sl is not None:
+            values["sl"] = sl
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(trade_service=service)))
+        response = asyncio.run(update_order(1001, UpdateOrderReq(**values), request))
+
+    assert response.ret_code == 0
+    if position:
+        fields = api.dealer_send.call_args.args[0]
+        assert fields["PriceSL"] == (target.PriceSL if sl is None else sl)
+        assert fields["PriceTP"] == target.PriceTP
+    else:
+        expected = {"PriceOrder": 1.2}
+        if sl is not None:
+            expected["PriceSL"] = sl
+        api.order_update.assert_called_once_with(1001, expected)
 
 
 class TestUpdateOrderExpiration:

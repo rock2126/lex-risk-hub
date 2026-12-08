@@ -1,6 +1,5 @@
 node_modules/
 .env
-data/
 reference/
 .DS_Store
 __pycache__/

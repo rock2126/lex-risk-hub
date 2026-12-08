@@ -22,6 +22,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../..', 'server')
 from unittest.mock import Mock, MagicMock, patch
 
 
+def test_cached_deal_projection_uses_one_volume_unit_conversion():
+    import pb2 as pb
+    from services.query_service import QueryService
+    from mt5_utils import build_mt_deal
+    from types import SimpleNamespace
+
+    deal = build_mt_deal(SimpleNamespace(Volume=10000, VolumeExt=100000000))
+    order = QueryService._deal_to_order_from_pb(Mock(), deal)
+    assert order.volume_initial_lots == 1.0
+    fallback = QueryService._deal_to_order_from_pb(Mock(), pb.MTDeal(volume=0.57))
+    assert fallback.volume_initial_lots == 0.57
+
+
 class TestQueryServiceInit:
     """QueryService 初始化测试"""
     
