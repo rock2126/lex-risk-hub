@@ -16,6 +16,7 @@ INCLUDE = (
     "backend/Dockerfile",
     "backend/.dockerignore",
     "backend/pom.xml",
+    "backend/native-mt5-worker",
     "backend/src",
     "frontend/Dockerfile",
     "frontend/.dockerignore",
