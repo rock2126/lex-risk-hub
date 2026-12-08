@@ -18,11 +18,11 @@ try {
   await page
     .getByLabel("用户名")
     .fill(
-      process.env.LEX_ADMIN_USER || process.env.FINCTRA_ADMIN_USER || "admin",
+      process.env.LEX_ADMIN_USER || "admin",
     );
   await page
     .getByLabel("密码", { exact: true })
-    .fill(process.env.LEX_ADMIN_PASSWORD || process.env.FINCTRA_ADMIN_PASSWORD);
+    .fill(process.env.LEX_ADMIN_PASSWORD);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.locator("aside .workspace-mode").selectOption("live");
   await page.waitForURL((url) => url.searchParams.get("mode") === "live");

@@ -6,9 +6,9 @@ spring:
       pool:
         size: 4
   datasource:
-    url: ${LEX_JDBC_URL:${FINCTRA_JDBC_URL:jdbc:mysql://127.0.0.1:3306/lex_risk?connectionTimeZone=UTC&rewriteBatchedStatements=true}}
-    username: ${LEX_DB_USER:${FINCTRA_DB_USER:lex_risk}}
-    password: ${LEX_DB_PASSWORD:${FINCTRA_DB_PASSWORD}}
+    url: ${LEX_JDBC_URL:jdbc:mysql://127.0.0.1:3306/lex_risk?connectionTimeZone=UTC&rewriteBatchedStatements=true}
+    username: ${LEX_DB_USER:lex_risk}
+    password: ${LEX_DB_PASSWORD}
   sql:
     init:
       mode: always
@@ -22,7 +22,7 @@ spring:
     deserialization:
       use-big-decimal-for-floats: true
 server:
-  port: ${LEX_API_PORT:${FINCTRA_API_PORT:4180}}
+  port: ${LEX_API_PORT:4180}
   servlet:
     session:
       timeout: 30m
@@ -30,18 +30,18 @@ server:
         name: ${LEX_SESSION_COOKIE:LEX_RISK_SESSION}
         http-only: true
         same-site: strict
-        secure: ${LEX_COOKIE_SECURE:${FINCTRA_COOKIE_SECURE:true}}
+        secure: ${LEX_COOKIE_SECURE:true}
   error:
     include-message: always
 
 risk:
   runtime:
-    admin-password: ${LEX_ADMIN_PASSWORD:${FINCTRA_ADMIN_PASSWORD:}}
-    admin-user: ${LEX_ADMIN_USER:${FINCTRA_ADMIN_USER:admin}}
-    demo-file: ${LEX_DEMO_FILE:${FINCTRA_DEMO_FILE:}}
-    mt5-server-zone: ${LEX_MT5_SERVER_ZONE:${FINCTRA_MT5_SERVER_ZONE:}}
-    mt5-snapshot-jdbc-url: ${LEX_MT5_SNAPSHOT_JDBC_URL:${FINCTRA_MT5_SNAPSHOT_JDBC_URL:}}
-    mt5-snapshot-password: ${LEX_MT5_SNAPSHOT_PASSWORD:${FINCTRA_MT5_SNAPSHOT_PASSWORD:}}
-    mt5-snapshot-user: ${LEX_MT5_SNAPSHOT_USER:${FINCTRA_MT5_SNAPSHOT_USER:}}
-    viewer-password: ${LEX_VIEWER_PASSWORD:${FINCTRA_VIEWER_PASSWORD:}}
-    viewer-user: ${LEX_VIEWER_USER:${FINCTRA_VIEWER_USER:viewer}}
+    admin-password: ${LEX_ADMIN_PASSWORD:}
+    admin-user: ${LEX_ADMIN_USER:admin}
+    demo-file: ${LEX_DEMO_FILE:}
+    mt5-server-zone: ${LEX_MT5_SERVER_ZONE:}
+    mt5-snapshot-jdbc-url: ${LEX_MT5_SNAPSHOT_JDBC_URL:}
+    mt5-snapshot-password: ${LEX_MT5_SNAPSHOT_PASSWORD:}
+    mt5-snapshot-user: ${LEX_MT5_SNAPSHOT_USER:}
+    viewer-password: ${LEX_VIEWER_PASSWORD:}
+    viewer-user: ${LEX_VIEWER_USER:viewer}

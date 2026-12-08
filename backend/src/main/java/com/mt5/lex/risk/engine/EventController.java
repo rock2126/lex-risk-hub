@@ -49,7 +49,7 @@ public class EventController {
     }
   }
 
-  @Scheduled(fixedDelayString = "${LEX_EVALUATE_MS:${FINCTRA_EVALUATE_MS:5000}}")
+  @Scheduled(fixedDelayString = "${LEX_EVALUATE_MS:5000}")
   public void tick() {
     // Demo clocks advance only on explicit replay. Wall time would produce false stale-quote
     // alerts.

@@ -26,13 +26,13 @@ def verify():
     environment = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("LEX_", "FINCTRA_", "COMPOSE_"))
+        if not k.startswith(("LEX_", "COMPOSE_"))
     }
     environment.update(
-        COMPOSE_PROJECT_NAME="finctra-install-" + secrets.token_hex(6),
-        FINCTRA_WEB_PORT="0",
+        COMPOSE_PROJECT_NAME="lex-install-" + secrets.token_hex(6),
+        LEX_WEB_PORT="0",
     )
-    with tempfile.TemporaryDirectory(prefix="finctra-install-") as directory:
+    with tempfile.TemporaryDirectory(prefix="lex-install-") as directory:
         bundle = Path(directory) / "lex-risk.tar.gz"
         subprocess.run(
             [sys.executable, str(ROOT / "tools/package_release.py"), str(bundle)],
@@ -56,13 +56,13 @@ def verify():
                 archive.extract(entry, directory)
         app = Path(directory) / "lex-risk"
         args = dict(cwd=app, env=environment)
-        creds = app / "data/risk-demo.env"
+        creds = app / ".env.demo"
         compose = ["docker", "compose", "--env-file", str(creds)]
         try:
             subprocess.run(["make", "deploy"], check=True, **args)
             assert (
                 not (app / "reference").exists()
-                and not (app / "data/live.env").exists()
+                and not (app / ".env.live").exists()
             )
             assert creds.stat().st_mode & 0o077 == 0
             digest = hashlib.sha256(creds.read_bytes()).digest()

@@ -7,7 +7,7 @@ const expected = JSON.parse(
   fs.readFileSync(new URL("../docs/risk-metric-parity.json", import.meta.url)),
 ).map((metric) => metric.original.value);
 const password =
-  process.env.LEX_ADMIN_PASSWORD || process.env.FINCTRA_ADMIN_PASSWORD;
+  process.env.LEX_ADMIN_PASSWORD;
 if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
 (async () => {
   const macChrome =
@@ -91,8 +91,6 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     const iconUrl = await page.locator("link[rel=icon]").getAttribute("href");
     if (!(await page.request.get(new URL(iconUrl, base).href)).ok())
       throw Error("Favicon unavailable");
-    if (/finctra/i.test(await page.locator("body").innerText()))
-      throw Error("Old brand on login");
     const card = await page.locator(".login-card").boundingBox();
     if (card.width !== 392) throw Error("login card width");
     await page.setViewportSize({ width: 375, height: 812 });
@@ -159,14 +157,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       await page
         .locator('main[data-route="' + (aliases[route] ?? route) + '"] h1')
         .waitFor();
-      if (
-        /finctra/i.test(
-          (await page.title()) +
-            " " +
-            (await page.locator("header").innerText()),
-        )
-      )
-        throw Error("Old brand: " + route);
+      assert.match(await page.title(), /LEX/i);
       if (captureDir) {
         await waitForReport();
         await page

@@ -19,7 +19,7 @@ help:
 	  'make test            Run backend tests' \
 	  'make verify          Run the full integration checks' \
 	  'make deploy          Build and deploy with Docker Compose' \
-	  'make deploy ENV_FILE=/path/to/live.env'
+	  'make deploy ENV_FILE=/path/to/.env.live'
 
 build: build-backend build-frontend
 

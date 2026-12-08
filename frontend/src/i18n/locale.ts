@@ -1,9 +1,7 @@
-import { migratePreferences } from "./legacyPreferences";
 import translations from "./messages.json";
 
 export type Language = "zh" | "en";
 const key = "lex:language";
-migratePreferences(localStorage);
 const stored = localStorage.getItem(key);
 // Migrate the retired locale once so that saved preferences remain valid.
 if (stored === "ja") localStorage.setItem(key, "en");

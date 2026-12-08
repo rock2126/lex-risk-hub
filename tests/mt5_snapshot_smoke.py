@@ -161,7 +161,7 @@ def verify_dealer_reports(api):
 
 
 def run():
-    name = "finctra-snapshot-test-" + secrets.token_hex(4)
+    name = "lex-snapshot-test-" + secrets.token_hex(4)
     password = secrets.token_urlsafe()
     env = dict(os.environ, MYSQL_ROOT_PASSWORD=password)
     subprocess.run(
@@ -220,21 +220,21 @@ def run():
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith(("LEX_", "FINCTRA_", "SPRING_"))
+            if not k.startswith(("LEX_", "SPRING_"))
         }
         env.update(
             SERVER_ADDRESS="127.0.0.1",
-            FINCTRA_API_PORT=str(api_port),
-            FINCTRA_ADMIN_PASSWORD=password,
-            FINCTRA_COOKIE_SECURE="false",
-            FINCTRA_JDBC_URL=jdbc + "risk_test?connectionTimeZone=UTC",
-            FINCTRA_DB_USER="risk_test",
-            FINCTRA_DB_PASSWORD="fixture_writer",
-            FINCTRA_MT5_SNAPSHOT_JDBC_URL=jdbc + "snapshot",
-            FINCTRA_MT5_SNAPSHOT_USER="snapshot_reader",
-            FINCTRA_MT5_SNAPSHOT_PASSWORD="fixture_reader",
-            FINCTRA_MT5_SERVER_ZONE="Europe/Helsinki",
-            FINCTRA_POLL_MS="500",
+            LEX_API_PORT=str(api_port),
+            LEX_ADMIN_PASSWORD=password,
+            LEX_COOKIE_SECURE="false",
+            LEX_JDBC_URL=jdbc + "risk_test?connectionTimeZone=UTC",
+            LEX_DB_USER="risk_test",
+            LEX_DB_PASSWORD="fixture_writer",
+            LEX_MT5_SNAPSHOT_JDBC_URL=jdbc + "snapshot",
+            LEX_MT5_SNAPSHOT_USER="snapshot_reader",
+            LEX_MT5_SNAPSHOT_PASSWORD="fixture_reader",
+            LEX_MT5_SERVER_ZONE="Europe/Helsinki",
+            LEX_POLL_MS="500",
         )
 
         def ready():

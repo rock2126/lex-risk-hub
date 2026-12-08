@@ -10,7 +10,6 @@ export default defineConfig({
     proxy: {
       "/api":
         process.env.LEX_API_ORIGIN ||
-        process.env.FINCTRA_API_ORIGIN ||
         "http://127.0.0.1:4180",
     },
   },

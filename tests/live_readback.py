@@ -179,13 +179,13 @@ def verify_products(api, source, records):
 
 def verify():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env-file", type=Path, default=ROOT / "data/live.env")
+    parser.add_argument("--env-file", type=Path, default=ROOT / ".env.live")
     args = parser.parse_args()
     compose = [
         "docker",
         "compose",
         "--env-file",
-        str(ROOT / "data/risk-demo.env"),
+        str(ROOT / ".env.demo"),
         "--env-file",
         str(args.env_file),
     ]

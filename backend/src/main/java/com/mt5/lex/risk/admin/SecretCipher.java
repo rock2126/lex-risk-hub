@@ -18,14 +18,14 @@ public class SecretCipher {
   private final SecretKeySpec key;
   private final SecureRandom random = new SecureRandom();
 
-  public SecretCipher(@Value("${LEX_SECRET_KEY:${FINCTRA_SECRET_KEY:}}") String value) {
+  public SecretCipher(@Value("${LEX_SECRET_KEY:}") String value) {
     if (value.isBlank()) {
       key = null;
       return;
     }
     byte[] raw = Base64.getDecoder().decode(value);
     if (raw.length != 32)
-      throw new IllegalArgumentException("FINCTRA_SECRET_KEY must encode 32 bytes");
+      throw new IllegalArgumentException("LEX_SECRET_KEY must encode 32 bytes");
     key = new SecretKeySpec(raw, "AES");
   }
 

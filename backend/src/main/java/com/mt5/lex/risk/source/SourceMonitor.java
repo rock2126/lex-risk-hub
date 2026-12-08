@@ -37,7 +37,7 @@ public class SourceMonitor {
     this.managers = managers;
   }
 
-  @org.springframework.beans.factory.annotation.Value("${LEX_POLL_MS:${FINCTRA_POLL_MS:15000}}")
+  @org.springframework.beans.factory.annotation.Value("${LEX_POLL_MS:15000}")
   private long pollMillis;
 
   @GetMapping("/connections")

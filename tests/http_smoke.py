@@ -14,8 +14,7 @@ from urllib.request import build_opener, HTTPCookieProcessor, Request
 
 
 def setting(name, default=None):
-    """Prefer the current deployment name and accept credentials from existing installations."""
-    return os.environ.get("LEX_" + name, os.environ.get("FINCTRA_" + name, default))
+    return os.environ.get("LEX_" + name, default)
 
 
 class Browser:

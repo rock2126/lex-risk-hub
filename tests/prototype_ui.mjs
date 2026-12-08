@@ -12,7 +12,7 @@ const origin = new URL(process.argv[2]).origin;
 const macChrome =
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const output =
-  process.env.LEX_UI_CAPTURE_DIR || process.env.FINCTRA_UI_CAPTURE_DIR;
+  process.env.LEX_UI_CAPTURE_DIR;
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROME_EXECUTABLE ||
@@ -36,7 +36,7 @@ try {
   await page.getByLabel("用户名").fill("admin");
   await page
     .getByLabel("密码", { exact: true })
-    .fill(process.env.LEX_ADMIN_PASSWORD || process.env.FINCTRA_ADMIN_PASSWORD);
+    .fill(process.env.LEX_ADMIN_PASSWORD);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.locator(".dashboard-chart canvas").first().waitFor();
   await page.locator(".latest-alerts tbody tr a").first().waitFor();

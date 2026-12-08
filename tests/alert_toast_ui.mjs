@@ -18,7 +18,7 @@ try {
   await login.getByLabel("用户名").fill(process.env.LEX_ADMIN_USER || "admin");
   await login
     .getByLabel("密码", { exact: true })
-    .fill(process.env.LEX_ADMIN_PASSWORD || process.env.FINCTRA_ADMIN_PASSWORD);
+    .fill(process.env.LEX_ADMIN_PASSWORD);
   await login.getByRole("button", { name: "登录", exact: true }).click();
   await login.locator(".workspace-mode").first().waitFor();
   const storageState = await auth.storageState();

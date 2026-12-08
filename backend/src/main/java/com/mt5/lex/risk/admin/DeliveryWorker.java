@@ -29,7 +29,7 @@ public class DeliveryWorker {
   }
 
   @Scheduled(
-      fixedDelayString = "${lex.notifications.poll-ms:${finctra.notifications.poll-ms:5000}}",
+      fixedDelayString = "${lex.notifications.poll-ms:5000}",
       scheduler = "deliveryScheduler")
   public void deliver() {
     jdbc.update(

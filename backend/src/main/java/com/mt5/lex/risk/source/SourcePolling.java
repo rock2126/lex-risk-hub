@@ -23,7 +23,7 @@ public class SourcePolling implements SchedulingConfigurer {
       List<SourceAdapter> adapters,
       SnapshotService snapshots,
       JdbcTemplate jdbc,
-      @Value("${LEX_POLL_MS:${FINCTRA_POLL_MS:15000}}") long intervalMillis) {
+      @Value("${LEX_POLL_MS:15000}") long intervalMillis) {
     this.adapters = adapters;
     this.snapshots = snapshots;
     this.jdbc = jdbc;

@@ -12,7 +12,7 @@ from http_smoke import Browser, setting
 
 
 def run(base, project):
-    if not re.fullmatch(r"(?:lex|finctra)-test-[0-9a-f]{12}", project):
+    if not re.fullmatch(r"lex-test-[0-9a-f]{12}", project):
         raise ValueError("Disposable Compose project required")
     host = project + "-smtp"
     script = Path(__file__).parent.resolve() / "fixtures/smtp_sink.py"

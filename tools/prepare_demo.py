@@ -59,7 +59,7 @@ def records():
             yield "source", source
     for schema in read("backend/src/main/resources/rule-schemas.json"):
         yield "schema", schema
-    database = ROOT / "data/finctra.sqlite"
+    database = ROOT / "data/lex.sqlite"
     db = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) if database.exists() else None
 
     def state(key, fallback):

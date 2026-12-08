@@ -15,8 +15,8 @@ public final class TerminalChallengeWorker implements ChallengeSolver {
         return configured(System.getenv("MT5_COMPUTE_WORKER"), System.getenv("MT5_TERMINAL_IMAGE"), directory);
     }
     private static Path defaultDirectory() {
-        Path repositoryPath = Path.of("trade-quote-adapter", "trade-quote-mt5", "native", "mt5-worker");
-        return Files.isDirectory(repositoryPath) ? repositoryPath : Path.of("native", "mt5-worker");
+        Path repositoryPath = Path.of("backend", "native-mt5-worker");
+        return Files.isDirectory(repositoryPath) ? repositoryPath : Path.of("native-mt5-worker");
     }
     static TerminalChallengeWorker configured(String executable, String image, Path directory) {
         Path absolute = directory.toAbsolutePath().normalize();

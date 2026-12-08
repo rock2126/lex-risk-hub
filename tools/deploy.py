@@ -43,19 +43,10 @@ def ensure_credentials(path):
         LEX_COOKIE_SECURE="false",
         LEX_DEMO_FILE="/fixtures/demo.ndjson.gz",
     )
-    # Retain the original named volume, schema, DB login and session cookie during an upgrade.
-    if "FINCTRA_DB_PASSWORD" in names and "COMPOSE_PROJECT_NAME" not in names:
-        defaults.update(
-            COMPOSE_PROJECT_NAME="finctra-risk",
-            LEX_MYSQL_DATABASE="finctra",
-            LEX_MYSQL_USER="finctra",
-            LEX_SESSION_COOKIE="FINCTRA_RISK_SESSION",
-        )
     additions = ""
     for name, default in defaults.items():
-        legacy = name.replace("LEX_", "FINCTRA_", 1)
-        if name not in names and legacy not in names:
-            value = os.environ.get(name, os.environ.get(legacy, default))
+        if name not in names:
+            value = os.environ.get(name, default)
             additions += dotenv(name, value)
     if additions:
         with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
@@ -120,7 +111,7 @@ def main():
         help="Override settings or supply read-only Live source connections",
     )
     args = parser.parse_args()
-    extra = args.env_file.resolve() if args.env_file else DATA / "live.env"
+    extra = args.env_file.resolve() if args.env_file else ROOT / ".env.live"
     if args.env_file and not extra.is_file():
         parser.error("Deployment environment file does not exist")
     if not shutil.which("docker"):
@@ -128,7 +119,7 @@ def main():
     subprocess.run(["docker", "compose", "version"], check=True)
     verify_bundle()
     DATA.mkdir(exist_ok=True, mode=0o700)
-    creds = DATA / "risk-demo.env"
+    creds = ROOT / ".env.demo"
     with (DATA / "deploy.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ensure_credentials(creds)

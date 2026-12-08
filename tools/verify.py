@@ -49,7 +49,7 @@ def run():
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("LEX_", "FINCTRA_", "COMPOSE_"))
+        if not k.startswith(("LEX_", "COMPOSE_"))
     }
     env.update(
         LEX_SECRET_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
