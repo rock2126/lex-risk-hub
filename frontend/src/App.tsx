@@ -173,9 +173,16 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
   const routes = navigation.flatMap((g) => g.items.map(([key]) => key));
   const showRuleNavigation =
     areaFor(route) === "rg" && routes.includes("rules");
-  const ruleSchemas = useResource<RuleSchema[]>(
+  const schemaResource = useResource<RuleSchema[]>(
     showRuleNavigation ? "/rules/schemas" : null,
   );
+  // Keep cross-broker comparison next to quote interruption (type 6) in both rule menus.
+  const menuOrder = (schema: RuleSchema) =>
+    schema.slug === "quote-comparison" ? 6.5 : schema.type;
+  const ruleSchemas = {
+    ...schemaResource,
+    data: schemaResource.data?.slice().sort((a, b) => menuOrder(a) - menuOrder(b)),
+  };
   const rules = useResource<Rule[]>(showRuleNavigation ? "/rules" : null);
   const tabs = <WorkspaceNavigation route={route} routes={routes} />;
   const activeGroups = navigation
