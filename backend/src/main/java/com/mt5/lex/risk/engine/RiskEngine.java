@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.SymbolCategories;
+import com.mt5.lex.risk.source.Mt5DailyPositions;
 import com.mt5.lex.risk.source.Mt5SymbolDirectory;
 import com.mt5.lex.risk.source.NativeQuotes;
 import com.mt5.lex.risk.source.SnapshotSlippage;
@@ -35,6 +36,7 @@ public class RiskEngine {
   private final Mt5SymbolDirectory symbols;
   private final SymbolCategories categories;
   private final SnapshotSlippage slippage;
+  private final Mt5DailyPositions dailyPositions;
 
   public RiskEngine(
       JdbcTemplate jdbc,
@@ -42,7 +44,9 @@ public class RiskEngine {
       JsonValues json,
       Mt5SymbolDirectory symbols,
       SymbolCategories categories,
-      SnapshotSlippage slippage) {
+      SnapshotSlippage slippage,
+      Mt5DailyPositions dailyPositions) {
+    this.dailyPositions = dailyPositions;
     this.slippage = slippage;
     this.jdbc = jdbc;
     this.symbols = symbols;
@@ -613,7 +617,11 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
             },
             source,
             Timestamp.from(start));
-        var result = SnapshotDailyPnl.evaluate(window, start, marks);
+        var daily =
+            window.option("mode").equals("full")
+                ? dailyPositions.preceding(start)
+                : Map.<String, Mt5DailyPositions.Mark>of();
+        var result = SnapshotDailyPnl.evaluate(window, start, marks, daily);
         var coverage =
             mapper
                 .createObjectNode()

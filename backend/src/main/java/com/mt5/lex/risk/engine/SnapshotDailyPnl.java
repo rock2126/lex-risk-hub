@@ -2,6 +2,7 @@ package com.mt5.lex.risk.engine;
 
 import static com.mt5.lex.risk.engine.RuleWindow.*;
 
+import com.mt5.lex.risk.source.Mt5DailyPositions;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
@@ -12,7 +13,11 @@ final class SnapshotDailyPnl {
 
   record Result(List<Hit> hits, Set<String> covered, Set<String> missing) {}
 
-  static Result evaluate(RuleWindow w, Instant start, Map<String, Opening> marks) {
+  static Result evaluate(
+      RuleWindow w,
+      Instant start,
+      Map<String, Opening> marks,
+      Map<String, Mt5DailyPositions.Mark> daily) {
     var rows = new ArrayList<>(w.positions());
     for (var e : w.scopedHistory()) {
       if (!e.time().isBefore(start)
@@ -38,6 +43,16 @@ final class SnapshotDailyPnl {
       if (full) {
         for (var entry : openingVolume.entrySet()) {
           if (entry.getValue().signum() == 0) continue;
+          var eod = daily.get(entry.getKey());
+          if (eod != null) {
+            if (!symbol.getKey().equals(eod.symbol())
+                || eod.signedLots().compareTo(entry.getValue()) != 0) {
+              missing.add(symbol.getKey());
+              break;
+            }
+            pnl -= eod.profitUsd();
+            continue;
+          }
           var mark = marks.get(entry.getKey());
           if (mark == null || mark.lots().compareTo(entry.getValue().abs()) != 0) {
             missing.add(symbol.getKey());

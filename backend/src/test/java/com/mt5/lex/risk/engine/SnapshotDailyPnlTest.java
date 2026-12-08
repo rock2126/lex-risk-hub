@@ -40,7 +40,8 @@ class SnapshotDailyPnlTest {
         .put("lowerPnl", 0);
     var clock =
         new MarketEvent("clock", "clock", day.plusSeconds(60), "", "", mapper.createObjectNode());
-    return SnapshotDailyPnl.evaluate(new RuleWindow(rule, history, positions, clock), day, marks);
+    return SnapshotDailyPnl.evaluate(
+        new RuleWindow(rule, history, positions, clock), day, marks, Map.of());
   }
 
   @Test

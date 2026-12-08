@@ -99,6 +99,35 @@ def verify_linked_and_dormant(api, mysql):
     print("Passed: linked accounts, USD/USC bonus, historical dormancy and incomplete window")
 
 
+def verify_daily_position_report(api, mysql):
+    # The position was closed before the next inventory poll. Only the previous daily report
+    # supplies its opening valuation. An older report must not enter the calculation.
+    mysql("""
+        USE snapshot;
+        CREATE TABLE mt5_daily_positions (Datetime bigint, Login bigint, Position bigint,
+            Symbol varchar(30), Action int, VolumeExt bigint, Profit decimal(18,2));
+        CREATE TABLE mt5_daily_2026 (Datetime bigint, Login bigint, Currency varchar(12));
+        SET @report=TIMESTAMPDIFF(SECOND,'1970-01-01','2026-01-14 23:59:59');
+        INSERT INTO mt5_daily_2026 VALUES (@report,7,'USD'),(@report-86400,7,'USD');
+        INSERT INTO mt5_daily_positions VALUES
+            (@report,7,1200,'EODTEST',0,100000000,50),(@report-86400,7,1200,'EODTEST',0,100000000,7);
+        INSERT INTO mt5_deals_2026 (Deal,PositionID,Login,Symbol,Action,Entry,Price,VolumeExt,
+            VolumeClosedExt,Profit,TimeMsc,ContractSize,RateProfit)
+        VALUES (1200,1200,7,'EODTEST',0,0,1,100000000,0,0,'2026-01-14 15:00:00',1,1),
+               (1201,1200,7,'EODTEST',1,1,2,100000000,100000000,60,'2026-01-15 09:00:00',1,1);
+    """)
+    schema = next(s for s in api.request("/rules/schemas") if s["type"] == 12)
+    params = {f["key"]: f["default"] for f in schema["fields"]}
+    params.update(mode="full", caliber="company", upperPnl=5, lowerPnl=-5)
+    api.request("/rules?mode=live", "POST", dict(type=12, name="Daily report fixture", enabled=True,
+                priority="high", dataSourceId=103, scopeSymbols=["EODTEST"], params=params, **schema["throttle"]))
+    def matches():
+        rows = api.request("/alerts?mode=live&ruleName=Daily%20report%20fixture")["rows"]
+        return any(float(api.request(f"/alerts/{r['id']}?mode=live")["metric"]) == -10 for r in rows)
+    eventually(matches)
+    print("Passed: broker daily position report after full close, prior-day selection and company P&L")
+
+
 def verify_dealer_reports(api):
     window = "?mode=live&from=2026-01-06&to=2026-01-06"
     fills = api.request("/mt5/dealer/fills" + window + "&login=7")
@@ -345,6 +374,7 @@ def run():
             assert api.request(balance + "rows" + query + "&book=a")["total"] == 0
             verify_linked_and_dormant(api, mysql)
             verify_dealer_reports(api)
+            verify_daily_position_report(api, mysql)
             print(
                 "Passed: SELECT-only MT5, UTC conversion, baseline, incremental rule alert, failure rollback, restart deduplication and mode isolation"
             )
