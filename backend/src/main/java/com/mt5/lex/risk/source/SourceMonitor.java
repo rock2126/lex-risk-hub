@@ -51,9 +51,12 @@ FROM report_row WHERE dataset='hub-risk' AND section_name='risk-status' ORDER BY
     long graceSeconds = Math.max(60, 3 * pollMillis / 1000);
     return jdbc.queryForList(
         """
-SELECT s.name, COALESCE(s.last_error IS NULL
+SELECT CASE WHEN m.source_id IS NOT NULL THEN m.server_name
+  WHEN s.id=103 AND s.mode='LIVE' AND s.intake='managed' THEN 'mt5 backup server'
+  ELSE s.name END AS name,
+  COALESCE(s.last_error IS NULL
   AND s.last_success_at >= UTC_TIMESTAMP(3)-INTERVAL ? SECOND, FALSE) AS connected
-FROM risk_source s
+FROM risk_source s LEFT JOIN manager_api_source m ON m.source_id=s.id
 WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') AND s.platform='MT5'
 """
             + CompanyVisibility.current().source("s.id")
