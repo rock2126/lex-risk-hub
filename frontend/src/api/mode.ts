@@ -1,9 +1,9 @@
 export type DataMode = "demo" | "live";
 
 export function dataMode(): DataMode {
-  return new URLSearchParams(window.location.search).get("mode") === "live"
-    ? "live"
-    : "demo";
+  return new URLSearchParams(window.location.search).get("mode") === "demo"
+    ? "demo"
+    : "live";
 }
 export function apiUrl(path: string) {
   const url = new URL("/api" + path, window.location.origin);
