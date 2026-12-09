@@ -422,6 +422,16 @@ CREATE TABLE IF NOT EXISTS `manager_api_source` (
   PRIMARY KEY (`source_id`),
   CONSTRAINT `manager_api_source_fk` FOREIGN KEY (`source_id`) REFERENCES `risk_source` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS `mt5_snapshot_source` (
+  `source_id` bigint NOT NULL,
+  `jdbc_url` varchar(2048) NOT NULL,
+  `username` varchar(255) NOT NULL,
+  `password_credential` text NOT NULL,
+  `ssl_mode` varchar(20) NOT NULL DEFAULT '',
+  `server_zone` varchar(80) NOT NULL,
+  PRIMARY KEY (`source_id`),
+  CONSTRAINT `mt5_snapshot_source_fk` FOREIGN KEY (`source_id`) REFERENCES `risk_source` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `native_quote_source` (
   `feed_id` tinyint unsigned NOT NULL,
   `source_id` bigint NOT NULL,

@@ -12,9 +12,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Dedicated read-only pool. The ORM, Flyway and the risk engine never receive this datasource. */
 abstract class TradingDatabase {
-  private final HikariDataSource pool;
-  private final ZoneId zone;
+  private volatile HikariDataSource pool;
+  private volatile ZoneId zone;
   private final String label;
+  private final String poolName;
 
   TradingDatabase(
       Environment env,
@@ -24,17 +25,23 @@ abstract class TradingDatabase {
       String label,
       String serverZone) {
     this.label = label;
+    this.poolName = poolName;
     String url = env.getProperty("risk.runtime." + prefix + "-jdbc-url", "");
-    if (url.isBlank()) {
-      pool = null;
-      zone = null;
-      return;
-    }
-    zone = ZoneId.of(serverZone);
+    zone = serverZone == null || serverZone.isBlank() ? null : ZoneId.of(serverZone);
+    if (url.isBlank()) return;
+    if (zone == null) throw new IllegalArgumentException("MT5 server timezone is required");
+    pool = createPool(
+        url,
+        env.getProperty("risk.runtime." + userKey + "-user", ""),
+        env.getProperty("risk.runtime." + userKey + "-password", ""),
+        env.getProperty("risk.runtime." + prefix + "-ssl-mode", ""));
+  }
+
+  private HikariDataSource createPool(String url, String user, String password, String sslMode) {
     var config = new HikariConfig();
     config.setJdbcUrl(url);
-    config.setUsername(env.getRequiredProperty("risk.runtime." + userKey + "-user"));
-    config.setPassword(env.getRequiredProperty("risk.runtime." + userKey + "-password"));
+    config.setUsername(user);
+    config.setPassword(password);
     config.setPoolName(poolName);
     config.setMaximumPoolSize(6);
     config.setMinimumIdle(2);
@@ -49,9 +56,29 @@ abstract class TradingDatabase {
     config.addDataSourceProperty("useLocalTransactionState", "true");
     config.addDataSourceProperty("connectTimeout", "5000");
     config.addDataSourceProperty("socketTimeout", "30000");
-    String sslMode = env.getProperty("risk.runtime." + prefix + "-ssl-mode", "");
     if (!sslMode.isBlank()) config.addDataSourceProperty("sslMode", sslMode);
-    pool = new HikariDataSource(config);
+    return new HikariDataSource(config);
+  }
+
+  protected synchronized void configure(
+      String url, String user, String password, String sslMode, String serverZone, boolean verify) {
+    ZoneId nextZone = ZoneId.of(serverZone);
+    HikariDataSource nextPool = url.isBlank() ? null : createPool(url, user, password, sslMode);
+    if (verify && nextPool != null) {
+      try (var conn = nextPool.getConnection();
+          var statement = conn.createStatement();
+          var result = statement.executeQuery("SELECT 1")) {
+        if (!result.next()) throw new SQLException("Connection test returned no rows");
+      } catch (Exception failure) {
+        nextPool.close();
+        throw new org.springframework.web.server.ResponseStatusException(
+            HttpStatus.BAD_GATEWAY, label + "MySQL 连接测试失败", failure);
+      }
+    }
+    HikariDataSource previous = pool;
+    pool = nextPool;
+    zone = nextZone;
+    if (previous != null) previous.close();
   }
 
   public boolean configured() {
@@ -64,7 +91,8 @@ abstract class TradingDatabase {
 
   @PreDestroy
   public void close() {
-    if (pool != null) pool.close();
+    HikariDataSource current = pool;
+    if (current != null) current.close();
   }
 
   interface Query<T> {
@@ -72,19 +100,20 @@ abstract class TradingDatabase {
   }
 
   <T> T read(Query<T> query) {
-    if (pool == null)
+    HikariDataSource currentPool = pool;
+    if (currentPool == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, label + "尚未配置");
     long startedAt = System.nanoTime();
     long acquiredAt = 0;
     long queryCompletedAt = 0;
-    try (var conn = pool.getConnection()) {
+    try (var conn = currentPool.getConnection()) {
       acquiredAt = System.nanoTime();
       T result = query.run(conn);
       queryCompletedAt = System.nanoTime();
       conn.commit();
       long completedAt = System.nanoTime();
       if (completedAt - startedAt >= 1_000_000_000L) {
-        var stats = pool.getHikariPoolMXBean();
+        var stats = currentPool.getHikariPoolMXBean();
         org.slf4j.LoggerFactory.getLogger(TradingDatabase.class)
             .warn(
                 "Slow snapshot read ({}, acquireMs {}, queryMs {}, commitMs {}, poolActive {},"
@@ -114,7 +143,7 @@ abstract class TradingDatabase {
           acquiredAt == 0
               ? 0
               : (queryCompletedAt == 0 ? failedAt : queryCompletedAt) - acquiredAt;
-      var stats = pool.getHikariPoolMXBean();
+      var stats = currentPool.getHikariPoolMXBean();
       org.slf4j.LoggerFactory.getLogger(TradingDatabase.class)
           .warn(
               "Snapshot read timings ({}, acquireMs {}, queryMs {}, totalMs {}, poolActive {},"

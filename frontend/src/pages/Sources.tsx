@@ -39,6 +39,14 @@ type ManagerConfig = {
   hasToken: boolean;
 };
 
+type SnapshotConfig = {
+  jdbcUrl: string;
+  username: string;
+  sslMode: string;
+  serverZone: string;
+  hasPassword: boolean;
+};
+
 type EditValues = {
   name: string;
   active: boolean;
@@ -51,11 +59,15 @@ type EditValues = {
   endpoint?: string;
   token?: string;
   serverZone?: string;
+  jdbcUrl?: string;
+  username?: string;
+  sslMode?: string;
 };
 
 type EditingSource =
   | { source: SourceRecord; kind: "mt5-quotes"; config: QuoteConfig }
-  | { source: SourceRecord; kind: "mt5-manager"; config: ManagerConfig };
+  | { source: SourceRecord; kind: "mt5-manager"; config: ManagerConfig }
+  | { source: SourceRecord; kind: "mt5-snapshot"; config: SnapshotConfig };
 
 export default function Sources({ editable = false }: { editable?: boolean }) {
   const sources = useResource<SourceRecord[]>("/sources");
@@ -99,6 +111,19 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
           ...config,
         });
         setEditing({ source, kind: "mt5-manager", config });
+      } else if (source.id === 103 && source.intake === "managed") {
+        const config = await get<SnapshotConfig>(
+          `/admin/sources/mt5-snapshot/${source.id}`,
+        );
+        form.setFieldsValue({
+          name: source.name,
+          active: source.active ?? true,
+          jdbcUrl: config.jdbcUrl,
+          username: config.username,
+          sslMode: config.sslMode,
+          serverZone: config.serverZone,
+        });
+        setEditing({ source, kind: "mt5-snapshot", config });
       }
     } catch (error) {
       message.error(messageOf(error));
@@ -115,7 +140,9 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
       const path =
         editing.kind === "mt5-quotes"
           ? `/admin/sources/mt5-quotes/${editing.source.id}`
-          : `/admin/sources/manager-api/${editing.source.id}`;
+          : editing.kind === "mt5-manager"
+            ? `/admin/sources/manager-api/${editing.source.id}`
+            : `/admin/sources/mt5-snapshot/${editing.source.id}`;
       await write(path, "PUT", {
         ...values,
         revision: editing.source.revision ?? 0,
@@ -156,7 +183,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
           rowKey="id"
           loading={sources.loading}
           pagination={false}
-          scroll={{ x: canEdit ? 1220 : 1120 }}
+          scroll={{ x: canEdit ? 1600 : 1450 }}
           dataSource={sources.data?.filter((s) =>
             (s.name + " " + (s.serverName ?? "") + " " + s.platform + " " + s.id)
               .toLowerCase()
@@ -175,7 +202,11 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
               dataIndex: "serverName",
               render: (value) => value || "—",
             },
-            { title: t("规则"), dataIndex: "ruleCount" },
+            {
+              title: <span style={{ whiteSpace: "nowrap" }}>{t("规则")}</span>,
+              dataIndex: "ruleCount",
+              width: 72,
+            },
             { title: t("告警"), dataIndex: "alertCount" },
             ...(sources.data?.some((s) => s.quoteFeed)
               ? [
@@ -228,13 +259,23 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
               : []),
             { title: t("状态"), render: (_, s) => <SourceStatus source={s} /> },
             {
-              title: t("上次成功采集（UTC）"),
+              title: (
+                <span style={{ whiteSpace: "nowrap" }}>
+                  {t("上次成功采集（UTC）")}
+                </span>
+              ),
               dataIndex: "lastSuccessAt",
+              width: 230,
               render: (v) => v ?? "—",
             },
             {
-              title: t("最近源数据（UTC）"),
+              title: (
+                <span style={{ whiteSpace: "nowrap" }}>
+                  {t("最近源数据（UTC）")}
+                </span>
+              ),
               dataIndex: "sourceAsOf",
+              width: 220,
               render: (v) => v ?? "—",
             },
             {
@@ -249,7 +290,8 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                     key: "actions",
                     render: (_: unknown, source: SourceRecord) =>
                       source.intake === "mt5-quotes" ||
-                      source.intake === "mt5-manager" ? (
+                      source.intake === "mt5-manager" ||
+                      (source.id === 103 && source.intake === "managed") ? (
                         <Button
                           type="link"
                           loading={loadingSource === source.id}
@@ -345,7 +387,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   <Input.TextArea rows={3} />
                 </Form.Item>
               </>
-            ) : (
+            ) : editing.kind === "mt5-manager" ? (
               <>
                 <Form.Item
                   name="endpoint"
@@ -373,6 +415,53 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                     value={`${editing.config.serverName} · ${editing.config.serverAddress}`}
                     readOnly
                   />
+                </Form.Item>
+              </>
+            ) : (
+              <>
+                <Form.Item
+                  name="jdbcUrl"
+                  label={t("MySQL JDBC 地址")}
+                  rules={[
+                    { required: true, max: 2048 },
+                    {
+                      pattern: /^jdbc:mysql:\/\/[^/?#]+\/[^?\s]+(?:\?[^\s]*)?$/,
+                      message: t("请输入有效的 MySQL JDBC 地址"),
+                    },
+                  ]}
+                >
+                  <Input maxLength={2048} />
+                </Form.Item>
+                <Form.Item
+                  name="username"
+                  label={t("MySQL 用户名")}
+                  rules={[{ required: true, max: 255 }]}
+                >
+                  <Input maxLength={255} autoComplete="username" />
+                </Form.Item>
+                <Form.Item
+                  name="password"
+                  label={t("MySQL 密码")}
+                  rules={[
+                    {
+                      required: !editing.config.hasPassword,
+                      message: t("请输入密码"),
+                    },
+                    { max: 2000 },
+                  ]}
+                  extra={t("留空保留现有密码")}
+                >
+                  <Input.Password autoComplete="new-password" />
+                </Form.Item>
+                <Form.Item name="sslMode" label={t("MySQL TLS 模式")}>
+                  <Input placeholder="DISABLED / PREFERRED / REQUIRED" />
+                </Form.Item>
+                <Form.Item
+                  name="serverZone"
+                  label={t("服务器时区")}
+                  rules={[{ required: true, max: 80 }]}
+                >
+                  <Input maxLength={80} />
                 </Form.Item>
               </>
             )}

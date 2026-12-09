@@ -51,6 +51,8 @@ class ApiRoutesTest {
     assertTrue(routes.contains("PUT /api/admin/sources/mt5-quotes/{source}"));
     assertTrue(routes.contains("GET /api/admin/sources/manager-api/{source}"));
     assertTrue(routes.contains("PUT /api/admin/sources/manager-api/{source}"));
+    assertTrue(routes.contains("GET /api/admin/sources/mt5-snapshot/{source}"));
+    assertTrue(routes.contains("PUT /api/admin/sources/mt5-snapshot/{source}"));
     assertTrue(routes.stream().noneMatch(route -> route.contains("/api/vts/")));
     new ObjectMapper()
         .writerWithDefaultPrettyPrinter()
