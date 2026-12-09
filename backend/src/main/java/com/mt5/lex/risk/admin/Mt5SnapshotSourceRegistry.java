@@ -205,7 +205,7 @@ public class Mt5SnapshotSourceRegistry {
     }
   }
 
-  private static String validateJdbcUrl(String input) {
+  static String validateJdbcUrl(String input) {
     String url = input.strip();
     if (!url.startsWith("jdbc:mysql://")
         || url.contains("\n")
