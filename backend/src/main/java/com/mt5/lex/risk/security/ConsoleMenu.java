@@ -29,7 +29,7 @@ public enum ConsoleMenu {
   PRODUCTS("products", "风控中心", "产品目录", "REPORT_READ", List.of()),
   CATEGORY("category", "风控中心", "品种分类", "SETTING_READ", List.of("SETTING_WRITE")),
   GROUP_PROFILES("group-profiles", "风控中心", "账户组筛选方案", "SETTING_READ", List.of("SETTING_WRITE")),
-  SOURCES("sources", "管理", "实时数据源", "SOURCE_READ", List.of()),
+  SOURCES("sources", "管理", "实时数据源", "SOURCE_READ", List.of("SOURCE_WRITE")),
   USERS("users", "管理", "用户管理", "USER_READ", List.of("USER_WRITE")),
   ROLES("roles", "管理", "角色权限", "ROLE_READ", List.of("ROLE_WRITE")),
   AUDIT("audit", "管理", "操作审计", "AUDIT_READ", List.of()),

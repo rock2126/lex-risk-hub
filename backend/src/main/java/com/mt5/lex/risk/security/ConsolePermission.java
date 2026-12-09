@@ -16,6 +16,7 @@ public enum ConsolePermission {
   RULE_READ("规则管理 · 查看"),
   RULE_WRITE("规则管理 · 新建/编辑/删除"),
   SOURCE_READ("实时数据源 · 查看"),
+  SOURCE_WRITE("实时数据源 · 编辑/写入"),
   SETTING_READ("品种分类与筛选方案 · 查看"),
   SETTING_WRITE("品种分类与筛选方案 · 编辑/写入"),
   AUDIT_READ("操作审计 · 查看"),

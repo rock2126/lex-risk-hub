@@ -47,6 +47,8 @@ class AccessAndAuditTest {
   void writePermissionsRequireMatchingReadPermission() {
     assertTrue(ConsolePermission.valid(Set.of("USER_READ", "USER_WRITE")));
     assertFalse(ConsolePermission.valid(Set.of("USER_WRITE")));
+    assertTrue(ConsolePermission.valid(Set.of("SOURCE_READ", "SOURCE_WRITE")));
+    assertFalse(ConsolePermission.valid(Set.of("SOURCE_WRITE")));
     assertTrue(ConsolePermission.valid(Set.of("REPORT_READ", "ROUTING_WRITE")));
     assertFalse(ConsolePermission.valid(Set.of("ROUTING_WRITE")));
   }

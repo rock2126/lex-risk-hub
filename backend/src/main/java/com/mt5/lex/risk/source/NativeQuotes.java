@@ -6,7 +6,6 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
-import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.trade.market.mt5.MT5API;
@@ -35,9 +34,8 @@ public class NativeQuotes {
   public static final long REFERENCE = 105;
   private final int feedId;
   private final long source;
-  private final String prefix;
   private final Map<String, String> currencies = new java.util.concurrent.ConcurrentHashMap<>();
-  private final Environment env;
+  private final NativeQuoteConfiguration configurations;
   private final Mt5SnapshotDatabase snapshot;
   private final JdbcTemplate jdbc;
   private final RiskEngine engine;
@@ -54,20 +52,21 @@ public class NativeQuotes {
   private volatile MT5API client;
   private volatile boolean overflow;
   private boolean provisioned;
+  private boolean compareConfigured;
+  private NativeQuoteConfiguration.Values configuration;
   private String generation;
   private Instant started, retry = Instant.EPOCH;
 
   public NativeQuotes(
       boolean reference,
-      Environment env,
       Mt5SnapshotDatabase snapshot,
       JdbcTemplate jdbc,
       RiskEngine engine,
-      com.mt5.lex.risk.rules.LiveRuleTemplates templates) {
+      com.mt5.lex.risk.rules.LiveRuleTemplates templates,
+      NativeQuoteConfiguration configurations) {
     this.feedId = reference ? 2 : 1;
     this.source = reference ? REFERENCE : SOURCE;
-    this.prefix = reference ? "LEX_MT5_REFERENCE_" : "LEX_MT5_QUOTE_";
-    this.env = env;
+    this.configurations = configurations;
     this.snapshot = snapshot;
     this.jdbc = jdbc;
     this.engine = engine;
@@ -76,20 +75,47 @@ public class NativeQuotes {
 
   @Scheduled(fixedDelay = 1000)
   public synchronized void poll() {
-    if (env.getProperty(prefix + "HOST", "").isBlank()) return;
     try {
+      if (!Boolean.TRUE.equals(
+          jdbc.queryForObject(
+              "SELECT active FROM risk_source WHERE id=? AND mode='LIVE' AND intake='mt5-quotes'",
+              Boolean.class,
+              source))) {
+        if (client != null) {
+          jdbc.update(
+              "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=? AND owner=?",
+              feedId,
+              owner);
+          disconnect();
+        }
+        return;
+      }
+      NativeQuoteConfiguration.Values selected =
+          configurations.find(feedId, source).orElse(null);
+      if (selected == null || !selected.ready()) {
+        if (configuration != null) {
+          disconnect();
+          configuration = null;
+          provisioned = false;
+        }
+        return;
+      }
+      if (!selected.equals(configuration)) {
+        disconnect();
+        configuration = selected;
+        provisioned = false;
+        retry = Instant.EPOCH;
+      }
+      boolean compare = configurations.referenceConfigured();
+      if (!provisioned || compare != compareConfigured) {
+        templates.provisionNative(source, configuration.server(), feedId == 2, compare);
+        compareConfigured = compare;
+        provisioned = true;
+      }
       if (client == null) {
         if (Instant.now().isBefore(retry)) return;
-        if (!provisioned) {
-          templates.provisionNative(
-              source,
-              env.getRequiredProperty(prefix + "SERVER"),
-              feedId == 2,
-              !env.getProperty("LEX_MT5_REFERENCE_HOST", "").isBlank());
-          provisioned = true;
-        }
         if (!claim()) return;
-        connect();
+        connect(configuration);
       }
       MT5API api = client;
       if (overflow || !api.Connected()) throw new IllegalStateException("Disconnected");
@@ -142,15 +168,15 @@ public class NativeQuotes {
         > 0;
   }
 
-  private void connect() throws Exception {
-    long login = Long.parseLong(env.getRequiredProperty(prefix + "LOGIN"));
-    String server = env.getRequiredProperty(prefix + "SERVER");
+  private void connect(NativeQuoteConfiguration.Values settings) throws Exception {
+    long login = Long.parseLong(settings.login());
+    String server = settings.server();
     var api =
         new MT5API(
             login,
-            env.getRequiredProperty(prefix + "PASSWORD"),
-            env.getRequiredProperty(prefix + "HOST"),
-            env.getProperty(prefix + "PORT", Integer.class, 443));
+            settings.password(),
+            settings.host(),
+            settings.port());
     client = api;
     api.ConnectTimeout = 20000;
     api.ProcessEventsIn = ProcessEvents.SingleThread;
@@ -160,7 +186,7 @@ public class NativeQuotes {
         || !server.equals(api.ServerDetails.getKey().ServerName))
       throw new IllegalStateException("Broker identity mismatch");
     zone = ZoneOffset.ofTotalSeconds(Math.multiplyExact(api.ServrTimeZoneInMinutes(), 60));
-    String selection = env.getRequiredProperty(prefix + "SYMBOLS").trim();
+    String selection = settings.symbols().trim();
     var targets = new TreeSet<String>();
     if ("@snapshot".equals(selection)) {
       targets.addAll(
@@ -241,7 +267,7 @@ public class NativeQuotes {
   @PreDestroy
   public synchronized void shutdown() {
     disconnect();
-    if (!env.getProperty(prefix + "HOST", "").isBlank())
+    if (configuration != null)
       jdbc.update(
           "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=? AND owner=?",
           feedId,

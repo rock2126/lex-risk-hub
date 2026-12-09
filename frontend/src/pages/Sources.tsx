@@ -1,11 +1,10 @@
-import { t } from "../i18n/locale";
-import { Button, Input, Table } from "antd";
-import { dataMode } from "../api/mode";
+import { App, Button, Form, Input, InputNumber, Modal, Switch, Table } from "antd";
 import { useEffect, useState } from "react";
-import { useResource } from "../api/client";
+import { dataMode } from "../api/mode";
+import { get, messageOf, useResource, write } from "../api/client";
 import type { Source } from "../api/types";
 import { Failure } from "../components/Results";
-
+import { t } from "../i18n/locale";
 import SourceStatus from "../components/SourceStatus";
 
 type SourceRecord = Source & {
@@ -23,10 +22,50 @@ type SourceRecord = Source & {
   }[];
 };
 
-export default function Sources() {
+type QuoteConfig = {
+  host: string;
+  port: number;
+  login: string;
+  server: string;
+  symbols: string;
+  hasPassword: boolean;
+};
+
+type ManagerConfig = {
+  endpoint: string;
+  serverName: string;
+  serverAddress: string;
+  serverZone: string;
+  hasToken: boolean;
+};
+
+type EditValues = {
+  name: string;
+  active: boolean;
+  host?: string;
+  port?: number;
+  login?: string;
+  password?: string;
+  server?: string;
+  symbols?: string;
+  endpoint?: string;
+  token?: string;
+  serverZone?: string;
+};
+
+type EditingSource =
+  | { source: SourceRecord; kind: "mt5-quotes"; config: QuoteConfig }
+  | { source: SourceRecord; kind: "mt5-manager"; config: ManagerConfig };
+
+export default function Sources({ editable = false }: { editable?: boolean }) {
   const sources = useResource<SourceRecord[]>("/sources");
   const demo = dataMode() === "demo";
   const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<EditingSource | null>(null);
+  const [loadingSource, setLoadingSource] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm<EditValues>();
+  const { message } = App.useApp();
   const hasManagerSources = Boolean(
     sources.data?.some((source) => source.intake === "mt5-manager"),
   );
@@ -35,6 +74,64 @@ export default function Sources() {
     const timer = window.setInterval(sources.reload, 5000);
     return () => window.clearInterval(timer);
   }, [demo, hasManagerSources, sources.reload]);
+
+  async function beginEdit(source: SourceRecord) {
+    setLoadingSource(source.id);
+    try {
+      form.resetFields();
+      if (source.intake === "mt5-quotes") {
+        const config = await get<QuoteConfig>(
+          `/admin/sources/mt5-quotes/${source.id}`,
+        );
+        form.setFieldsValue({
+          name: source.name,
+          active: source.active ?? true,
+          ...config,
+        });
+        setEditing({ source, kind: "mt5-quotes", config });
+      } else if (source.intake === "mt5-manager") {
+        const config = await get<ManagerConfig>(
+          `/admin/sources/manager-api/${source.id}`,
+        );
+        form.setFieldsValue({
+          name: source.name,
+          active: source.active ?? true,
+          ...config,
+        });
+        setEditing({ source, kind: "mt5-manager", config });
+      }
+    } catch (error) {
+      message.error(messageOf(error));
+    } finally {
+      setLoadingSource(undefined);
+    }
+  }
+
+  async function save() {
+    if (!editing) return;
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+      const path =
+        editing.kind === "mt5-quotes"
+          ? `/admin/sources/mt5-quotes/${editing.source.id}`
+          : `/admin/sources/manager-api/${editing.source.id}`;
+      await write(path, "PUT", {
+        ...values,
+        revision: editing.source.revision ?? 0,
+      });
+      message.success(t("数据源配置已保存"));
+      setEditing(null);
+      sources.reload();
+    } catch (error) {
+      if (error instanceof Error && "errorFields" in error) return;
+      message.error(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const canEdit = editable && !demo;
   return (
     <>
       <div className="heading">
@@ -59,7 +156,7 @@ export default function Sources() {
           rowKey="id"
           loading={sources.loading}
           pagination={false}
-          scroll={{ x: 1120 }}
+          scroll={{ x: canEdit ? 1220 : 1120 }}
           dataSource={sources.data?.filter((s) =>
             (s.name + " " + (s.serverName ?? "") + " " + s.platform + " " + s.id)
               .toLowerCase()
@@ -73,7 +170,11 @@ export default function Sources() {
               render: (name: string) => name,
             },
             { title: t("平台"), dataIndex: "platform" },
-            { title: t("服务器名称"), dataIndex: "serverName", render: (value) => value || "—" },
+            {
+              title: t("服务器名称"),
+              dataIndex: "serverName",
+              render: (value) => value || "—",
+            },
             { title: t("规则"), dataIndex: "ruleCount" },
             { title: t("告警"), dataIndex: "alertCount" },
             ...(sources.data?.some((s) => s.quoteFeed)
@@ -141,9 +242,143 @@ export default function Sources() {
               dataIndex: "lastError",
               render: (v) => v ?? "—",
             },
+            ...(canEdit
+              ? [
+                  {
+                    title: t("操作"),
+                    key: "actions",
+                    render: (_: unknown, source: SourceRecord) =>
+                      source.intake === "mt5-quotes" ||
+                      source.intake === "mt5-manager" ? (
+                        <Button
+                          type="link"
+                          loading={loadingSource === source.id}
+                          disabled={
+                            loadingSource !== undefined &&
+                            loadingSource !== source.id
+                          }
+                          onClick={() => void beginEdit(source)}
+                        >
+                          {t("编辑")}
+                        </Button>
+                      ) : (
+                        "—"
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
+      <Modal
+        open={editing !== null}
+        title={t("编辑数据源")}
+        confirmLoading={saving}
+        onCancel={() => setEditing(null)}
+        onOk={() => void save()}
+        destroyOnClose
+      >
+        {editing && (
+          <Form form={form} layout="vertical">
+            <Form.Item
+              name="name"
+              label={t("数据源名称")}
+              rules={[{ required: true, max: 120 }]}
+            >
+              <Input maxLength={120} />
+            </Form.Item>
+            <Form.Item
+              name="active"
+              label={t("启用")}
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+            {editing.kind === "mt5-quotes" ? (
+              <>
+                <Form.Item
+                  name="host"
+                  label={t("主机")}
+                  rules={[{ required: true, max: 255 }]}
+                >
+                  <Input maxLength={255} />
+                </Form.Item>
+                <Form.Item
+                  name="port"
+                  label={t("端口")}
+                  rules={[{ required: true, type: "number", min: 1, max: 65535 }]}
+                >
+                  <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
+                </Form.Item>
+                <Form.Item
+                  name="login"
+                  label={t("登录")}
+                  rules={[{ required: true, pattern: /^[1-9]\d{0,18}$/ }]}
+                >
+                  <Input inputMode="numeric" />
+                </Form.Item>
+                <Form.Item
+                  name="password"
+                  label={t("MT5 密码")}
+                  rules={[
+                    {
+                      required: !editing.config.hasPassword,
+                      message: t("请输入密码"),
+                    },
+                  ]}
+                  extra={t("留空保留现有密码")}
+                >
+                  <Input.Password autoComplete="new-password" />
+                </Form.Item>
+                <Form.Item
+                  name="server"
+                  label={t("服务器名称")}
+                  rules={[{ required: true, max: 120 }]}
+                >
+                  <Input maxLength={120} />
+                </Form.Item>
+                <Form.Item
+                  name="symbols"
+                  label={t("交易品种，逗号分隔")}
+                  rules={[{ required: true, max: 5000 }]}
+                >
+                  <Input.TextArea rows={3} />
+                </Form.Item>
+              </>
+            ) : (
+              <>
+                <Form.Item
+                  name="endpoint"
+                  label={t("Manager API 地址")}
+                  rules={[{ required: true, max: 2048, type: "url" }]}
+                >
+                  <Input maxLength={2048} />
+                </Form.Item>
+                <Form.Item
+                  name="token"
+                  label={t("内部访问令牌（可选）")}
+                  extra={t("留空保留现有令牌")}
+                >
+                  <Input.Password autoComplete="new-password" />
+                </Form.Item>
+                <Form.Item
+                  name="serverZone"
+                  label={t("服务器时区")}
+                  rules={[{ required: true, max: 80 }]}
+                >
+                  <Input maxLength={80} />
+                </Form.Item>
+                <Form.Item label={t("Manager API 服务器")}>
+                  <Input
+                    value={`${editing.config.serverName} · ${editing.config.serverAddress}`}
+                    readOnly
+                  />
+                </Form.Item>
+              </>
+            )}
+          </Form>
+        )}
+      </Modal>
     </>
   );
 }

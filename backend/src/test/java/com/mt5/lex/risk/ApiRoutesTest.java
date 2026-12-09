@@ -47,6 +47,10 @@ class ApiRoutesTest {
     routes.add("POST /api/session/login");
     routes.add("POST /api/session/logout");
     assertTrue(routes.contains("GET /api/mt5/{kind}/csv"));
+    assertTrue(routes.contains("GET /api/admin/sources/mt5-quotes/{source}"));
+    assertTrue(routes.contains("PUT /api/admin/sources/mt5-quotes/{source}"));
+    assertTrue(routes.contains("GET /api/admin/sources/manager-api/{source}"));
+    assertTrue(routes.contains("PUT /api/admin/sources/manager-api/{source}"));
     assertTrue(routes.stream().noneMatch(route -> route.contains("/api/vts/")));
     new ObjectMapper()
         .writerWithDefaultPrettyPrinter()

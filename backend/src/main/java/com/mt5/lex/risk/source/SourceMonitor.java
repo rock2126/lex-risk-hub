@@ -12,35 +12,25 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sources")
 public class SourceMonitor {
   private final com.mt5.lex.risk.DataMode mode;
-
-  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_QUOTE_HOST:}")
-  private String quoteHost;
-
-  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_QUOTE_SERVER:}")
-  private String quoteServer;
-
-  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_REFERENCE_HOST:}")
-  private String referenceHost;
-
-  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_REFERENCE_SERVER:}")
-  private String referenceServer;
-
   private final List<SourceAdapter> adapters;
   private final JdbcTemplate jdbc;
   private final JsonValues json;
   private final ManagerApiSources managers;
+  private final NativeQuoteConfiguration quoteConfigurations;
 
   public SourceMonitor(
       com.mt5.lex.risk.DataMode mode,
       List<SourceAdapter> adapters,
       JdbcTemplate jdbc,
       JsonValues json,
-      ManagerApiSources managers) {
+      ManagerApiSources managers,
+      NativeQuoteConfiguration quoteConfigurations) {
     this.adapters = adapters;
     this.mode = mode;
     this.jdbc = jdbc;
     this.json = json;
     this.managers = managers;
+    this.quoteConfigurations = quoteConfigurations;
   }
 
   @org.springframework.beans.factory.annotation.Value("${LEX_POLL_MS:15000}")
@@ -108,9 +98,10 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
                     + " lastDeal,CAST(through_deal AS CHAR) AS throughDeal,complete FROM"
                     + " mt5_history_cursor ORDER BY partition_name"));
       if ("mt5-quotes".equals(row.get("intake"))) {
-        String configuredServer = id == NativeQuotes.SOURCE ? quoteServer : referenceServer;
-        if (!configuredServer.isBlank()) row.put("serverName", configuredServer);
-        int feedId = id == NativeQuotes.SOURCE ? 1 : 2;
+        int feedId = quoteConfigurations.feedIdForSource(id);
+        var quoteSettings = quoteConfigurations.find(feedId, id).orElse(null);
+        if (quoteSettings != null && !quoteSettings.server().isBlank())
+          row.put("serverName", quoteSettings.server());
         var states =
             jdbc.queryForList(
                 "SELECT state,heartbeat,heartbeat>=UTC_TIMESTAMP(3)-INTERVAL 15 SECOND AS"
@@ -145,7 +136,7 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
           "api".equals(row.get("intake"))
               || "mt5-manager".equals(row.get("intake")) && row.get("managerEndpoint") != null
               || "mt5-quotes".equals(row.get("intake"))
-                  && !(id == NativeQuotes.SOURCE ? quoteHost : referenceHost).isBlank()
+                  && quoteConfigurations.configured(id)
               || adapters.stream().anyMatch(a -> a.sourceId() == id && a.configured()));
     }
     return records;

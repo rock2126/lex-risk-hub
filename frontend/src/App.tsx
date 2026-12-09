@@ -333,7 +333,9 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         page = <Audit />;
         break;
       case "sources":
-        page = <Sources />;
+        page = (
+          <Sources editable={session.permissions.includes("SOURCE_WRITE")} />
+        );
         break;
       case "category":
         page = (

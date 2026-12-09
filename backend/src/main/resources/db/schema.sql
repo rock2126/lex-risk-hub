@@ -422,6 +422,20 @@ CREATE TABLE IF NOT EXISTS `manager_api_source` (
   PRIMARY KEY (`source_id`),
   CONSTRAINT `manager_api_source_fk` FOREIGN KEY (`source_id`) REFERENCES `risk_source` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS `native_quote_source` (
+  `feed_id` tinyint unsigned NOT NULL,
+  `source_id` bigint NOT NULL,
+  `host` varchar(255) NOT NULL,
+  `port` int unsigned NOT NULL,
+  `login_credential` text NOT NULL,
+  `password_credential` text NOT NULL,
+  `server_name` varchar(120) NOT NULL,
+  `symbols` text NOT NULL,
+  `updated_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`feed_id`),
+  KEY `ix_native_quote_source` (`source_id`),
+  CONSTRAINT `native_quote_source_fk` FOREIGN KEY (`source_id`) REFERENCES `risk_source` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `routing_rule` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `data_mode` enum('DEMO','LIVE') NOT NULL,

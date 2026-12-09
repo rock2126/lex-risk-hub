@@ -46,6 +46,13 @@ public class SecurityConfig {
                         "/api/admin/channels",
                         "/api/admin/channels/**")
                     .hasAuthority("POLICY_WRITE")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/admin/sources/mt5-quotes/**",
+                        "/api/admin/sources/manager-api/**")
+                    .hasAuthority("SOURCE_WRITE")
+                    .requestMatchers(HttpMethod.PUT, "/api/admin/sources/**")
+                    .hasAuthority("SOURCE_WRITE")
                     .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
                     .requestMatchers(
