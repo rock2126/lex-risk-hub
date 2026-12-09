@@ -2,7 +2,7 @@ import { exposureColumns, translatedColumns } from "./tradingColumns";
 import { positionCell } from "./reportNumbers";
 import { ServerCards, TurnoverRanking } from "./RiskServerPanels";
 import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
-import { WarningOutlined, RiseOutlined } from "@ant-design/icons";
+import { BarChartOutlined, DollarOutlined, WarningOutlined, RiseOutlined } from "@ant-design/icons";
 import SymbolExposureChart from "./SymbolExposureChart";
 import RiskExceptions from "./RiskExceptions";
 import { Select, Tag } from "antd";
@@ -96,6 +96,7 @@ export function useRiskPanels(
     {
       id: "symbol-chart",
       title: t("按品种净敞口（多服务器叠加）"),
+      icon: <BarChartOutlined />,
       width: 6,
       height: 19,
       content: <SymbolExposureChart rows={exposure.data?.rows ?? []} />,
@@ -103,6 +104,7 @@ export function useRiskPanels(
     {
       id: "currency",
       title: t("货币敞口"),
+      icon: <DollarOutlined />,
       width: 6,
       height: 19,
       content: (

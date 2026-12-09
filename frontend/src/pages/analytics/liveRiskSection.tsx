@@ -1,5 +1,5 @@
 import { bookTurnoverPanel, LiveBookTurnover } from "./BookTurnover";
-import { WarningOutlined, RiseOutlined } from "@ant-design/icons";
+import { BarChartOutlined, DollarOutlined, WarningOutlined, RiseOutlined } from "@ant-design/icons";
 import { Select } from "antd";
 import { riskIndicatorPanels } from "./riskIndicatorPanels";
 import { exposureColumns } from "./tradingColumns";
@@ -152,6 +152,7 @@ export function riskSection({
       <SymbolExposureChart rows={symbolExposure} />,
       6,
       19,
+      <BarChartOutlined />,
     ),
     panel(
       "currency",
@@ -163,6 +164,7 @@ export function riskSection({
       />,
       6,
       19,
+      <DollarOutlined />,
     ),
     {
       ...chart("盈亏趋势", trend, "period", ["pnlUsd"], 6, true, 19),

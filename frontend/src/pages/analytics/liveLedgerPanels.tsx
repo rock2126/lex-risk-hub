@@ -149,8 +149,9 @@ export function panel(
   content: ReactNode,
   width = 12,
   height = 10,
+  icon?: ReactNode,
 ): ReportPanel {
-  return { id, title: t(title), content, width, height };
+  return { id, title: t(title), content, width, height, icon };
 }
 export function series(
   title: string,

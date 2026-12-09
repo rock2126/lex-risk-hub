@@ -7,6 +7,13 @@ export async function verifyTradingCenter(page, origin, capture) {
   const cards = page.locator(".risk-indicators");
   await cards.last().waitFor();
   assert.deepEqual(
+    await page.locator("main .report-layout h2.panel-handle").evaluateAll((titles) =>
+      titles.filter((title) => !title.querySelector(".report-panel-icon svg")?.getBoundingClientRect().width).map((title) => title.textContent),
+    ),
+    [],
+    "Every risk panel heading should display an icon",
+  );
+  assert.deepEqual(
     await cards.evaluateAll((groups) => groups.map((el) => el.children.length)),
     [3, 2, 5, 8],
   );

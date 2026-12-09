@@ -594,6 +594,7 @@ export default function App() {
         token: {
           colorPrimary: dark ? "#4f8cff" : "#1677ff",
           colorBgContainer: dark ? "#131c2b" : "#ffffff",
+          colorBgElevated: dark ? "#131c2b" : "#ffffff",
           borderRadius: 8,
           fontFamily:
             '"Segoe UI", -apple-system, system-ui, Roboto, sans-serif',

@@ -210,7 +210,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
             {
               title: t("服务器名称"),
               dataIndex: "serverName",
-              render: (value) => value || "—",
+              render: (value) => <span translate="no">{value || "—"}</span>,
             },
             {
               title: <span style={{ whiteSpace: "nowrap" }}>{t("规则")}</span>,

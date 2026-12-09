@@ -28,9 +28,6 @@
   align-items: center;
   margin-bottom: 9px;
 }
-.panel-handle > .anticon {
-  color: var(--accent);
-}
 .risk-indicator {
   container-type: inline-size;
   display: flex;

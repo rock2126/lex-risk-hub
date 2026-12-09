@@ -1,4 +1,5 @@
 import { t } from "../i18n/locale";
+import { ProfileOutlined } from "@ant-design/icons";
 import { Button, Space, Switch } from "antd";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -179,8 +180,12 @@ export default function ReportLayout({
             <>
               {p.title && (
                 <h2 className="panel-handle">
-                  {p.icon}
-                  {p.title}
+                  <span className="report-panel-title">
+                    <span className="report-panel-icon" aria-hidden="true">
+                      {p.icon ?? <ProfileOutlined />}
+                    </span>
+                    {p.title}
+                  </span>
                   {p.subtitle && <small>{p.subtitle}</small>}
                   {p.headerAction && (
                     <span

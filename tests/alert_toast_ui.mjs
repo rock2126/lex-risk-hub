@@ -151,13 +151,21 @@ try {
     };
   });
   const page = await reconnect.newPage();
-  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  const nopRows = "**/api/reports/hub-nop/rows?*";
+  await page.route(nopRows, route => route.abort("connectionreset"), { times: 1 });
+  await page.goto(origin + "/?mode=demo#/hub-nop", { waitUntil: "domcontentloaded" });
   await page.locator(".connection-pill.online").waitFor();
+  await page.locator("main .network-status").waitFor();
+  assert.equal(await page.locator("main .request-failure").count(), 0);
+  const autoRefresh = page.getByRole("switch", { name: "自动刷新", exact: true });
+  await autoRefresh.click();
   let failedRequest;
   await page.route("**/api/alerts/stream?*", route => {
     failedRequest = new URL(route.request().url());
     return route.fulfill({ status: 502 });
   }, { times: 1 });
+  const recoveredRows = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/reports/hub-nop/rows" && response.ok());
   const cursor = await page.evaluate(() => {
     const stream = window.testAlertStream;
     stream.close();
@@ -166,6 +174,10 @@ try {
   });
   await page.locator(".connection-pill.pending").waitFor();
   await page.locator(".connection-pill.online").waitFor();
+  await recoveredRows;
+  await page.locator('main [gs-id="table"] tr[data-row-key]').first().waitFor();
+  assert.equal(await page.locator("main .network-status").count(), 0);
+  assert.equal(await autoRefresh.isChecked(), false);
   assert.equal(failedRequest.searchParams.get("afterId"), cursor);
   await reconnect.close();
   console.log(
