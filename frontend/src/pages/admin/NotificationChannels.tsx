@@ -114,6 +114,7 @@ export default function NotificationChannels({ editable = true }: { editable?: b
         rows={deliveries.data ?? []}
         loading={deliveries.loading}
         pageSize={10}
+        showDetail={false}
         fields={["alertId", "channel", "state", "attempts", "updatedAt"]}
       />
       {edit && (
