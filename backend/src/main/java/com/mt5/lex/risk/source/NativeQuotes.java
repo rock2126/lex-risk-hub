@@ -36,7 +36,7 @@ public class NativeQuotes {
   private final long source;
   private final Map<String, String> currencies = new java.util.concurrent.ConcurrentHashMap<>();
   private final NativeQuoteConfiguration configurations;
-  private final Mt5SnapshotDatabase snapshot;
+  private final SnapshotSymbolCatalog symbolCatalog;
   private final JdbcTemplate jdbc;
   private final RiskEngine engine;
   private final com.mt5.lex.risk.rules.LiveRuleTemplates templates;
@@ -59,7 +59,7 @@ public class NativeQuotes {
 
   public NativeQuotes(
       boolean reference,
-      Mt5SnapshotDatabase snapshot,
+      SnapshotSymbolCatalog symbolCatalog,
       JdbcTemplate jdbc,
       RiskEngine engine,
       com.mt5.lex.risk.rules.LiveRuleTemplates templates,
@@ -67,7 +67,7 @@ public class NativeQuotes {
     this.feedId = reference ? 2 : 1;
     this.source = reference ? REFERENCE : SOURCE;
     this.configurations = configurations;
-    this.snapshot = snapshot;
+    this.symbolCatalog = symbolCatalog;
     this.jdbc = jdbc;
     this.engine = engine;
     this.templates = templates;
@@ -189,12 +189,7 @@ public class NativeQuotes {
     String selection = settings.symbols().trim();
     var targets = new TreeSet<String>();
     if ("@snapshot".equals(selection)) {
-      targets.addAll(
-          snapshot.read(
-              conn ->
-                  TradingDatabase.rows(conn, "SELECT Symbol FROM mt5_symbols").stream()
-                      .map(r -> r.get("Symbol").toString())
-                      .toList()));
+      targets.addAll(symbolCatalog.load(feedId));
     } else {
       Arrays.stream(selection.split(","))
           .map(String::trim)

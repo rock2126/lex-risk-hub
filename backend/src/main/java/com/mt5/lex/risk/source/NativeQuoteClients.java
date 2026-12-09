@@ -9,17 +9,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class NativeQuoteClients {
   @Bean
   NativeQuotes primaryQuotes(
-      Mt5SnapshotDatabase db,
+      SnapshotSymbolCatalog symbolCatalog,
       JdbcTemplate jdbc,
       RiskEngine engine,
       LiveRuleTemplates rules,
       NativeQuoteConfiguration configurations) {
-    return new NativeQuotes(false, db, jdbc, engine, rules, configurations);
+    return new NativeQuotes(false, symbolCatalog, jdbc, engine, rules, configurations);
   }
 
   @Bean
   NativeQuotes referenceQuotes(
-      Mt5SnapshotDatabase db,
+      SnapshotSymbolCatalog symbolCatalog,
       JdbcTemplate jdbc,
       RiskEngine engine,
       LiveRuleTemplates rules,
@@ -27,6 +27,6 @@ class NativeQuoteClients {
     if (configurations.find(2, NativeQuotes.REFERENCE).isPresent()
         && NativeQuotes.SOURCE == NativeQuotes.REFERENCE)
       throw new IllegalArgumentException("Reference and primary quote sources must be distinct");
-    return new NativeQuotes(true, db, jdbc, engine, rules, configurations);
+    return new NativeQuotes(true, symbolCatalog, jdbc, engine, rules, configurations);
   }
 }

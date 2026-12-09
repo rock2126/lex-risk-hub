@@ -596,3 +596,8 @@ CREATE TABLE IF NOT EXISTS native_feed_symbol (
   state varchar(32) NOT NULL,
   PRIMARY KEY(feed_id,symbol)
 );
+CREATE TABLE IF NOT EXISTS native_quote_symbol_cache (
+  feed_id tinyint NOT NULL PRIMARY KEY,
+  symbols json NOT NULL,
+  cached_at datetime(3) NOT NULL
+);
