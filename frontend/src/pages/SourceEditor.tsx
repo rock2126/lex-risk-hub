@@ -146,7 +146,9 @@ export default function SourceEditor({
             <Checkbox>{t("启用")}</Checkbox>
           </Form.Item>
         )}
-        <p>{manager ? t("批量采集账户、持仓和挂单，实时推送触发更新；服务器名称由 Manager API 自动读取。") : t("通过事件 API 接入此数据源")}</p>
+        {(!source || source.intake === "api" || manager) && (
+          <p>{manager ? t("批量采集账户、持仓和挂单，实时推送触发更新；服务器名称由 Manager API 自动读取。") : t("通过事件 API 接入此数据源")}</p>
+        )}
       </Form>
     </Modal>
   );

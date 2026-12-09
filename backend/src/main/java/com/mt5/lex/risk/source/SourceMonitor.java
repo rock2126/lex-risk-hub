@@ -16,8 +16,14 @@ public class SourceMonitor {
   @org.springframework.beans.factory.annotation.Value("${LEX_MT5_QUOTE_HOST:}")
   private String quoteHost;
 
+  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_QUOTE_SERVER:}")
+  private String quoteServer;
+
   @org.springframework.beans.factory.annotation.Value("${LEX_MT5_REFERENCE_HOST:}")
   private String referenceHost;
+
+  @org.springframework.beans.factory.annotation.Value("${LEX_MT5_REFERENCE_SERVER:}")
+  private String referenceServer;
 
   private final List<SourceAdapter> adapters;
   private final JdbcTemplate jdbc;
@@ -102,6 +108,8 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
                     + " lastDeal,CAST(through_deal AS CHAR) AS throughDeal,complete FROM"
                     + " mt5_history_cursor ORDER BY partition_name"));
       if ("mt5-quotes".equals(row.get("intake"))) {
+        String configuredServer = id == NativeQuotes.SOURCE ? quoteServer : referenceServer;
+        if (!configuredServer.isBlank()) row.put("serverName", configuredServer);
         int feedId = id == NativeQuotes.SOURCE ? 1 : 2;
         var states =
             jdbc.queryForList(

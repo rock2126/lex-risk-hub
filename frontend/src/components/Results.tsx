@@ -90,6 +90,7 @@ export function ResultTable({
   pageSize,
   onSort,
   sort,
+  showDetail = true,
   loading,
 }: {
   pageSize?: number;
@@ -109,6 +110,7 @@ export function ResultTable({
   };
   onSort?: (key: string, order: "asc" | "desc") => void;
   sort?: { key: string; order: "asc" | "desc" };
+  showDetail?: boolean;
   loading: boolean;
 }) {
   const trading = useContext(TradingReportContext);
@@ -272,7 +274,7 @@ export function ResultTable({
           columnActions ? { x: "max-content", y: 360 } : { x: "max-content" }
         }
         columns={
-          expansion || trading
+          expansion || trading || !showDetail
             ? columns
             : [
                 {
@@ -295,7 +297,7 @@ export function ResultTable({
         }
         dataSource={rows.map((row, index) => ({ ...row, index }))}
       />
-      {!trading && (
+      {!trading && showDetail && (
         <Detail row={selected} onClose={() => setSelected(undefined)} />
       )}
     </>

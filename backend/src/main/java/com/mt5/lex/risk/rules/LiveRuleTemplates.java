@@ -72,10 +72,10 @@ public class LiveRuleTemplates {
         name);
     var identity =
         jdbc.queryForObject(
-            "SELECT name FROM risk_source WHERE id=? AND intake='mt5-quotes' FOR UPDATE",
+            "SELECT intake FROM risk_source WHERE id=? FOR UPDATE",
             String.class,
             source);
-    if (!name.equals(identity)) throw new IllegalStateException("Quote source identity mismatch");
+    if (!"mt5-quotes".equals(identity)) throw new IllegalStateException("Quote source identity mismatch");
     if (reference) return;
     for (int type : compare ? List.of(6, 11, 80) : List.of(6, 11)) {
       if (Boolean.TRUE.equals(

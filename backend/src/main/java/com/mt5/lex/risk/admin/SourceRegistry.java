@@ -55,9 +55,6 @@ public class SourceRegistry {
     jdbc.queryForObject(
         "SELECT id FROM source_registry_guard WHERE id=1 FOR UPDATE", Integer.class);
     mode.requireSource(id);
-    if (!java.util.Set.of("api", "mt5-manager")
-        .contains(jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, id)))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Deployment manages this source");
     String name = update.name.strip();
     checkName(name, id);
     RuleController.checkRevision(

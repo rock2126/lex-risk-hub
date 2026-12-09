@@ -35,11 +35,6 @@ export default function Sources({ editable }: { editable: boolean }) {
       <div className="heading">
         <h1>{t("实时数据源")}</h1>
         <div>
-          {editable && (
-            <Button type="primary" onClick={() => setEditor({})}>
-              {t("新增数据源")}
-            </Button>
-          )}{" "}
           <Button
             onClick={() => {
               sources.reload();
@@ -94,15 +89,26 @@ export default function Sources({ editable }: { editable: boolean }) {
             { title: t("规则"), dataIndex: "ruleCount" },
             { title: t("告警"), dataIndex: "alertCount" },
             { title: t("状态"), render: (_, s) => <SourceStatus source={s} /> },
+            ...(editable
+              ? [
+                  {
+                    title: t("操作"),
+                    key: "actions",
+                    render: (_: unknown, s: Source) => (
+                      <Button
+                        size="small"
+                        onClick={() => setEditor({ source: s })}
+                      >
+                        {t("编辑")}
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
         <div className="table-toolbar">
           <strong>{selected?.name}</strong>
-          {editable && (selected?.intake === "api" || selected?.intake === "mt5-manager") && (
-            <Button onClick={() => setEditor({ source: selected })}>
-              {t("编辑数据源")}
-            </Button>
-          )}
         </div>
         <p>
           {t("最近成功采集（UTC）")}
@@ -141,6 +147,7 @@ export default function Sources({ editable }: { editable: boolean }) {
             <ResultTable
               rows={rows}
               fields={[...new Set(rows.flatMap(Object.keys))]}
+              showDetail={false}
               loading={snapshot.loading}
             />
             <Pagination
