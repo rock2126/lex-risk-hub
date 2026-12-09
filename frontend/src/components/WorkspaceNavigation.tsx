@@ -12,17 +12,17 @@ const areas = [
   { key: "rg", label: t("风控中心"), icon: SafetyCertificateOutlined },
   { key: "admin", label: t("平台管理"), icon: AppstoreOutlined },
 ] as const;
-type Area = (typeof areas)[number]["key"];
+type Area = (typeof areas)[number]["key"] | "support";
 const administration = new Set([
   "sources",
   "profile",
-  "support",
   "audit",
   "users",
   "roles",
   "settings",
 ]);
 export function areaFor(route: string): Area {
+  if (route === "support") return "support";
   if (
     route.startsWith("hub-") ||
     route.startsWith("mt5-") ||

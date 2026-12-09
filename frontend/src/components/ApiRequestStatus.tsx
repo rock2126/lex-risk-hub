@@ -5,7 +5,7 @@ import { t } from "../i18n/locale";
 export function BubbleRing({ className = "" }: { className?: string }) {
   return (
     <span className={`bubble-ring ${className}`} aria-hidden="true">
-      {Array.from({ length: 6 }, (_, index) => (
+      {Array.from({ length: 3 }, (_, index) => (
         <i key={index} style={{ "--bubble": index } as CSSProperties} />
       ))}
     </span>

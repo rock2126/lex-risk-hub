@@ -12,11 +12,10 @@ export class ApiError extends Error {
   }
 }
 
-export const gatewayUnavailable = t("数据暂不可用");
-
 async function checked(result: Response) {
   if (!result.ok) {
-    if (result.status === 502) throw new ApiError(502, gatewayUnavailable);
+    if (result.status >= 500)
+      throw new ApiError(result.status, t("服务遇到了一点问题，请稍后重试"));
     const problem = await result.json().catch(() => ({}));
     if (result.status === 401)
       window.dispatchEvent(new Event("session-expired"));

@@ -3,11 +3,31 @@ package com.mt5.lex.risk.security;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mt5.lex.risk.AuditLog;
+import java.io.ObjectStreamClass;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class AccessAndAuditTest {
+  @Test
+  void legacySessionIdentityRemainsDeserializableAndGetsDefaultMenus() throws Exception {
+    assertEquals(1L, ObjectStreamClass.lookup(ConsoleIdentity.class).getSerialVersionUID());
+    var identity =
+        new ConsoleIdentity(
+            1, "reader", "hash", "CUSTOM", true, 0, List.of("REPORT_READ"), List.of());
+    Field menus = ConsoleIdentity.class.getDeclaredField("menus");
+    menus.setAccessible(true);
+    menus.set(identity, null);
+    Field currentAuthorization = ConsoleIdentity.class.getDeclaredField("currentAuthorization");
+    currentAuthorization.setAccessible(true);
+    currentAuthorization.set(identity, false);
+
+    assertFalse(identity.currentAuthorization());
+    assertEquals(
+        ConsoleMenu.defaultMenusForGrants("CUSTOM", List.of("REPORT_READ")), identity.menus());
+  }
+
   @Test
   void auditDescribeMapsMenuAndFeature() {
     var ruleUpdate = AuditLog.describe("rule.update");

@@ -20,7 +20,7 @@ final class SessionRevisionFilter extends OncePerRequestFilter {
     var auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth != null
         && auth.getPrincipal() instanceof ConsoleIdentity identity
-        && !users.current(identity)) {
+        && (!identity.currentAuthorization() || !users.current(identity))) {
       var session = request.getSession(false);
       if (session != null) session.invalidate();
       SecurityContextHolder.clearContext();

@@ -1,10 +1,10 @@
 import { t } from "../i18n/locale";
-import { Button, Input, Pagination, Table } from "antd";
+import { App, Button, Form, Input, Modal, Switch, Table } from "antd";
 import { dataMode } from "../api/mode";
 import { useEffect, useState } from "react";
-import { useResource } from "../api/client";
-import type { Page, Row, Source } from "../api/types";
-import { Failure, ResultTable } from "../components/Results";
+import { messageOf, useResource, write } from "../api/client";
+import type { Source } from "../api/types";
+import { Failure } from "../components/Results";
 
 import SourceStatus from "../components/SourceStatus";
 
@@ -23,42 +23,57 @@ type SourceRecord = Source & {
   }[];
 };
 
-export default function Sources() {
+export default function Sources({ editable }: { editable: boolean }) {
+  const { message } = App.useApp();
   const sources = useResource<SourceRecord[]>("/sources");
   const demo = dataMode() === "demo";
   const [search, setSearch] = useState("");
-  const [id, setId] = useState<number>();
-  const sourceId = id ?? (demo ? sources.data?.[0]?.id : 103);
-  const [page, setPage] = useState(1);
-  const selected = sources.data?.find((s) => s.id === sourceId);
-  const snapshot = useResource<Page<{ kind: string; data: Row }>>(
-    demo || !sourceId || sourceId === 103 || selected?.intake === "api"
-      ? null
-      : "/sources/" + sourceId + "/snapshot?page=" + page,
+  const [editing, setEditing] = useState<SourceRecord>();
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm<{ name: string; active: boolean }>();
+  const hasManagerSources = Boolean(
+    sources.data?.some((source) => source.intake === "mt5-manager"),
   );
-  const rows =
-    snapshot.data?.rows.map((r) => ({ kind: r.kind, ...r.data })) || [];
   useEffect(() => {
-    if (demo || selected?.intake !== "mt5-manager") return;
-    const timer = window.setInterval(() => { sources.reload(); snapshot.reload(); }, 5000);
+    if (demo || !hasManagerSources) return;
+    const timer = window.setInterval(sources.reload, 5000);
     return () => window.clearInterval(timer);
-  }, [demo, selected?.intake, sources.reload, snapshot.reload]);
+  }, [demo, hasManagerSources, sources.reload]);
+  async function save() {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const values = await form.validateFields();
+      await write(`/admin/sources/${editing.id}`, "PUT", {
+        ...values,
+        revision: editing.revision,
+      });
+      message.success(t("数据源已更新"));
+      setEditing(undefined);
+      sources.reload();
+    } catch (error) {
+      if (error && typeof error === "object" && "errorFields" in error) return;
+      message.error(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const canEditSources =
+    editable &&
+    Boolean(
+      sources.data?.some(
+        (source) => source.intake === "api" || source.intake === "mt5-manager",
+      ),
+    );
   return (
     <>
       <div className="heading">
         <h1>{t("实时数据源")}</h1>
         <div>
-          <Button
-            onClick={() => {
-              sources.reload();
-              snapshot.reload();
-            }}
-          >
-            {t("刷新")}
-          </Button>
+          <Button onClick={sources.reload}>{t("刷新")}</Button>
         </div>
       </div>
-      <Failure error={sources.error || snapshot.error} />
+      <Failure error={sources.error} retry={sources.reload} />
       <div className="panel">
         <div className="table-toolbar">
           <Input.Search
@@ -69,7 +84,7 @@ export default function Sources() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Table
+        <Table<SourceRecord>
           size="small"
           rowKey="id"
           loading={sources.loading}
@@ -85,17 +100,7 @@ export default function Sources() {
             {
               title: t("数据源"),
               dataIndex: "name",
-              render: (_, s) => (
-                <Button
-                  type="link"
-                  onClick={() => {
-                    setId(s.id);
-                    setPage(1);
-                  }}
-                >
-                  {s.name}
-                </Button>
-              ),
+              render: (name: string) => name,
             },
             { title: t("平台"), dataIndex: "platform" },
             { title: t("服务器名称"), dataIndex: "serverName", render: (value) => value || "—" },
@@ -166,62 +171,61 @@ export default function Sources() {
               dataIndex: "lastError",
               render: (v) => v ?? "—",
             },
+            ...(canEditSources
+              ? [
+                  {
+                    title: t("操作"),
+                    key: "actions",
+                    render: (_: unknown, source: SourceRecord) =>
+                      source.intake === "api" ||
+                      source.intake === "mt5-manager" ? (
+                        <Button
+                          type="link"
+                          aria-label={`${t("编辑数据源")} ${source.name}`}
+                          onClick={() => {
+                            form.setFieldsValue({
+                              name: source.name,
+                              active: source.active ?? true,
+                            });
+                            setEditing(source);
+                          }}
+                        >
+                          {t("编辑")}
+                        </Button>
+                      ) : (
+                        "—"
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
-        <div className="table-toolbar">
-          <strong>{selected?.name}</strong>
-        </div>
-        <p>
-          {t("最近成功采集（UTC）")}
-          {selected?.lastSuccessAt || "—"}
-        </p>
-        {selected?.intake === "mt5-manager" && <p>
-          Manager API · {selected.serverName} · {selected.managerEndpoint} · {selected.streamState}
-        </p>}
-        {selected?.intake === "api" ? (
-          <p>
-            {t("事件接收地址")}{" "}
-            <code>
-              POST /api/sources/{selected.id}/events?mode={dataMode()}
-            </code>
-          </p>
-        ) : demo ? (
-          <>
-            <p>
-              {selected?.name} · {selected?.platform}
-            </p>
-            <Button href="#/products">{t("产品目录")}</Button>{" "}
-            <Button href="#/accounts">{t("交易账户")}</Button>
-          </>
-        ) : sourceId === 103 ? (
-          <>
-            <p>
-              {t("最近成交或持仓更新时间（UTC）")}
-              {selected?.sourceAsOf || "—"}
-            </p>
-            <Button href="#/accounts">{t("查看交易账户")}</Button>{" "}
-            <Button href="#/hub-open">{t("查看持仓")}</Button>{" "}
-            <Button href="#/mt5-deals">{t("查看成交")}</Button>
-          </>
-        ) : (
-          <>
-            <ResultTable
-              rows={rows}
-              fields={[...new Set(rows.flatMap(Object.keys))]}
-              showDetail={false}
-              loading={snapshot.loading}
-            />
-            <Pagination
-              className="pager"
-              current={page}
-              pageSize={50}
-              showSizeChanger={false}
-              total={snapshot.data?.total || 0}
-              onChange={setPage}
-            />
-          </>
-        )}
       </div>
+      <Modal
+        title={t("编辑数据源")}
+        open={Boolean(editing)}
+        onCancel={() => setEditing(undefined)}
+        onOk={save}
+        confirmLoading={saving}
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical">
+          <Form.Item
+            name="name"
+            label={t("名称")}
+            rules={[{ required: true, whitespace: true }]}
+          >
+            <Input maxLength={120} />
+          </Form.Item>
+          <Form.Item
+            name="active"
+            label={t("启用")}
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+        </Form>
+      </Modal>
     </>
   );
 }

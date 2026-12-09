@@ -51,6 +51,7 @@ export const groups = [
       ["settings", t("全局设置")],
     ],
   },
+  { title: t("支持"), items: [["support", t("帮助")]] },
 ];
 // Local MT5 tools remain available from the account menu and their original URLs.
 export const toolsMenu = [

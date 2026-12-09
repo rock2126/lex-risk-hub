@@ -50,7 +50,6 @@ import zhCN from "antd/locale/zh_CN";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
   ApiError,
-  gatewayUnavailable,
   get,
   messageOf,
   useResource,
@@ -90,6 +89,7 @@ const sharedLiveRoutes = new Set([
   "users",
   "roles",
   "settings",
+  "support",
 ]);
 function Shell({ session, logout }: { session: Session; logout: () => void }) {
   const themeChoice = useContext(ThemeChoice);
@@ -183,8 +183,12 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
   const activeGroups = navigation
     .map((g) => ({
       ...g,
+      title: route === "settings" ? t("设置") : g.title,
       items: g.items.filter(
-        ([key]) => key !== "settings" && areaFor(key) === areaFor(route),
+        ([key]) =>
+          route === "settings"
+            ? key === "settings"
+            : key !== "settings" && areaFor(key) === areaFor(route),
       ),
     }))
     .filter((g) => g.items.length);
@@ -329,7 +333,7 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         page = <Audit />;
         break;
       case "sources":
-        page = <Sources />;
+        page = <Sources editable={session.editable} />;
         break;
       case "category":
         page = (
@@ -552,12 +556,6 @@ function Workspace() {
     window.addEventListener("session-expired", expire);
     return () => window.removeEventListener("session-expired", expire);
   }, []);
-  if (error === gatewayUnavailable)
-    return (
-      <div className="page-introduction" role="status">
-        {t("服务暂不可用")}
-      </div>
-    );
   if (error) return <Failure error={error} retry={() => location.reload()} />;
   if (session === undefined) return <ApiRequestStatus />;
   return session ? (

@@ -1,4 +1,3 @@
-import { gatewayUnavailable } from "../api/client";
 import { t } from "../i18n/locale";
 import {
   Alert,
@@ -21,14 +20,21 @@ export function Failure({
   error?: string;
   retry?: () => void;
 }) {
-  if (error === gatewayUnavailable) return null;
   return error ? (
-    <Alert
-      type="error"
-      showIcon
-      message={error}
-      action={retry && <Button onClick={retry}>{t("重试")}</Button>}
-    />
+    <div className="request-failure">
+      <Alert
+        type="error"
+        showIcon
+        message={error}
+        action={
+          retry && (
+            <Button size="small" type="link" onClick={retry}>
+              {t("重试")}
+            </Button>
+          )
+        }
+      />
+    </div>
   ) : null;
 }
 export function display(value: unknown, field?: string): string {
