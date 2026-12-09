@@ -41,6 +41,7 @@ risk:
     demo-file: ${LEX_DEMO_FILE:}
     mt5-server-zone: ${LEX_MT5_SERVER_ZONE:}
     mt5-snapshot-jdbc-url: ${LEX_MT5_SNAPSHOT_JDBC_URL:}
+    mt5-snapshot-ssl-mode: ${LEX_MT5_SNAPSHOT_SSL_MODE:}
     mt5-snapshot-password: ${LEX_MT5_SNAPSHOT_PASSWORD:}
     mt5-snapshot-user: ${LEX_MT5_SNAPSHOT_USER:}
     viewer-password: ${LEX_VIEWER_PASSWORD:}

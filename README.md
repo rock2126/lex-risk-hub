@@ -70,6 +70,7 @@ Live 的「实时数据源 → 新增数据源」支持选择 **MT5 Manager API*
 | --- | --- |
 | `LEX_JDBC_URL`、`LEX_DB_USER`、`LEX_DB_PASSWORD` | 独立风控库的 JDBC 连接。结构初始化及业务写入均使用此连接 |
 | `LEX_MT5_SNAPSHOT_JDBC_URL`、`LEX_MT5_SNAPSHOT_USER`、`LEX_MT5_SNAPSHOT_PASSWORD` | 读取 MT5 快照，连接应指向包含 `mt5_accounts` 的 schema，数据库账号应具有 SELECT 权限 |
+| `LEX_MT5_SNAPSHOT_SSL_MODE` | 可选的 MySQL Connector/J TLS 模式覆盖；留空使用驱动默认值。只有连接已由可信 SSH 隧道加密时，才考虑设置为 `DISABLED` |
 | `LEX_MT5_SERVER_ZONE` | MT5 交易服务器时区。采集器用它将原生 DATETIME 转为 UTC，并校验夏令时歧义 |
 | `LEX_POLL_MS` | 快照采集间隔，默认 15000 毫秒 |
 | `LEX_ADMIN_USER`、`LEX_ADMIN_PASSWORD`、`LEX_VIEWER_PASSWORD` | 独立管理员与可选只读用户。生产通过 HTTPS 使用 Secure 会话 Cookie |

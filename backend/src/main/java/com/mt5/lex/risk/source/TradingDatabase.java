@@ -49,6 +49,8 @@ abstract class TradingDatabase {
     config.addDataSourceProperty("useLocalTransactionState", "true");
     config.addDataSourceProperty("connectTimeout", "5000");
     config.addDataSourceProperty("socketTimeout", "30000");
+    String sslMode = env.getProperty("risk.runtime." + prefix + "-ssl-mode", "");
+    if (!sslMode.isBlank()) config.addDataSourceProperty("sslMode", sslMode);
     pool = new HikariDataSource(config);
   }
 
@@ -72,9 +74,29 @@ abstract class TradingDatabase {
   <T> T read(Query<T> query) {
     if (pool == null)
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, label + "尚未配置");
+    long startedAt = System.nanoTime();
+    long acquiredAt = 0;
+    long queryCompletedAt = 0;
     try (var conn = pool.getConnection()) {
+      acquiredAt = System.nanoTime();
       T result = query.run(conn);
+      queryCompletedAt = System.nanoTime();
       conn.commit();
+      long completedAt = System.nanoTime();
+      if (completedAt - startedAt >= 1_000_000_000L) {
+        var stats = pool.getHikariPoolMXBean();
+        org.slf4j.LoggerFactory.getLogger(TradingDatabase.class)
+            .warn(
+                "Slow snapshot read ({}, acquireMs {}, queryMs {}, commitMs {}, poolActive {},"
+                    + " poolIdle {}, poolWaiting {})",
+                label,
+                (acquiredAt - startedAt) / 1_000_000L,
+                (queryCompletedAt - acquiredAt) / 1_000_000L,
+                (completedAt - queryCompletedAt) / 1_000_000L,
+                stats.getActiveConnections(),
+                stats.getIdleConnections(),
+                stats.getThreadsAwaitingConnection());
+      }
       return result;
     } catch (SQLException e) {
       Throwable cause = e;
@@ -86,16 +108,37 @@ abstract class TradingDatabase {
               e.getSQLState(),
               e.getErrorCode(),
               cause.getClass().getSimpleName());
+      long failedAt = System.nanoTime();
+      long acquireNanos = acquiredAt == 0 ? failedAt - startedAt : acquiredAt - startedAt;
+      long queryNanos =
+          acquiredAt == 0
+              ? 0
+              : (queryCompletedAt == 0 ? failedAt : queryCompletedAt) - acquiredAt;
+      var stats = pool.getHikariPoolMXBean();
+      org.slf4j.LoggerFactory.getLogger(TradingDatabase.class)
+          .warn(
+              "Snapshot read timings ({}, acquireMs {}, queryMs {}, totalMs {}, poolActive {},"
+                  + " poolIdle {}, poolWaiting {})",
+              label,
+              acquireNanos / 1_000_000L,
+              queryNanos / 1_000_000L,
+              (failedAt - startedAt) / 1_000_000L,
+              stats.getActiveConnections(),
+              stats.getIdleConnections(),
+              stats.getThreadsAwaitingConnection());
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, label + "读取失败", e);
     }
   }
 
   static List<Map<String, Object>> rows(Connection conn, String sql, Object... args)
       throws SQLException {
+    long startedAt = System.nanoTime();
     try (var ps = conn.prepareStatement(sql)) {
       ps.setQueryTimeout(25);
       for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
+      long executeStartedAt = System.nanoTime();
       try (var rs = ps.executeQuery()) {
+        long executedAt = System.nanoTime();
         var result = new ArrayList<Map<String, Object>>();
         var meta = rs.getMetaData();
         while (rs.next()) {
@@ -110,6 +153,15 @@ abstract class TradingDatabase {
             row.put(meta.getColumnLabel(col), value);
           }
           result.add(row);
+        }
+        long completedAt = System.nanoTime();
+        if (completedAt - startedAt >= 1_000_000_000L) {
+          org.slf4j.LoggerFactory.getLogger(TradingDatabase.class)
+              .warn(
+                  "Slow snapshot result (rows {}, executeMs {}, fetchMapMs {})",
+                  result.size(),
+                  (executedAt - executeStartedAt) / 1_000_000L,
+                  (completedAt - executedAt) / 1_000_000L);
         }
         return result;
       }
