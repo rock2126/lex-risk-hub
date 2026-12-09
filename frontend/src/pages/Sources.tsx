@@ -1,8 +1,8 @@
 import { t } from "../i18n/locale";
-import { App, Button, Form, Input, Modal, Switch, Table } from "antd";
+import { Button, Input, Table } from "antd";
 import { dataMode } from "../api/mode";
 import { useEffect, useState } from "react";
-import { messageOf, useResource, write } from "../api/client";
+import { useResource } from "../api/client";
 import type { Source } from "../api/types";
 import { Failure } from "../components/Results";
 
@@ -23,14 +23,10 @@ type SourceRecord = Source & {
   }[];
 };
 
-export default function Sources({ editable }: { editable: boolean }) {
-  const { message } = App.useApp();
+export default function Sources() {
   const sources = useResource<SourceRecord[]>("/sources");
   const demo = dataMode() === "demo";
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<SourceRecord>();
-  const [saving, setSaving] = useState(false);
-  const [form] = Form.useForm<{ name: string; active: boolean }>();
   const hasManagerSources = Boolean(
     sources.data?.some((source) => source.intake === "mt5-manager"),
   );
@@ -39,32 +35,6 @@ export default function Sources({ editable }: { editable: boolean }) {
     const timer = window.setInterval(sources.reload, 5000);
     return () => window.clearInterval(timer);
   }, [demo, hasManagerSources, sources.reload]);
-  async function save() {
-    if (!editing) return;
-    setSaving(true);
-    try {
-      const values = await form.validateFields();
-      await write(`/admin/sources/${editing.id}`, "PUT", {
-        ...values,
-        revision: editing.revision,
-      });
-      message.success(t("数据源已更新"));
-      setEditing(undefined);
-      sources.reload();
-    } catch (error) {
-      if (error && typeof error === "object" && "errorFields" in error) return;
-      message.error(messageOf(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-  const canEditSources =
-    editable &&
-    Boolean(
-      sources.data?.some(
-        (source) => source.intake === "api" || source.intake === "mt5-manager",
-      ),
-    );
   return (
     <>
       <div className="heading">
@@ -171,61 +141,9 @@ export default function Sources({ editable }: { editable: boolean }) {
               dataIndex: "lastError",
               render: (v) => v ?? "—",
             },
-            ...(canEditSources
-              ? [
-                  {
-                    title: t("操作"),
-                    key: "actions",
-                    render: (_: unknown, source: SourceRecord) =>
-                      source.intake === "api" ||
-                      source.intake === "mt5-manager" ? (
-                        <Button
-                          type="link"
-                          aria-label={`${t("编辑数据源")} ${source.name}`}
-                          onClick={() => {
-                            form.setFieldsValue({
-                              name: source.name,
-                              active: source.active ?? true,
-                            });
-                            setEditing(source);
-                          }}
-                        >
-                          {t("编辑")}
-                        </Button>
-                      ) : (
-                        "—"
-                      ),
-                  },
-                ]
-              : []),
           ]}
         />
       </div>
-      <Modal
-        title={t("编辑数据源")}
-        open={Boolean(editing)}
-        onCancel={() => setEditing(undefined)}
-        onOk={save}
-        confirmLoading={saving}
-        destroyOnClose
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="name"
-            label={t("名称")}
-            rules={[{ required: true, whitespace: true }]}
-          >
-            <Input maxLength={120} />
-          </Form.Item>
-          <Form.Item
-            name="active"
-            label={t("启用")}
-            valuePropName="checked"
-          >
-            <Switch />
-          </Form.Item>
-        </Form>
-      </Modal>
     </>
   );
 }
