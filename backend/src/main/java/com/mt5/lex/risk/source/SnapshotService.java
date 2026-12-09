@@ -30,10 +30,11 @@ public class SnapshotService {
     var rows = snapshot.items();
     if (snapshot.hasMoreDeals()) {
       engine.collect(source, snapshot.events(), false);
+      var completedAt = Timestamp.from(Instant.now());
       jdbc.update(
           "UPDATE risk_source SET deal_cursor=?,last_success_at=?,last_error=NULL WHERE id=?",
           snapshot.cursor().toString(),
-          Timestamp.from(started),
+          completedAt,
           source);
       return;
     }
@@ -91,6 +92,7 @@ VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE position_key=VALUES(position_key)
     // A new rule can become due on a quiet feed. Its clock stays at the broker snapshot time.
     if (previousTime != null && !snapshot.asOf().equals(Instant.EPOCH))
       engine.tick(source, snapshot.asOf(), snapshot.cursor());
+    var completedAt = Timestamp.from(Instant.now());
     jdbc.update(
         "UPDATE risk_source SET deal_cursor=?,source_as_of=?,last_success_at=?,last_error=NULL"
             + " WHERE id=?",
@@ -98,7 +100,7 @@ VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE position_key=VALUES(position_key)
         advanced && !snapshot.asOf().equals(Instant.EPOCH)
             ? Timestamp.from(snapshot.asOf())
             : previousTime,
-        Timestamp.from(started),
+        completedAt,
         source);
   }
 }
