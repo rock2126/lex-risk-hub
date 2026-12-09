@@ -1,4 +1,4 @@
-import { t } from "../i18n/locale";
+import { t, translateAlertSummary } from "../i18n/locale";
 import {
   App,
   Button,
@@ -262,9 +262,11 @@ export default function Alerts({
               render: (value: string) =>
                 key === "status"
                   ? queues[value]
-                  : (["occurredAt", "serverTime", "handledAt"].includes(key)
-                      ? value?.replace("T", " ").slice(0, 19)
-                      : value) || "—",
+                  : key === "summary"
+                    ? translateAlertSummary(value)
+                    : (["occurredAt", "serverTime", "handledAt"].includes(key)
+                        ? value?.replace("T", " ").slice(0, 19)
+                        : value) || "—",
             })),
             {
               title: t("操作"),

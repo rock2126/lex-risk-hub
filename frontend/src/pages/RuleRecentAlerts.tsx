@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useResource } from "../api/client";
 import type { AlertRow, Page } from "../api/types";
 import { Failure } from "../components/Results";
-import { t } from "../i18n/locale";
+import { t, translateAlertSummary } from "../i18n/locale";
 
 export default function RuleRecentAlerts({
   type,
@@ -59,9 +59,11 @@ export default function RuleRecentAlerts({
             title: t(label),
             dataIndex: key,
             render: (value?: string) =>
-              (key === "occurredAt" || key === "serverTime"
-                ? value?.replace("T", " ").slice(0, 19)
-                : value) || "—",
+              key === "summary"
+                ? translateAlertSummary(value ?? "")
+                : (key === "occurredAt" || key === "serverTime"
+                    ? value?.replace("T", " ").slice(0, 19)
+                    : value) || "—",
           })),
         ]}
       />

@@ -495,6 +495,7 @@ h3 {
 
 .rule-with-help { display: inline-flex; align-items: center; gap: 4px; }
 .rule-families nav a { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.rule-family-label { display:inline-flex; align-items:center; gap:8px; min-width:0; }
 .rule-families nav small { color:var(--muted); font-variant-numeric:tabular-nums; }
 .rule-help {
   display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px;

@@ -8,7 +8,7 @@ import { messageOf, useResource } from "../api/client";
 import type { AlertRow, Row, RuleSchema } from "../api/types";
 import { priorities, queues } from "../catalog";
 import { Failure } from "../components/Results";
-import { language, t } from "../i18n/locale";
+import { language, t, translateAlertSummary } from "../i18n/locale";
 import { label } from "../labels";
 import "./alertDetails.css";
 
@@ -168,7 +168,7 @@ export default function AlertDetails({
     ["品种", row.symbol],
     ["触发维度", data.dimension ?? archived.dimensionKey],
     ["数值", row.valueText || data.metric],
-    ["摘要", row.summary],
+    ["摘要", translateAlertSummary(row.summary)],
     ["触发时间（UTC+0）", timestamp(row.occurredAt)],
     [
       "服务器时间",

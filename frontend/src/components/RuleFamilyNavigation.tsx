@@ -1,3 +1,4 @@
+import { SafetyCertificateOutlined } from "@ant-design/icons";
 import type { Rule, RuleSchema } from "../api/types";
 import { language, t } from "../i18n/locale";
 
@@ -19,7 +20,7 @@ export default function RuleFamilyNavigation({
   for (const rule of rules ?? [])
     counts.set(rule.type, (counts.get(rule.type) ?? 0) + 1);
   return (
-    <details className="rule-families" open={current !== undefined}>
+    <details className="rule-families" open>
       <summary>{t("规则类型")}</summary>
       <nav aria-label={t("规则类型")}>
         {schemas.map((schema) => (
@@ -29,7 +30,10 @@ export default function RuleFamilyNavigation({
             onClick={onSelect}
             aria-current={schema.type === current ? "page" : undefined}
           >
-            {language === "en" ? schema.nameEn : schema.nameZh}
+            <span className="rule-family-label">
+              <SafetyCertificateOutlined aria-hidden="true" />
+              {language === "en" ? schema.nameEn : schema.nameZh}
+            </span>
             {rules && <small>{counts.get(schema.type) ?? 0}</small>}
           </a>
         ))}

@@ -251,7 +251,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     await page.getByRole("dialog").waitFor();
     await page.getByRole("dialog").locator("button.ant-modal-close").click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    await tabs.getByRole("link", { name: "交易中心", exact: true }).click();
+    await tabs.getByRole("link", { name: "交易运营", exact: true }).click();
     await page.getByRole("menuitem", { name: "风险总览", exact: true }).click();
     await page.locator(".risk-indicator strong").first().waitFor();
     const values = await page
@@ -328,7 +328,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     for (const mode of ["demo", "live"]) {
       await page.goto(base + "?mode=" + mode + "#/dashboard");
       let count = 0;
-      for (const area of ["风控中心", "交易中心", "平台管理"]) {
+      for (const area of ["风险监控", "交易运营", "平台管理"]) {
         await tabs.getByRole("link", { name: area, exact: true }).click();
         await page.waitForFunction(
           (label) =>
@@ -339,6 +339,16 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
         const menu = page.locator("aside .ant-menu-item");
         await menu.first().waitFor();
         const routes = await menu.allTextContents();
+        if (area === "交易运营") {
+          for (const label of ["交易账户", "产品目录", "品种分类"])
+            assert.ok(routes.includes(label), mode + " " + label);
+        }
+        if (area === "风险监控") {
+          for (const label of ["交易账户", "产品目录", "品种分类"])
+            assert.ok(!routes.includes(label), mode + " " + label);
+        }
+        if (area === "风险监控")
+          await page.locator(".rule-families[open]").waitFor();
         if (area === "平台管理") {
           const mail = routes.indexOf("邮件服务");
           assert.ok(mail >= 0);
@@ -356,7 +366,10 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
           await page.waitForSelector("main[data-route] h1", {
             state: "visible",
           });
-          if (area === "交易中心") {
+          if (
+            area === "交易运营" &&
+            !["交易账户", "产品目录", "品种分类"].includes(label)
+          ) {
             assert.ok(
               (
                 await page.locator("main .page-introduction p").innerText()
@@ -422,10 +435,10 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       assert.deepEqual(
         await tabs.getByRole("link").allTextContents(),
         language === "zh"
-          ? ["交易中心", "风控中心", "平台管理", "全局设置", "帮助"]
+          ? ["交易运营", "风险监控", "平台管理", "全局设置", "帮助"]
           : [
-              "LEX Hub",
-              "RiskGuard",
+              "Trading Operations",
+              "Risk monitoring",
               "Administration",
               "Global settings",
               "Help",

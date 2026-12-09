@@ -30,19 +30,20 @@ try {
       viewport: { width, height },
     });
     await context.addInitScript(() => {
+      localStorage.setItem("lex:language", "en");
       const Native = window.EventSource;
       window.EventSource = class extends EventTarget {
         constructor(url, options) {
           super();
           if (new URL(url, location.origin).pathname !== "/api/alerts/stream")
             return new Native(url, options);
-          window.emitTestAlert = (id) =>
+          window.emitTestAlert = (id, summary = "UI countdown " + id) =>
             this.dispatchEvent(
               new MessageEvent("alert", {
                 data: JSON.stringify({
                   id,
                   priority: "high",
-                  summary: "UI countdown " + id,
+                  summary,
                 }),
               }),
             );
@@ -79,9 +80,17 @@ try {
     await page.waitForFunction(
       () => typeof window.emitTestAlert === "function",
     );
-    await page.evaluate(() => window.emitTestAlert(900001));
+    await page.evaluate(() =>
+      window.emitTestAlert(
+        900001,
+        "波动率 · US30 60s 报价波动 100 点（阈值 100 点）",
+      ),
+    );
     const notices = page.locator(".ant-notification-notice");
-    const first = notices.filter({ hasText: "UI countdown 900001" });
+    const first = notices.filter({
+      hasText:
+        "Volatility · US30 60s quote movement 100 points (threshold 100 points)",
+    });
     await first.waitFor();
     const progress = first.locator("progress");
     const remaining = () => progress.evaluate((el) => el.value / el.max);

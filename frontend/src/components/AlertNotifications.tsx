@@ -1,5 +1,5 @@
 import { usePolicy } from "../api/policy";
-import { t } from "../i18n/locale";
+import { t, translateAlertSummary } from "../i18n/locale";
 import { useResource } from "../api/client";
 import type { ProfileData } from "../pages/Profile";
 import { apiUrl } from "../api/mode";
@@ -89,7 +89,7 @@ export default function AlertNotifications() {
         Notification.permission === "granted"
       ) {
         const desktop = new Notification(t("风控告警"), {
-          body: alert.summary,
+          body: translateAlertSummary(alert.summary),
           icon: "/brand/lex-icon.png",
           tag: currentAlertKey,
         });
@@ -115,7 +115,7 @@ export default function AlertNotifications() {
         notification.open({
           key: currentAlertKey,
           message: t("风控告警"),
-          description: alert.summary,
+          description: translateAlertSummary(alert.summary),
           placement: "bottomRight",
           duration: 5,
           showProgress: true,

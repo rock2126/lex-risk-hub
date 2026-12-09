@@ -29,16 +29,21 @@ export const groups = [
       ["hub-balance", t("余额变化")],
     ],
   },
-  { title: t("HUB 管理"), items: [["hub-abadmin", t("A/B 路由管理")]] },
   {
-    title: t("风控中心"),
+    title: t("HUB 管理"),
+    items: [
+      ["hub-abadmin", t("A/B 路由管理")],
+      ["accounts", t("交易账户")],
+      ["products", t("产品目录")],
+      ["category", t("品种分类")],
+    ],
+  },
+  {
+    title: t("风险监控"),
     items: [
       ["dashboard", t("仪表板")],
       ["rules", t("规则管理")],
       ["alerts", t("告警处理")],
-      ["accounts", t("交易账户")],
-      ["products", t("产品目录")],
-      ["category", t("品种分类")],
     ],
   },
   {
