@@ -6,19 +6,25 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public enum ConsolePermission {
-  DASHBOARD_READ("监控中心"),
-  REPORT_READ("交易和风险报表"),
-  ROUTING_WRITE("编辑分仓规则"),
-  LIMIT_WRITE("编辑品种风险限额"),
-  LP_WRITE("管理 LP 资金"),
-  ALERT_READ("查看告警"),
-  ALERT_WRITE("处置告警"),
-  RULE_READ("查看规则"),
-  RULE_WRITE("修改规则"),
-  SOURCE_READ("查看数据源和采集快照"),
-  SETTING_READ("查看分类和筛选方案"),
-  SETTING_WRITE("修改分类和筛选方案"),
-  AUDIT_READ("操作审计");
+  DASHBOARD_READ("仪表板 · 查看"),
+  REPORT_READ("交易与风险报表 · 查看"),
+  ROUTING_WRITE("A/B 路由管理 · 编辑/写入"),
+  LIMIT_WRITE("品种风险限额 · 编辑/写入"),
+  LP_WRITE("流动性提供商 · 编辑/写入"),
+  ALERT_READ("告警处理 · 查看"),
+  ALERT_WRITE("告警处理 · 处置/编辑"),
+  RULE_READ("规则管理 · 查看"),
+  RULE_WRITE("规则管理 · 新建/编辑/删除"),
+  SOURCE_READ("实时数据源 · 查看"),
+  SETTING_READ("品种分类与筛选方案 · 查看"),
+  SETTING_WRITE("品种分类与筛选方案 · 编辑/写入"),
+  AUDIT_READ("操作审计 · 查看"),
+  USER_READ("用户管理 · 查看"),
+  USER_WRITE("用户管理 · 创建/编辑"),
+  ROLE_READ("角色权限 · 查看"),
+  ROLE_WRITE("角色权限 · 创建/编辑/删除"),
+  POLICY_READ("全局设置 · 查看"),
+  POLICY_WRITE("全局设置 · 编辑/保存");
 
   private final String label;
 
@@ -35,7 +41,15 @@ public enum ConsolePermission {
   static List<String> grants(String role, List<String> stored) {
     if (role.equals("ADMIN")) return Arrays.stream(values()).map(Enum::name).toList();
     if (role.equals("VIEWER"))
-      return Arrays.stream(values()).map(Enum::name).filter(k -> k.endsWith("_READ")).toList();
+      return Arrays.stream(values())
+          .map(Enum::name)
+          .filter(
+              k ->
+                  k.endsWith("_READ")
+                      && !k.equals("USER_READ")
+                      && !k.equals("ROLE_READ")
+                      && !k.equals("POLICY_READ"))
+          .toList();
     return stored;
   }
 

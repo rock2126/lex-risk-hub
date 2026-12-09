@@ -46,7 +46,11 @@ public class SourceRegistry {
         name,
         PlatformCode.normalize(entry.platform),
         mode.name());
-    audit.record(actor.getName(), "source.register", id);
+    audit.record(
+        actor.getName(),
+        "source.register",
+        id,
+        "名称=" + name + "，平台=" + PlatformCode.normalize(entry.platform));
     return Map.of("id", id);
   }
 
@@ -66,7 +70,11 @@ public class SourceRegistry {
             id,
             mode.name(),
             update.revision));
-    audit.record(actor.getName(), "source.update", id);
+    audit.record(
+        actor.getName(),
+        "source.update",
+        id,
+        "名称=" + name + "，状态=" + (update.active ? "启用" : "停用"));
   }
 
   private void checkName(String name, long except) {

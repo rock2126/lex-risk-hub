@@ -2,7 +2,6 @@ import { t } from "../i18n/locale";
 import {
   App,
   Button,
-  Checkbox,
   Form,
   Input,
   Modal,
@@ -14,32 +13,49 @@ import {
 import { useState } from "react";
 import { useResource, write, messageOf } from "../api/client";
 import { Failure } from "../components/Results";
+import AccessMatrix, {
+  type MenuOption,
+  type PermissionOption,
+} from "../components/AccessMatrix";
 
 interface Role {
   key: string;
   label: string;
   grants: string[];
+  menus: string[];
   systemRole: boolean;
   revision: number;
 }
-export default function Roles() {
+export default function Roles({ editable = true }: { editable?: boolean }) {
   const roles = useResource<Role[]>("/roles");
-  const permissions =
-    useResource<{ key: string; label: string }[]>("/roles/permissions");
+  const permissions = useResource<PermissionOption[]>("/roles/permissions");
+  const menuOptions = useResource<MenuOption[]>("/roles/menus");
   const [editor, setEditor] = useState<Partial<Role>>();
+  const [selectedMenus, setSelectedMenus] = useState<string[]>([]);
+  const [selectedGrants, setSelectedGrants] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const { message } = App.useApp();
   const labels = new Map(permissions.data?.map((o) => [o.key, o.label]));
-  async function save(input: Role) {
+
+  function openEditor(role: Partial<Role>) {
+    setEditor(role);
+    setSelectedMenus(role.menus ?? []);
+    setSelectedGrants(role.grants ?? []);
+  }
+
+  async function save(input: { key?: string; label: string }) {
     if (!editor) return;
     setBusy(true);
     try {
-      if (editor.key)
-        await write("/roles/" + editor.key, "PUT", {
-          ...input,
-          revision: editor.revision,
-        });
-      else await write("/roles", "POST", input);
+      const payload = {
+        key: editor.key ?? input.key,
+        label: input.label,
+        grants: selectedGrants,
+        menus: selectedMenus,
+        revision: editor.revision ?? 0,
+      };
+      if (editor.key) await write("/roles/" + editor.key, "PUT", payload);
+      else await write("/roles", "POST", payload);
       setEditor(undefined);
       roles.reload();
       message.success(t("角色已保存"));
@@ -53,63 +69,97 @@ export default function Roles() {
     <>
       <div className="heading">
         <h1>{t("角色权限")}</h1>
-        <Button type="primary" onClick={() => setEditor({ grants: [] })}>
-          {t("新增角色")}
-        </Button>
+        {editable && (
+          <Button
+            type="primary"
+            onClick={() => openEditor({ grants: [], menus: [] })}
+          >
+            {t("新增角色")}
+          </Button>
+        )}
       </div>
-      <Failure error={roles.error || permissions.error} />
+      <Failure
+        error={roles.error || permissions.error || menuOptions.error}
+      />
       <section className="panel">
         <Table
           rowKey="key"
           loading={roles.loading}
           dataSource={roles.data}
-          scroll={{ x: 650 }}
+          scroll={{ x: 760 }}
           columns={[
             { title: t("名称"), dataIndex: "label" },
             { title: t("角色标识"), dataIndex: "key" },
             {
-              title: t("权限"),
-              render: (_, r: Role) =>
-                r.grants.map((g) => <Tag key={g}>{labels.get(g) ?? g}</Tag>),
+              title: t("可见菜单"),
+              render: (_, r: Role) => (
+                <Tag color="blue">
+                  {r.menus?.length ?? 0} / {menuOptions.data?.length ?? 0}
+                </Tag>
+              ),
             },
             {
-              title: t("操作"),
+              title: t("读/写/编辑权限"),
               render: (_, r: Role) =>
-                r.systemRole ? (
-                  t("系统角色")
-                ) : (
-                  <Space>
-                    <Button onClick={() => setEditor(r)}>{t("编辑")}</Button>
-                    <Popconfirm
-                      title={t("删除此角色？")}
-                      onConfirm={async () => {
-                        try {
-                          await write(
-                            "/roles/" + r.key + "?revision=" + r.revision,
-                            "DELETE",
-                          );
-                          roles.reload();
-                        } catch (e) {
-                          message.error(messageOf(e));
-                        }
-                      }}
-                    >
-                      <Button danger>{t("删除")}</Button>
-                    </Popconfirm>
-                  </Space>
-                ),
+                r.grants.map((g) => (
+                  <Tag
+                    key={g}
+                    color={g.endsWith("_WRITE") ? "gold" : undefined}
+                  >
+                    {labels.get(g) ?? g}
+                  </Tag>
+                )),
             },
+            ...(editable
+              ? [
+                  {
+                    title: t("操作"),
+                    render: (_: unknown, r: Role) =>
+                      r.systemRole ? (
+                        t("系统角色")
+                      ) : (
+                        <Space>
+                          <Button onClick={() => openEditor(r)}>
+                            {t("编辑")}
+                          </Button>
+                          <Popconfirm
+                            title={t("删除此角色？")}
+                            onConfirm={async () => {
+                              try {
+                                await write(
+                                  "/roles/" + r.key + "?revision=" + r.revision,
+                                  "DELETE",
+                                );
+                                roles.reload();
+                              } catch (e) {
+                                message.error(messageOf(e));
+                              }
+                            }}
+                          >
+                            <Button danger>{t("删除")}</Button>
+                          </Popconfirm>
+                        </Space>
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
       </section>
       {editor && (
         <Modal
           open
+          width={760}
           title={editor.key ? t("编辑角色") : t("新增角色")}
           footer={null}
           onCancel={() => setEditor(undefined)}
         >
-          <Form layout="vertical" initialValues={editor} onFinish={save}>
+          <Form
+            key={editor.key ?? "new"}
+            layout="vertical"
+            initialValues={editor}
+            onFinish={save}
+          >
             <Form.Item
               name="key"
               label={t("角色标识")}
@@ -131,15 +181,20 @@ export default function Roles() {
               <Input />
             </Form.Item>
             <Form.Item
-              name="grants"
-              label={t("允许的操作")}
-              extra={t("授予修改或处置权限时，请同时勾选对应的查看权限。")}
+              label={t("菜单与读 / 写 / 编辑权限")}
+              extra={t(
+                "勾选菜单即授予该菜单的查看（读）权限；勾选右侧「写/编辑」即授予对应模块的创建、编辑、处置或删除权限。",
+              )}
             >
-              <Checkbox.Group
-                options={permissions.data?.map((p) => ({
-                  value: p.key,
-                  label: p.label,
-                }))}
+              <AccessMatrix
+                menuOptions={menuOptions.data ?? []}
+                permissionOptions={permissions.data ?? []}
+                menus={selectedMenus}
+                grants={selectedGrants}
+                onChange={({ menus, grants }) => {
+                  setSelectedMenus(menus);
+                  setSelectedGrants(grants);
+                }}
               />
             </Form.Item>
             <Button type="primary" htmlType="submit" loading={busy}>

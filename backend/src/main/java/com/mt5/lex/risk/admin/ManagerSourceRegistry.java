@@ -76,7 +76,11 @@ public class ManagerSourceRegistry {
           INSERT INTO manager_api_source(source_id,endpoint,credential,server_name,server_address,server_zone)
           VALUES(?,?,?,?,?,?)
           """, id, endpoint, credential, identity.serverName(), identity.serverAddress(), entry.serverZone());
-      audit.record(actor.getName(), "source.manager.register", id);
+      audit.record(
+          actor.getName(),
+          "source.manager.register",
+          id,
+          "名称=" + displayName + "，服务器=" + identity.serverName() + "，地址=" + endpoint);
       return Map.of("id", id);
     });
   }

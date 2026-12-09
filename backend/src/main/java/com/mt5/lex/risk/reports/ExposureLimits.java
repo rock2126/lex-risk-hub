@@ -102,6 +102,10 @@ ON DUPLICATE KEY UPDATE revision=risk_exposure_limit.revision
             mode.name(),
             core,
             c.revision()));
-    audit.record(actor.getName(), "limit.update." + core, 0L);
+    audit.record(
+        actor.getName(),
+        "limit.update." + core,
+        0L,
+        "核心品种=" + core + "，限额 USD=" + (c.limitUsd() == null ? "无限制" : c.limitUsd()));
   }
 }

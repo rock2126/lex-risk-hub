@@ -1,0 +1,45 @@
+package com.mt5.lex.risk.security;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.mt5.lex.risk.AuditLog;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class AccessAndAuditTest {
+  @Test
+  void auditDescribeMapsMenuAndFeature() {
+    var ruleUpdate = AuditLog.describe("rule.update");
+    assertEquals("规则管理", ruleUpdate.menu());
+    assertEquals("编辑风控规则", ruleUpdate.feature());
+
+    var userCreate = AuditLog.describe("user.create");
+    assertEquals("用户管理", userCreate.menu());
+    assertEquals("创建用户", userCreate.feature());
+
+    var limit = AuditLog.describe("limit.update.XAUUSD");
+    assertEquals("品种风险", limit.menu());
+    assertTrue(limit.feature().contains("XAUUSD"));
+  }
+
+  @Test
+  void writePermissionsRequireMatchingReadPermission() {
+    assertTrue(ConsolePermission.valid(Set.of("USER_READ", "USER_WRITE")));
+    assertFalse(ConsolePermission.valid(Set.of("USER_WRITE")));
+    assertTrue(ConsolePermission.valid(Set.of("REPORT_READ", "ROUTING_WRITE")));
+    assertFalse(ConsolePermission.valid(Set.of("ROUTING_WRITE")));
+  }
+
+  @Test
+  void normalizeGrantsAddsRequiredReadPermissionsForSelectedMenus() {
+    var grants = RoleController.normalizeGrants(Set.of("RULE_WRITE"), Set.of("rules", "audit"));
+    assertTrue(grants.contains("RULE_READ"));
+    assertTrue(grants.contains("RULE_WRITE"));
+    assertTrue(grants.contains("AUDIT_READ"));
+    assertTrue(ConsolePermission.valid(grants));
+
+    var menus = ConsoleMenu.resolveMenus("CUSTOM", List.of("rules", "audit"), grants);
+    assertEquals(List.of("audit", "rules"), menus);
+  }
+}

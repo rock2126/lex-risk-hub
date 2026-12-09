@@ -45,11 +45,8 @@ export const groups = [
     title: t("管理"),
     items: [
       ["sources", t("实时数据源")],
-      ["engine", t("引擎状态")],
       ["users", t("用户管理")],
       ["roles", t("角色权限")],
-      ["company", t("公司管理")],
-      ["email", t("邮件服务")],
       ["audit", t("操作审计")],
       ["settings", t("全局设置")],
     ],

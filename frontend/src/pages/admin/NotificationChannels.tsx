@@ -41,7 +41,7 @@ const labels: Record<string, string> = {
   slack: "Slack",
   teams: "Microsoft Teams",
 };
-export default function NotificationChannels() {
+export default function NotificationChannels({ editable = true }: { editable?: boolean }) {
   const root = "/admin/channels";
   const channels = useResource<Config[]>(root);
   const mail = useResource<
@@ -93,12 +93,16 @@ export default function NotificationChannels() {
               </Tag>
             ),
           },
-          {
-            title: t("操作"),
-            render: (_, r) => (
-              <Button onClick={() => setEdit(r)}>{t("编辑")}</Button>
-            ),
-          },
+          ...(editable
+            ? [
+                {
+                  title: t("操作"),
+                  render: (_: unknown, r: Config) => (
+                    <Button onClick={() => setEdit(r)}>{t("编辑")}</Button>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       <div className="table-toolbar">

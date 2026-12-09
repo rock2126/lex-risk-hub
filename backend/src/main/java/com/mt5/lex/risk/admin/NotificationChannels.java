@@ -158,7 +158,11 @@ WHERE channel=? AND data_mode=? AND revision=?
             + " state='pending'",
         mode.name(),
         channel);
-    audit.record(actor.getName(), "channel.update." + channel, 0L);
+    audit.record(
+        actor.getName(),
+        "channel.update." + channel,
+        0L,
+        "渠道=" + channel + "，状态=" + (edit.enabled() ? "启用" : "停用"));
   }
 
   @GetMapping("/deliveries")

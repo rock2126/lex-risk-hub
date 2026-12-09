@@ -14,9 +14,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/roles")
 public class RoleController {
   public record Role(
-      String key, String label, boolean systemRole, long revision, List<String> grants) {}
+      String key,
+      String label,
+      boolean systemRole,
+      long revision,
+      List<String> grants,
+      List<String> menus) {}
 
-  public record Changes(String key, String label, Set<String> grants, long revision) {}
+  public record Changes(
+      String key, String label, Set<String> grants, Set<String> menus, long revision) {}
 
   private final JdbcTemplate jdbc;
   private final ConsoleUsers users;
@@ -33,33 +39,52 @@ public class RoleController {
     return ConsolePermission.options();
   }
 
+  @GetMapping("/menus")
+  public List<ConsoleMenu.Option> menus() {
+    return ConsoleMenu.options();
+  }
+
   @GetMapping
   @Transactional(readOnly = true)
   public List<Role> list() {
     return jdbc.query(
         """
         SELECT r.role_key,r.label,r.system_role,r.revision,
-               GROUP_CONCAT(g.permission ORDER BY g.permission) AS grants_list
-        FROM console_role r LEFT JOIN console_role_grant g ON g.role_key=r.role_key
-        GROUP BY r.role_key ORDER BY r.system_role DESC,r.role_key
+               (SELECT GROUP_CONCAT(g.permission ORDER BY g.permission)
+                FROM console_role_grant g WHERE g.role_key=r.role_key) AS grants_list,
+               (SELECT GROUP_CONCAT(m.menu_key ORDER BY m.menu_key)
+                FROM console_role_menu m WHERE m.role_key=r.role_key) AS menus_list
+        FROM console_role r
+        ORDER BY r.system_role DESC,r.role_key
         """,
         (rs, i) -> {
-          String key = rs.getString("role_key"), grants = rs.getString("grants_list");
+          String key = rs.getString("role_key");
+          String grants = rs.getString("grants_list");
+          String menus = rs.getString("menus_list");
+          List<String> effectiveGrants =
+              ConsolePermission.grants(
+                  key, grants == null || grants.isBlank() ? List.of() : List.of(grants.split(",")));
+          List<String> storedMenus =
+              menus == null || menus.isBlank() ? List.of() : List.of(menus.split(","));
+          List<String> effectiveMenus =
+              ConsoleMenu.resolveMenus(key, storedMenus, effectiveGrants);
           return new Role(
               key,
               rs.getString("label"),
               rs.getBoolean("system_role"),
               rs.getLong("revision"),
-              ConsolePermission.grants(
-                  key, grants == null ? List.of() : List.of(grants.split(","))));
+              effectiveGrants,
+              effectiveMenus);
         });
   }
 
   @PostMapping
   @Transactional
   public void create(@AuthenticationPrincipal ConsoleIdentity actor, @RequestBody Changes input) {
-    users.authorizeManagement(actor);
-    validate(input);
+    users.authorizeRoleManagement(actor);
+    Set<String> normalizedGrants = normalizeGrants(input.grants(), input.menus());
+    List<String> normalizedMenus = normalizeMenus(input.menus(), normalizedGrants);
+    validate(input.label(), normalizedGrants, normalizedMenus);
     if (input.key() == null || !input.key().matches("[A-Z][A-Z0-9_]{1,31}"))
       throw bad("请输入 2–32 位大写角色标识");
     try {
@@ -70,8 +95,18 @@ public class RoleController {
     } catch (DuplicateKeyException e) {
       throw conflict("角色标识已存在");
     }
-    saveGrants(input.key(), input.grants());
-    audit.record(actor.getUsername(), "role.create", input.key());
+    saveGrants(input.key(), normalizedGrants);
+    saveMenus(input.key(), normalizedMenus);
+    audit.record(
+        actor.getUsername(),
+        "role.create",
+        input.key(),
+        "名称="
+            + input.label().strip()
+            + "，菜单="
+            + normalizedMenus.size()
+            + "项，权限="
+            + String.join(",", normalizedGrants));
   }
 
   @PutMapping("/{key}")
@@ -80,8 +115,10 @@ public class RoleController {
       @AuthenticationPrincipal ConsoleIdentity actor,
       @PathVariable String key,
       @RequestBody Changes input) {
-    users.authorizeManagement(actor);
-    validate(input);
+    users.authorizeRoleManagement(actor);
+    Set<String> normalizedGrants = normalizeGrants(input.grants(), input.menus());
+    List<String> normalizedMenus = normalizeMenus(input.menus(), normalizedGrants);
+    validate(input.label(), normalizedGrants, normalizedMenus);
     int changed =
         jdbc.update(
             "UPDATE console_role SET label=?,revision=revision+1 WHERE role_key=? AND"
@@ -91,9 +128,20 @@ public class RoleController {
             input.revision());
     if (changed != 1) throw conflict("角色不可修改或版本已变更");
     jdbc.update("DELETE FROM console_role_grant WHERE role_key=?", key);
-    saveGrants(key, input.grants());
+    jdbc.update("DELETE FROM console_role_menu WHERE role_key=?", key);
+    saveGrants(key, normalizedGrants);
+    saveMenus(key, normalizedMenus);
     jdbc.update("UPDATE console_user SET revision=revision+1 WHERE role=?", key);
-    audit.record(actor.getUsername(), "role.update", key);
+    audit.record(
+        actor.getUsername(),
+        "role.update",
+        key,
+        "名称="
+            + input.label().strip()
+            + "，菜单="
+            + normalizedMenus.size()
+            + "项，权限="
+            + String.join(",", normalizedGrants));
   }
 
   @DeleteMapping("/{key}")
@@ -102,7 +150,7 @@ public class RoleController {
       @AuthenticationPrincipal ConsoleIdentity actor,
       @PathVariable String key,
       @RequestParam long revision) {
-    users.authorizeManagement(actor);
+    users.authorizeRoleManagement(actor);
     if (jdbc.queryForObject("SELECT COUNT(*) FROM console_user WHERE role=?", Integer.class, key)
         > 0) throw conflict("角色仍有用户使用");
     if (jdbc.update(
@@ -110,7 +158,7 @@ public class RoleController {
             key,
             revision)
         != 1) throw conflict("角色不可删除或版本已变更");
-    audit.record(actor.getUsername(), "role.delete", key);
+    audit.record(actor.getUsername(), "role.delete", key, "删除角色 " + key);
   }
 
   private void saveGrants(String key, Set<String> grants) {
@@ -119,13 +167,38 @@ public class RoleController {
         grants.stream().sorted().map(g -> new Object[] {key, g}).toList());
   }
 
-  private static void validate(Changes input) {
-    if (input.label() == null
-        || input.label().isBlank()
-        || input.label().length() > 100
-        || input.grants() == null
-        || input.grants().contains(null)
-        || !ConsolePermission.valid(input.grants())) throw bad("角色名称或权限组合无效，操作权限须配套查看权限");
+  private void saveMenus(String key, List<String> menus) {
+    if (menus.isEmpty()) return;
+    jdbc.batchUpdate(
+        "INSERT INTO console_role_menu(role_key,menu_key) VALUES(?,?)",
+        menus.stream().sorted().map(m -> new Object[] {key, m}).toList());
+  }
+
+  static Set<String> normalizeGrants(Set<String> grants, Set<String> menus) {
+    var result = new LinkedHashSet<String>();
+    if (grants != null) {
+      for (String g : grants) {
+        if (g != null && !g.isBlank()) result.add(g);
+      }
+    }
+    if (menus != null) {
+      result.addAll(ConsoleMenu.requiredReadPermissions(menus));
+    }
+    return result;
+  }
+
+  static List<String> normalizeMenus(Set<String> menus, Set<String> grants) {
+    if (menus == null) return ConsoleMenu.defaultMenusForGrants("CUSTOM", grants);
+    return menus.stream().filter(Objects::nonNull).distinct().sorted().toList();
+  }
+
+  private static void validate(String label, Set<String> grants, List<String> menus) {
+    if (label == null
+        || label.isBlank()
+        || label.length() > 100
+        || !ConsolePermission.valid(grants)
+        || !ConsoleMenu.validKeys(menus))
+      throw bad("角色名称、可见菜单或权限组合无效，写入/编辑权限须配套查看权限");
   }
 
   private static ResponseStatusException bad(String s) {

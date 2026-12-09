@@ -15,14 +15,27 @@ import {
 import { useState } from "react";
 import { write, useResource, messageOf } from "../api/client";
 import { Failure } from "../components/Results";
+import AccessMatrix, {
+  type MenuOption,
+  type PermissionOption,
+} from "../components/AccessMatrix";
 
-type Role = string;
+type RoleKey = string;
+interface RoleDetail {
+  key: string;
+  label: string;
+  grants: string[];
+  menus: string[];
+}
 interface Account {
   id: number;
   username: string;
-  role: Role;
+  role: RoleKey;
   enabled: boolean;
   revision: number;
+  customAccess: boolean;
+  grants: string[];
+  menus: string[];
 }
 const passwordRules = [
   { required: true, message: t("请输入密码") },
@@ -93,43 +106,98 @@ export function ChangePassword({
   );
 }
 type Editor =
-  { kind: "create" } | { kind: "access" | "reset"; account: Account };
-export default function Users({ username }: { username: string }) {
+  | { kind: "create" }
+  | { kind: "access" | "reset"; account: Account };
+export default function Users({
+  username,
+  editable = true,
+}: {
+  username: string;
+  editable?: boolean;
+}) {
   const list = useResource<Account[]>("/users");
-  const roleList = useResource<{ key: string; label: string }[]>("/roles");
+  const roleList = useResource<RoleDetail[]>("/roles");
+  const permissions = useResource<PermissionOption[]>("/roles/permissions");
+  const menuOptions = useResource<MenuOption[]>("/roles/menus");
   const roles = (roleList.data ?? []).map((r) => ({
     value: r.key,
     label: r.label,
   }));
+  const roleMap = new Map(roleList.data?.map((r) => [r.key, r]));
   const { message } = App.useApp();
   const [search, setSearch] = useState("");
   const [scopeId, setScopeId] = useState<number>();
   const [editor, setEditor] = useState<Editor>();
+  const [selectedRole, setSelectedRole] = useState<RoleKey>("VIEWER");
+  const [customAccess, setCustomAccess] = useState(false);
+  const [selectedMenus, setSelectedMenus] = useState<string[]>([]);
+  const [selectedGrants, setSelectedGrants] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
   function edit(e: Editor) {
     setError("");
     setEditor(e);
+    if (e.kind === "create") {
+      const def = roleMap.get("VIEWER");
+      setSelectedRole("VIEWER");
+      setCustomAccess(false);
+      setSelectedMenus(def?.menus ?? []);
+      setSelectedGrants(def?.grants ?? []);
+    } else if (e.kind === "access") {
+      setSelectedRole(e.account.role);
+      setCustomAccess(e.account.customAccess);
+      setSelectedMenus(e.account.menus ?? []);
+      setSelectedGrants(e.account.grants ?? []);
+    }
   }
+
+  function handleRoleChange(nextRole: RoleKey) {
+    setSelectedRole(nextRole);
+    const roleDef = roleMap.get(nextRole);
+    if (nextRole === "ADMIN") {
+      setCustomAccess(false);
+      setSelectedMenus(roleDef?.menus ?? []);
+      setSelectedGrants(roleDef?.grants ?? []);
+    } else if (!customAccess) {
+      setSelectedMenus(roleDef?.menus ?? []);
+      setSelectedGrants(roleDef?.grants ?? []);
+    }
+  }
+
   async function save(values: {
     username?: string;
-    role?: Role;
+    role?: RoleKey;
     enabled?: boolean;
     password?: string;
   }) {
     if (!editor) return;
     setBusy(true);
+    setError("");
     try {
-      if (editor.kind === "create") await write("/users", "POST", values);
-      else
-        await write(
-          "/users/" +
-            editor.account.id +
-            "/" +
-            (editor.kind === "access" ? "access" : "password"),
-          "PUT",
-          { ...values, revision: editor.account.revision },
-        );
+      const useCustom = customAccess && selectedRole !== "ADMIN";
+      if (editor.kind === "create") {
+        await write("/users", "POST", {
+          ...values,
+          customAccess: useCustom,
+          menus: useCustom ? selectedMenus : undefined,
+          grants: useCustom ? selectedGrants : undefined,
+        });
+      } else if (editor.kind === "access") {
+        await write("/users/" + editor.account.id + "/access", "PUT", {
+          role: values.role,
+          enabled: values.enabled,
+          customAccess: useCustom,
+          menus: useCustom ? selectedMenus : undefined,
+          grants: useCustom ? selectedGrants : undefined,
+          revision: editor.account.revision,
+        });
+      } else {
+        await write("/users/" + editor.account.id + "/password", "PUT", {
+          password: values.password,
+          revision: editor.account.revision,
+        });
+      }
       setEditor(undefined);
       list.reload();
       message.success(t("已保存"));
@@ -143,12 +211,21 @@ export default function Users({ username }: { username: string }) {
     <>
       <div className="heading">
         <h1>{t("用户管理")}</h1>
-        <Button type="primary" onClick={() => edit({ kind: "create" })}>
-          {t("新增用户")}
-        </Button>
+        {editable && (
+          <Button type="primary" onClick={() => edit({ kind: "create" })}>
+            {t("新增用户")}
+          </Button>
+        )}
       </div>
       <div className="panel">
-        <Failure error={list.error || roleList.error} />
+        <Failure
+          error={
+            list.error ||
+            roleList.error ||
+            permissions.error ||
+            menuOptions.error
+          }
+        />
         <div className="table-toolbar">
           <Input.Search
             allowClear
@@ -172,13 +249,45 @@ export default function Users({ username }: { username: string }) {
           dataSource={list.data?.filter((user) =>
             user.username.toLowerCase().includes(search.trim().toLowerCase()),
           )}
-          scroll={{ x: 520 }}
+          scroll={{ x: 760 }}
           columns={[
             { title: t("用户名"), dataIndex: "username" },
             {
               title: t("角色"),
               dataIndex: "role",
-              render: (r: Role) => roles.find((v) => v.value === r)?.label ?? r,
+              render: (r: RoleKey) =>
+                roles.find((v) => v.value === r)?.label ?? r,
+            },
+            {
+              title: t("权限模式"),
+              render: (_, a) =>
+                a.role === "ADMIN" ? (
+                  <Tag color="purple">{t("超级管理员")}</Tag>
+                ) : a.customAccess ? (
+                  <Tag color="gold">{t("用户独立配置")}</Tag>
+                ) : (
+                  <Tag>{t("继承角色")}</Tag>
+                ),
+            },
+            {
+              title: t("可见菜单 / 写权限"),
+              render: (_, a) => {
+                const writeCount = (a.grants ?? []).filter((g) =>
+                  g.endsWith("_WRITE"),
+                ).length;
+                return (
+                  <Space size="small">
+                    <Tag color="blue">
+                      {t("菜单")} {a.menus?.length ?? 0}
+                    </Tag>
+                    <Tag color={writeCount > 0 ? "gold" : undefined}>
+                      {writeCount > 0
+                        ? `${t("写/编辑")} ${writeCount}`
+                        : t("仅只读")}
+                    </Tag>
+                  </Space>
+                );
+              },
             },
             {
               title: t("状态"),
@@ -189,29 +298,35 @@ export default function Users({ username }: { username: string }) {
                 </Tag>
               ),
             },
-            {
-              title: t("操作"),
-              render: (_, a) =>
-                a.username === username ? (
-                  t("当前用户")
-                ) : (
-                  <Space>
-                    {a.role === "COMPANY_READER" && (
-                      <Button onClick={() => setScopeId(a.id)}>
-                        {t("公司数据权限")}
-                      </Button>
-                    )}
-                    <Button
-                      onClick={() => edit({ kind: "access", account: a })}
-                    >
-                      {t("编辑权限")}
-                    </Button>
-                    <Button onClick={() => edit({ kind: "reset", account: a })}>
-                      {t("重置密码")}
-                    </Button>
-                  </Space>
-                ),
-            },
+            ...(editable
+              ? [
+                  {
+                    title: t("操作"),
+                    render: (_: unknown, a: Account) =>
+                      a.username === username ? (
+                        t("当前用户")
+                      ) : (
+                        <Space>
+                          {a.role === "COMPANY_READER" && (
+                            <Button onClick={() => setScopeId(a.id)}>
+                              {t("公司数据权限")}
+                            </Button>
+                          )}
+                          <Button
+                            onClick={() => edit({ kind: "access", account: a })}
+                          >
+                            {t("编辑权限")}
+                          </Button>
+                          <Button
+                            onClick={() => edit({ kind: "reset", account: a })}
+                          >
+                            {t("重置密码")}
+                          </Button>
+                        </Space>
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
@@ -228,14 +343,24 @@ export default function Users({ username }: { username: string }) {
       {editor && (
         <Modal
           open
+          width={editor.kind === "reset" ? 480 : 760}
           onCancel={() => setEditor(undefined)}
           footer={null}
           title={
-            editor.kind === "create" ? t("新增用户") : editor.account.username
+            editor.kind === "create"
+              ? t("新增用户")
+              : editor.kind === "access"
+                ? `${t("编辑权限")} · ${editor.account.username}`
+                : `${t("重置密码")} · ${editor.account.username}`
           }
         >
           <Failure error={error} />
           <Form
+            key={
+              editor.kind === "create"
+                ? "create"
+                : `${editor.kind}-${editor.account.id}-${editor.account.revision}`
+            }
             layout="vertical"
             initialValues={
               editor.kind === "access"
@@ -259,7 +384,7 @@ export default function Users({ username }: { username: string }) {
                 label={t("角色")}
                 rules={[{ required: true }]}
               >
-                <Select options={roles} />
+                <Select options={roles} onChange={handleRoleChange} />
               </Form.Item>
             )}
             {editor.kind === "access" ? (
@@ -278,6 +403,43 @@ export default function Users({ username }: { username: string }) {
               >
                 <Input.Password autoComplete="new-password" />
               </Form.Item>
+            )}
+            {editor.kind !== "reset" && selectedRole !== "ADMIN" && (
+              <>
+                <Form.Item
+                  label={t("单独控制该用户的可见菜单与读/写/编辑权限")}
+                  extra={
+                    customAccess
+                      ? t("已开启独立配置：下方勾选将覆盖所属角色的默认菜单和权限。")
+                      : t("关闭时默认继承所选角色的菜单与权限；开启后可为该用户单独定制。")
+                  }
+                >
+                  <Switch
+                    checked={customAccess}
+                    onChange={(checked) => {
+                      setCustomAccess(checked);
+                      if (!checked) {
+                        const roleDef = roleMap.get(selectedRole);
+                        setSelectedMenus(roleDef?.menus ?? []);
+                        setSelectedGrants(roleDef?.grants ?? []);
+                      }
+                    }}
+                  />
+                </Form.Item>
+                <Form.Item label={t("菜单与读 / 写 / 编辑权限")}>
+                  <AccessMatrix
+                    disabled={!customAccess}
+                    menuOptions={menuOptions.data ?? []}
+                    permissionOptions={permissions.data ?? []}
+                    menus={selectedMenus}
+                    grants={selectedGrants}
+                    onChange={({ menus, grants }) => {
+                      setSelectedMenus(menus);
+                      setSelectedGrants(grants);
+                    }}
+                  />
+                </Form.Item>
+              </>
             )}
             <Button type="primary" htmlType="submit" loading={busy}>
               {t("保存")}

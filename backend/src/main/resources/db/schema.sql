@@ -129,6 +129,12 @@ CREATE TABLE IF NOT EXISTS `console_role_grant` (
   PRIMARY KEY (`role_key`,`permission`),
   CONSTRAINT `console_role_grant_ibfk_1` FOREIGN KEY (`role_key`) REFERENCES `console_role` (`role_key`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS `console_role_menu` (
+  `role_key` varchar(32) NOT NULL,
+  `menu_key` varchar(48) NOT NULL,
+  PRIMARY KEY (`role_key`,`menu_key`),
+  CONSTRAINT `console_role_menu_ibfk_1` FOREIGN KEY (`role_key`) REFERENCES `console_role` (`role_key`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `console_user` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `username` varchar(120) NOT NULL,
@@ -140,10 +146,23 @@ CREATE TABLE IF NOT EXISTS `console_user` (
   `alert_popup` tinyint(1) NOT NULL DEFAULT '1',
   `alert_sound` tinyint(1) NOT NULL DEFAULT '0',
   `profile_revision` bigint NOT NULL DEFAULT '1',
+  `custom_access` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`),
   KEY `fk_console_user_role` (`role`),
   CONSTRAINT `fk_console_user_role` FOREIGN KEY (`role`) REFERENCES `console_role` (`role_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS `console_user_grant` (
+  `user_id` bigint NOT NULL,
+  `permission` varchar(40) NOT NULL,
+  PRIMARY KEY (`user_id`,`permission`),
+  CONSTRAINT `console_user_grant_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `console_user` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+CREATE TABLE IF NOT EXISTS `console_user_menu` (
+  `user_id` bigint NOT NULL,
+  `menu_key` varchar(48) NOT NULL,
+  PRIMARY KEY (`user_id`,`menu_key`),
+  CONSTRAINT `console_user_menu_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `console_user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `console_user_guard` (
   `id` int NOT NULL,
@@ -339,6 +358,9 @@ CREATE TABLE IF NOT EXISTS `risk_audit` (
   `actor` varchar(120) NOT NULL,
   `action` varchar(48) NOT NULL,
   `entity_id` varchar(120) NOT NULL,
+  `menu` varchar(64) NOT NULL DEFAULT '',
+  `feature` varchar(96) NOT NULL DEFAULT '',
+  `detail` varchar(1000) NOT NULL DEFAULT '',
   `created_at` timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `data_mode` varchar(8) NOT NULL DEFAULT 'DEMO',
   PRIMARY KEY (`id`),

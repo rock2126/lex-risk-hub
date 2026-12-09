@@ -76,6 +76,23 @@ public class ConsolePolicy {
             p.desktopNotify(),
             mode.name(),
             p.revision()));
-    audit.record(actor.getName(), "policy.update", 0L);
+    audit.record(
+        actor.getName(),
+        "policy.update",
+        0L,
+        "时区="
+            + p.timezone()
+            + "，刷新="
+            + p.refreshSec()
+            + "s，保留="
+            + p.retentionDays()
+            + "天，限流="
+            + p.stormLimitPerMin()
+            + "/min，网页推送="
+            + (p.frontendPush() ? "开" : "关")
+            + "，提示音="
+            + (p.sound() ? "开" : "关")
+            + "，桌面通知="
+            + (p.desktopNotify() ? "开" : "关"));
   }
 }

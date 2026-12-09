@@ -183,7 +183,13 @@ public class RoutingRules {
     audit.record(
         actor.getName(),
         deleted ? "routing.delete" : revision == 1 ? "routing.create" : "routing.update",
-        id);
+        id,
+        "A-Book 比例="
+            + rule.fractionA().multiply(BigDecimal.valueOf(100)).stripTrailingZeros().toPlainString()
+            + "%，优先级="
+            + rule.priority()
+            + "，启用="
+            + (Boolean.TRUE.equals(rule.enabled()) ? "是" : "否"));
   }
 
   @GetMapping("/preview")

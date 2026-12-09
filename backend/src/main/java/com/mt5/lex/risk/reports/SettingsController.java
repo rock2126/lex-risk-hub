@@ -97,7 +97,10 @@ public class SettingsController {
         },
         keys);
     audit.record(
-        actor.getName(), kind + ".create", Objects.requireNonNull(keys.getKey()).longValue());
+        actor.getName(),
+        kind + ".create",
+        Objects.requireNonNull(keys.getKey()).longValue(),
+        input.toString());
   }
 
   @PutMapping("/{id}")
@@ -118,7 +121,7 @@ public class SettingsController {
             kind,
             revision,
             mode.name()));
-    audit.record(actor.getName(), kind + ".update", id);
+    audit.record(actor.getName(), kind + ".update", id, input.toString());
   }
 
   @DeleteMapping("/{id}")
@@ -135,7 +138,7 @@ public class SettingsController {
             kind,
             revision,
             mode.name()));
-    audit.record(actor.getName(), kind + ".delete", id);
+    audit.record(actor.getName(), kind + ".delete", id, "删除配置 #" + id);
   }
 
   private void validate(String kind, ObjectNode config) {

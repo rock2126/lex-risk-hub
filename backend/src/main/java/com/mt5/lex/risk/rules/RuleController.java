@@ -87,7 +87,7 @@ public class RuleController {
   public Map<String, Long> create(@RequestBody ObjectNode input, Principal actor) {
     var value = validated(input);
     long id = RuleDefinition.insert(jdbc, value);
-    audit.record(actor.getName(), "rule.create", id);
+    audit.record(actor.getName(), "rule.create", id, describeRule(value));
     return Map.of("id", id, "revision", 1L);
   }
 
@@ -111,12 +111,18 @@ WHERE id=? AND revision=? AND source_id IN (SELECT id FROM risk_source WHERE mod
 """,
             args.toArray());
     checkRevision(changed);
-    audit.record(actor.getName(), "rule.update", id);
+    audit.record(actor.getName(), "rule.update", id, describeRule(value));
   }
 
   @DeleteMapping("/{id}")
   @Transactional
   public void delete(@PathVariable long id, @RequestParam long revision, Principal actor) {
+    var existing =
+        jdbc.queryForList(
+            "SELECT name,rule_type,source_id FROM risk_rule WHERE id=? AND source_id IN (SELECT id"
+                + " FROM risk_source WHERE mode=?)",
+            id,
+            mode.name());
     checkRevision(
         jdbc.update(
             "DELETE FROM risk_rule WHERE id=? AND revision=? AND source_id IN (SELECT id FROM"
@@ -124,7 +130,31 @@ WHERE id=? AND revision=? AND source_id IN (SELECT id FROM risk_source WHERE mod
             id,
             revision,
             mode.name()));
-    audit.record(actor.getName(), "rule.delete", id);
+    String detail =
+        existing.isEmpty()
+            ? ""
+            : "名称="
+                + existing.get(0).get("name")
+                + "，类型="
+                + existing.get(0).get("rule_type")
+                + "，数据源="
+                + existing.get(0).get("source_id");
+    audit.record(actor.getName(), "rule.delete", id, detail);
+  }
+
+  private static String describeRule(ObjectNode value) {
+    return "名称="
+        + value.path("name").asText("")
+        + "，数据源="
+        + value.path("dataSourceId").asLong()
+        + "，类型="
+        + value.path("type").asInt()
+        + "，状态="
+        + (value.path("enabled").asBoolean() ? "启用" : "停用")
+        + "，优先级="
+        + value.path("priority").asText("")
+        + "，参数="
+        + value.path("params");
   }
 
   private ObjectNode validated(ObjectNode input) {

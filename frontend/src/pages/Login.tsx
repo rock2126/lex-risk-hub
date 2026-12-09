@@ -10,6 +10,7 @@ export interface Session {
   name: string;
   editable: boolean;
   permissions: string[];
+  menus?: string[];
 }
 export default function Login({
   onLogin,

@@ -1,6 +1,7 @@
 package com.mt5.lex.risk.security;
 
 import jakarta.servlet.http.HttpSession;
+import java.util.List;
 import java.util.Map;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,16 +31,24 @@ public record SessionController(ConsoleUsers users) {
   Map<String, Object> session(Authentication auth) {
     boolean editable =
         auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    List<String> permissions =
+        auth.getAuthorities().stream()
+            .map(a -> a.getAuthority())
+            .filter(p -> !p.startsWith("ROLE_"))
+            .sorted()
+            .toList();
+    List<String> menus =
+        auth.getPrincipal() instanceof ConsoleIdentity identity
+            ? identity.menus()
+            : ConsoleMenu.defaultMenusForGrants(editable ? "ADMIN" : "CUSTOM", permissions);
     return Map.of(
         "name",
         auth.getName(),
         "editable",
         editable,
         "permissions",
-        auth.getAuthorities().stream()
-            .map(a -> a.getAuthority())
-            .filter(p -> !p.startsWith("ROLE_"))
-            .sorted()
-            .toList());
+        permissions,
+        "menus",
+        menus);
   }
 }

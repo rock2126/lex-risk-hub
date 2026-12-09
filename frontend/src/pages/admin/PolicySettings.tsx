@@ -6,7 +6,7 @@ import { Failure } from "../../components/Results";
 import { t } from "../../i18n/locale";
 
 import type { Policy } from "../../api/policy";
-export default function PolicySettings() {
+export default function PolicySettings({ editable = true }: { editable?: boolean }) {
   const policy = useResource<Policy>("/admin/policy");
   const [busy, setBusy] = useState(false);
   const { message } = App.useApp();
@@ -92,13 +92,13 @@ export default function PolicySettings() {
                 <Switch />
               </Form.Item>
             ))}
-            <Button type="primary" htmlType="submit" loading={busy}>
+            <Button type="primary" htmlType="submit" loading={busy} disabled={!editable}>
               {t("保存")}
             </Button>
           </Form>
         )
       )}
-      <NotificationChannels />
+      <NotificationChannels editable={editable} />
     </>
   );
 }

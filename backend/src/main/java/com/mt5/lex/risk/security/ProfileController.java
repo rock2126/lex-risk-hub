@@ -68,6 +68,15 @@ UPDATE console_user SET display_name=?,alert_popup=?,alert_sound=?,profile_revis
             user.id(),
             input.revision(),
             user.revision()));
-    audit.record(user.getUsername(), "user.profile", user.id());
+    audit.record(
+        user.getUsername(),
+        "user.profile",
+        user.id(),
+        "显示名="
+            + input.displayName().strip()
+            + "，弹窗="
+            + (input.alertPopup() ? "开" : "关")
+            + "，声音="
+            + (input.alertSound() ? "开" : "关"));
   }
 }

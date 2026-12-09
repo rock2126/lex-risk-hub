@@ -4,14 +4,16 @@ const permissions: Record<string, string> = {
   rules: "RULE_READ",
   alerts: "ALERT_READ",
   audit: "AUDIT_READ",
-  engine: "SOURCE_READ",
   sources: "SOURCE_READ",
   "group-profiles": "SETTING_READ",
   category: "SETTING_READ",
+  users: "USER_READ",
+  roles: "ROLE_READ",
+  settings: "POLICY_READ",
 };
 export function canOpen(session: Session, route: string) {
-  if (["users", "roles", "company", "email", "settings"].includes(route))
-    return session.editable;
   if (route === "profile" || route === "support") return true;
+  if (session.editable) return true;
+  if (session.menus && !session.menus.includes(route)) return false;
   return session.permissions.includes(permissions[route] ?? "REPORT_READ");
 }

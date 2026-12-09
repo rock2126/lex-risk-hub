@@ -203,7 +203,8 @@ WHERE data_mode=:mode AND rule_type IN (5,6,7,12)
                 + " target.revision=target.revision+1,target.decision_at=UTC_TIMESTAMP(6) WHERE"
                 + " target.status='pending'",
             args);
-    if (count > 0) audit.record(actor.getName(), "alert.bulk-viewed", 0L);
+    if (count > 0)
+      audit.record(actor.getName(), "alert.bulk-viewed", 0L, "批量标记 " + count + " 条待处理告警为已查看");
     return Map.of("updated", count);
   }
 
@@ -241,7 +242,10 @@ WHERE a.id=? AND a.revision=? AND a.data_mode=?
             id,
             decision.revision(),
             mode.name()));
-    audit.record(actor.getName(), "alert." + decision.status(), id);
+    String note =
+        decision.note() == null || decision.note().isBlank() ? "" : "，备注=" + decision.note().strip();
+    audit.record(
+        actor.getName(), "alert." + decision.status(), id, "状态=" + decision.status() + note);
   }
 
   private static ResponseStatusException bad(String message) {

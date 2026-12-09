@@ -2,7 +2,7 @@ package com.mt5.lex.risk.security;
 
 import com.mt5.lex.risk.AuditLog;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.*;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.env.Environment;
@@ -17,7 +17,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ConsoleUsers implements UserDetailsService, ApplicationRunner {
-  public record Summary(long id, String username, String role, boolean enabled, long revision) {}
+  public record Summary(
+      long id,
+      String username,
+      String role,
+      boolean enabled,
+      long revision,
+      boolean customAccess,
+      List<String> grants,
+      List<String> menus) {}
 
   private final JdbcTemplate jdbc;
   private final PasswordEncoder passwords;
@@ -51,19 +59,36 @@ public class ConsoleUsers implements UserDetailsService, ApplicationRunner {
     return jdbc
         .query(
             """
-SELECT u.id,u.username,u.password_hash,u.role,u.enabled,u.revision,
-  (SELECT GROUP_CONCAT(permission ORDER BY permission) FROM console_role_grant g WHERE g.role_key=u.role) AS permissions
+SELECT u.id,u.username,u.password_hash,u.role,u.enabled,u.revision,u.custom_access,
+  (SELECT GROUP_CONCAT(permission ORDER BY permission) FROM console_role_grant g WHERE g.role_key=u.role) AS role_permissions,
+  (SELECT GROUP_CONCAT(menu_key ORDER BY menu_key) FROM console_role_menu m WHERE m.role_key=u.role) AS role_menus,
+  (SELECT GROUP_CONCAT(permission ORDER BY permission) FROM console_user_grant ug WHERE ug.user_id=u.id) AS user_permissions,
+  (SELECT GROUP_CONCAT(menu_key ORDER BY menu_key) FROM console_user_menu um WHERE um.user_id=u.id) AS user_menus
 FROM console_user u WHERE u.username=?
 """,
-            (rs, i) ->
-                new ConsoleIdentity(
-                    rs.getLong("id"),
-                    rs.getString("username"),
-                    rs.getString("password_hash"),
-                    rs.getString("role"),
-                    rs.getBoolean("enabled"),
-                    rs.getLong("revision"),
-                    rs.getString("permissions")),
+            (rs, i) -> {
+              String role = rs.getString("role");
+              boolean custom = rs.getBoolean("custom_access") && !"ADMIN".equals(role);
+              List<String> effectiveGrants =
+                  custom
+                      ? splitCsv(rs.getString("user_permissions"))
+                      : ConsolePermission.grants(role, splitCsv(rs.getString("role_permissions")));
+              List<String> effectiveMenus =
+                  custom
+                      ? ConsoleMenu.resolveMenus(
+                          "CUSTOM", splitCsv(rs.getString("user_menus")), effectiveGrants)
+                      : ConsoleMenu.resolveMenus(
+                          role, splitCsv(rs.getString("role_menus")), effectiveGrants);
+              return new ConsoleIdentity(
+                  rs.getLong("id"),
+                  rs.getString("username"),
+                  rs.getString("password_hash"),
+                  role,
+                  rs.getBoolean("enabled"),
+                  rs.getLong("revision"),
+                  effectiveGrants,
+                  effectiveMenus);
+            },
             username)
         .stream()
         .findFirst()
@@ -81,47 +106,150 @@ FROM console_user u WHERE u.username=?
 
   public List<Summary> list() {
     return jdbc.query(
-        "SELECT id,username,role,enabled,revision FROM console_user ORDER BY username",
-        (rs, i) ->
-            new Summary(
-                rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getLong(5)));
+        """
+SELECT u.id,u.username,u.role,u.enabled,u.revision,u.custom_access,
+  (SELECT GROUP_CONCAT(permission ORDER BY permission) FROM console_role_grant g WHERE g.role_key=u.role) AS role_permissions,
+  (SELECT GROUP_CONCAT(menu_key ORDER BY menu_key) FROM console_role_menu m WHERE m.role_key=u.role) AS role_menus,
+  (SELECT GROUP_CONCAT(permission ORDER BY permission) FROM console_user_grant ug WHERE ug.user_id=u.id) AS user_permissions,
+  (SELECT GROUP_CONCAT(menu_key ORDER BY menu_key) FROM console_user_menu um WHERE um.user_id=u.id) AS user_menus
+FROM console_user u ORDER BY u.username
+""",
+        (rs, i) -> {
+          String role = rs.getString("role");
+          boolean custom = rs.getBoolean("custom_access") && !"ADMIN".equals(role);
+          List<String> effectiveGrants =
+              custom
+                  ? splitCsv(rs.getString("user_permissions"))
+                  : ConsolePermission.grants(role, splitCsv(rs.getString("role_permissions")));
+          List<String> effectiveMenus =
+              custom
+                  ? ConsoleMenu.resolveMenus(
+                      "CUSTOM", splitCsv(rs.getString("user_menus")), effectiveGrants)
+                  : ConsoleMenu.resolveMenus(
+                      role, splitCsv(rs.getString("role_menus")), effectiveGrants);
+          return new Summary(
+              rs.getLong("id"),
+              rs.getString("username"),
+              role,
+              rs.getBoolean("enabled"),
+              rs.getLong("revision"),
+              custom,
+              effectiveGrants,
+              effectiveMenus);
+        });
   }
 
   @Transactional
-  public void create(ConsoleIdentity actor, String username, String password, String role) {
-    authorizeManagement(actor);
+  public void create(
+      ConsoleIdentity actor,
+      String username,
+      String password,
+      String role,
+      Boolean customAccess,
+      Set<String> grants,
+      Set<String> menus) {
+    authorizeUserManagement(actor);
+    if ("ADMIN".equals(role) && !isAdmin(actor))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可分配管理员角色");
+    boolean useCustom = Boolean.TRUE.equals(customAccess) && !"ADMIN".equals(role);
+    Set<String> normalizedGrants = Set.of();
+    List<String> normalizedMenus = List.of();
+    if (useCustom) {
+      normalizedGrants = RoleController.normalizeGrants(grants, menus);
+      normalizedMenus = RoleController.normalizeMenus(menus, normalizedGrants);
+      validateCustomAccess(normalizedGrants, normalizedMenus);
+    }
     insert(username, password, role);
     long id =
         jdbc.queryForObject("SELECT id FROM console_user WHERE username=?", Long.class, username);
-    audit.record(actor.getUsername(), "user.create", id);
+    if (useCustom) {
+      jdbc.update("UPDATE console_user SET custom_access=TRUE WHERE id=?", id);
+      saveUserAccess(id, normalizedGrants, normalizedMenus);
+    }
+    String detail =
+        "用户名="
+            + username
+            + "，角色="
+            + role
+            + (useCustom
+                ? "，独立权限=启用，菜单=" + normalizedMenus.size() + "项，权限=" + String.join(",", normalizedGrants)
+                : "，继承角色权限");
+    audit.record(actor.getUsername(), "user.create", id, detail);
   }
 
   @Transactional
   public void updateAccess(
-      ConsoleIdentity actor, long id, String role, Boolean enabled, long revision) {
-    authorizeManagement(actor);
+      ConsoleIdentity actor,
+      long id,
+      String role,
+      Boolean enabled,
+      Boolean customAccess,
+      Set<String> grants,
+      Set<String> menus,
+      long revision) {
+    authorizeUserManagement(actor);
     if (role == null || enabled == null) throw bad("请选择角色和账号状态");
     requireRole(role);
+    if (!isAdmin(actor)) {
+      String existingRole =
+          jdbc.queryForObject("SELECT role FROM console_user WHERE id=?", String.class, id);
+      if ("ADMIN".equals(existingRole) || "ADMIN".equals(role))
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可修改管理员账号");
+    }
     if (actor.id() == id && (!enabled || !"ADMIN".equals(role))) throw bad("请使用另一位管理员账号修改自己的管理权限");
+    boolean useCustom = Boolean.TRUE.equals(customAccess) && !"ADMIN".equals(role);
+    Set<String> normalizedGrants = Set.of();
+    List<String> normalizedMenus = List.of();
+    if (useCustom) {
+      normalizedGrants = RoleController.normalizeGrants(grants, menus);
+      normalizedMenus = RoleController.normalizeMenus(menus, normalizedGrants);
+      validateCustomAccess(normalizedGrants, normalizedMenus);
+    }
     changed(
         jdbc.update(
-            "UPDATE console_user SET role=?,enabled=?,revision=revision+1 WHERE id=? AND"
-                + " revision=?",
+            "UPDATE console_user SET role=?,enabled=?,custom_access=?,revision=revision+1 WHERE"
+                + " id=? AND revision=?",
             role,
             enabled,
+            useCustom,
             id,
             revision));
+    jdbc.update("DELETE FROM console_user_grant WHERE user_id=?", id);
+    jdbc.update("DELETE FROM console_user_menu WHERE user_id=?", id);
+    if (useCustom) {
+      saveUserAccess(id, normalizedGrants, normalizedMenus);
+    }
     if (!role.equals("COMPANY_READER"))
       jdbc.update("DELETE FROM company_reader WHERE user_id=?", id);
-    audit.record(actor.getUsername(), "user.access", id);
+    String targetName =
+        jdbc.queryForObject("SELECT username FROM console_user WHERE id=?", String.class, id);
+    String detail =
+        "用户名="
+            + targetName
+            + "，角色="
+            + role
+            + "，状态="
+            + (enabled ? "启用" : "停用")
+            + (useCustom
+                ? "，独立权限=启用，菜单=" + normalizedMenus.size() + "项，权限=" + String.join(",", normalizedGrants)
+                : "，继承角色权限");
+    audit.record(actor.getUsername(), "user.access", id, detail);
   }
 
   @Transactional
   public void resetPassword(ConsoleIdentity actor, long id, long revision, String password) {
-    authorizeManagement(actor);
+    authorizeUserManagement(actor);
     if (id == actor.id()) throw bad("请通过修改密码更新自己的密码");
+    if (!isAdmin(actor)) {
+      String existingRole =
+          jdbc.queryForObject("SELECT role FROM console_user WHERE id=?", String.class, id);
+      if ("ADMIN".equals(existingRole))
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可重置管理员密码");
+    }
     replacePassword(id, revision, password);
-    audit.record(actor.getUsername(), "user.reset-password", id);
+    String targetName =
+        jdbc.queryForObject("SELECT username FROM console_user WHERE id=?", String.class, id);
+    audit.record(actor.getUsername(), "user.reset-password", id, "重置用户 " + targetName + " 的登录密码");
   }
 
   @Transactional
@@ -132,7 +260,7 @@ FROM console_user u WHERE u.username=?
     if (oldPassword == null || !passwords.matches(oldPassword, stored.getPassword()))
       throw bad("当前密码不正确");
     replacePassword(actor.id(), actor.revision(), newPassword);
-    audit.record(actor.getUsername(), "user.change-password", actor.id());
+    audit.record(actor.getUsername(), "user.change-password", actor.id(), "用户自行修改登录密码");
   }
 
   private void replacePassword(long id, long revision, String password) {
@@ -144,11 +272,59 @@ FROM console_user u WHERE u.username=?
             revision));
   }
 
+  private void saveUserAccess(long userId, Set<String> grants, List<String> menus) {
+    if (!grants.isEmpty()) {
+      jdbc.batchUpdate(
+          "INSERT INTO console_user_grant(user_id,permission) VALUES(?,?)",
+          grants.stream().sorted().map(g -> new Object[] {userId, g}).toList());
+    }
+    if (!menus.isEmpty()) {
+      jdbc.batchUpdate(
+          "INSERT INTO console_user_menu(user_id,menu_key) VALUES(?,?)",
+          menus.stream().sorted().map(m -> new Object[] {userId, m}).toList());
+    }
+  }
+
+  private static void validateCustomAccess(Set<String> grants, List<String> menus) {
+    if (!ConsolePermission.valid(grants) || !ConsoleMenu.validKeys(menus))
+      throw bad("用户可见菜单或读写编辑权限组合无效，写入/编辑权限须配套查看权限");
+  }
+
   void authorizeManagement(ConsoleIdentity actor) {
     lockUserChanges();
-    if (!current(actor)
-        || actor.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN")))
+    if (!current(actor) || !isAdmin(actor))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+  }
+
+  void authorizeUserManagement(ConsoleIdentity actor) {
+    lockUserChanges();
+    if (!current(actor)
+        || actor.getAuthorities().stream()
+            .noneMatch(
+                a ->
+                    a.getAuthority().equals("ROLE_ADMIN")
+                        || a.getAuthority().equals("USER_WRITE")))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+  }
+
+  void authorizeRoleManagement(ConsoleIdentity actor) {
+    lockUserChanges();
+    if (!current(actor)
+        || actor.getAuthorities().stream()
+            .noneMatch(
+                a ->
+                    a.getAuthority().equals("ROLE_ADMIN")
+                        || a.getAuthority().equals("ROLE_WRITE")))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+  }
+
+  private static boolean isAdmin(ConsoleIdentity actor) {
+    return actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+  }
+
+  private static List<String> splitCsv(String raw) {
+    if (raw == null || raw.isBlank()) return List.of();
+    return List.of(raw.split(","));
   }
 
   private void lockUserChanges() {

@@ -26,12 +26,27 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/session/csrf", "/api/session/login", "/error")
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/users", "/api/users/**")
+                    .hasAuthority("USER_READ")
+                    .requestMatchers("/api/users", "/api/users/**")
+                    .hasAuthority("USER_WRITE")
+                    .requestMatchers(HttpMethod.GET, "/api/roles", "/api/roles/**")
+                    .hasAnyAuthority("ROLE_READ", "USER_READ")
+                    .requestMatchers("/api/roles", "/api/roles/**")
+                    .hasAuthority("ROLE_WRITE")
                     .requestMatchers(
-                        "/api/admin/**",
-                        "/api/users",
-                        "/api/users/**",
-                        "/api/roles",
-                        "/api/roles/**")
+                        HttpMethod.GET,
+                        "/api/admin/policy",
+                        "/api/admin/channels",
+                        "/api/admin/channels/**",
+                        "/api/admin/mail-services")
+                    .hasAuthority("POLICY_READ")
+                    .requestMatchers(
+                        "/api/admin/policy",
+                        "/api/admin/channels",
+                        "/api/admin/channels/**")
+                    .hasAuthority("POLICY_WRITE")
+                    .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
                     .requestMatchers(
                         HttpMethod.GET,

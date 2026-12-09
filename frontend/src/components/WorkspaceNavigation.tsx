@@ -15,14 +15,11 @@ const areas = [
 type Area = (typeof areas)[number]["key"];
 const administration = new Set([
   "sources",
-  "engine",
   "profile",
   "support",
   "audit",
   "users",
   "roles",
-  "company",
-  "email",
   "settings",
 ]);
 export function areaFor(route: string): Area {

@@ -5,7 +5,6 @@ import {
   BankOutlined,
   BarChartOutlined,
   CalendarOutlined,
-  ClusterOutlined,
   ControlOutlined,
   DashboardOutlined,
   DatabaseOutlined,
@@ -16,7 +15,6 @@ import {
   HistoryOutlined,
   IdcardOutlined,
   KeyOutlined,
-  MailOutlined,
   ProfileOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
@@ -54,12 +52,9 @@ const icons = {
   category: ApartmentOutlined,
   "group-profiles": TeamOutlined,
   sources: DatabaseOutlined,
-  engine: ClusterOutlined,
   audit: AuditOutlined,
   users: TeamOutlined,
   roles: KeyOutlined,
-  company: BankOutlined,
-  email: MailOutlined,
   settings: SettingOutlined,
 };
 

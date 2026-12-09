@@ -18,7 +18,6 @@ import Roles from "./pages/Roles";
 import { canOpen } from "./api/access";
 import LiveAccount from "./pages/LiveAccount";
 import Profile from "./pages/Profile";
-import EngineStatus from "./pages/EngineStatus";
 import Support from "./pages/Support";
 import Login, { type Session } from "./pages/Login";
 import Users, { ChangePassword } from "./pages/Users";
@@ -69,8 +68,6 @@ import SymbolCategories from "./pages/SymbolCategories";
 import Sources from "./pages/Sources";
 import AlertNotifications from "./components/AlertNotifications";
 import Audit from "./pages/Audit";
-import Companies from "./pages/admin/Companies";
-import MailServices from "./pages/admin/MailServices";
 import PolicySettings from "./pages/admin/PolicySettings";
 
 type ThemePreference = "dark" | "light" | "system";
@@ -89,12 +86,9 @@ const sharedLiveRoutes = new Set([
   "dashboard",
   "hub-abadmin",
   "liquidity",
-  "engine",
   "group-profiles",
   "users",
   "roles",
-  "company",
-  "email",
   "settings",
 ]);
 function Shell({ session, logout }: { session: Session; logout: () => void }) {
@@ -113,6 +107,7 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
       account: "accounts",
       operlog: "audit",
       datasource: "sources",
+      engine: "sources",
     };
     const [path, search] = route.split("?");
     return (aliases[path] ?? path) + (search === undefined ? "" : "?" + search);
@@ -276,17 +271,15 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
           <Liquidity editable={session.permissions.includes("LP_WRITE")} />
         );
         break;
-      case "company":
-        page = <Companies />;
-        break;
-      case "email":
-        page = <MailServices />;
-        break;
       case "settings":
-        page = <PolicySettings />;
+        page = (
+          <PolicySettings
+            editable={session.permissions.includes("POLICY_WRITE")}
+          />
+        );
         break;
       case "roles":
-        page = <Roles />;
+        page = <Roles editable={session.permissions.includes("ROLE_WRITE")} />;
         break;
       case "dashboard":
         page = <Dashboard openAlerts={canOpen(session, "alerts")} />;
@@ -319,10 +312,11 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         );
         break;
       case "users":
-        page = session.editable ? (
-          <Users username={session.name} />
-        ) : (
-          <Alert message={t("没有执行权限")} type="warning" />
+        page = (
+          <Users
+            username={session.name}
+            editable={session.permissions.includes("USER_WRITE")}
+          />
         );
         break;
       case "profile":
@@ -330,9 +324,6 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         break;
       case "support":
         page = <Support routes={routes} />;
-        break;
-      case "engine":
-        page = <EngineStatus />;
         break;
       case "audit":
         page = <Audit />;

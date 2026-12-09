@@ -82,7 +82,15 @@ FROM liquidity_account WHERE data_mode=? AND removed=FALSE ORDER BY id
         input.netDeposit(),
         input.manualCurrent());
     audit.record(
-        actor.getName(), "lp.create", jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
+        actor.getName(),
+        "lp.create",
+        jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class),
+        "名称="
+            + input.label().strip()
+            + "，期初="
+            + input.beginning()
+            + "，净入金="
+            + input.netDeposit());
   }
 
   @PutMapping("/{id}")
@@ -102,7 +110,16 @@ WHERE id=? AND data_mode=? AND revision=? AND removed=FALSE
             id,
             mode.name(),
             input.revision()));
-    audit.record(actor.getName(), "lp.update", id);
+    audit.record(
+        actor.getName(),
+        "lp.update",
+        id,
+        "名称="
+            + input.label().strip()
+            + "，期初="
+            + input.beginning()
+            + "，净入金="
+            + input.netDeposit());
   }
 
   @DeleteMapping("/{id}")
@@ -117,7 +134,7 @@ WHERE id=? AND data_mode=? AND revision=? AND removed=FALSE
             id,
             mode.name(),
             revision));
-    audit.record(actor.getName(), "lp.remove", id);
+    audit.record(actor.getName(), "lp.remove", id, "删除 LP 账户 #" + id);
   }
 
   private static void validate(Change in) {
