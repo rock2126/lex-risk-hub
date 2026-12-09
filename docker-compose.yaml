@@ -26,6 +26,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       LEX_SESSION_COOKIE: ${LEX_SESSION_COOKIE:-LEX_RISK_SESSION}
       LEX_JDBC_URL: ${LEX_JDBC_URL:-jdbc:mysql://db:3306/${LEX_MYSQL_DATABASE:-lex_risk}?connectionTimeZone=UTC&rewriteBatchedStatements=true}
