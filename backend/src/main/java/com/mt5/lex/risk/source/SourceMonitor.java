@@ -82,7 +82,7 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
                 + " managerEndpoint,m.server_address AS serverAddress,m.server_zone AS"
                 + " serverZone,CASE WHEN m.source_id IS NOT NULL THEN m.server_name WHEN"
                 + " s.intake='mt5-quotes' THEN SUBSTRING_INDEX(s.name,' · ',-1)"
-                + " WHEN s.id=103 AND s.mode='LIVE' AND s.intake='managed' THEN 'mt5 backup server' END AS serverName,"
+                + " WHEN s.id=103 AND s.mode='LIVE' AND s.intake='managed' THEN 'Backup Server' END AS serverName,"
                 + " (SELECT COUNT(*) FROM risk_rule r WHERE r.source_id=s.id) AS ruleCount, (SELECT"
                 + " COUNT(*) FROM retained_risk_alert a WHERE a.source_id=s.id) AS"
                 + " alertCount,last_success_at AS lastSuccessAt,last_error AS"

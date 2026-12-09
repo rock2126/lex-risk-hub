@@ -588,3 +588,34 @@ h3 {
 .workspace-version { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 4px; }
 .workspace-version i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .workspace-version i[data-online="true"] { background: #27c494; }
+
+.source-quote-summary.ant-btn { height: auto; padding-inline: 0; white-space: nowrap; }
+.source-quote-list {
+  width: min(440px, calc(100vw - 48px));
+  max-height: min(340px, calc(100vh - 120px));
+  overflow: auto;
+  color: var(--text);
+}
+.source-quote-row {
+  display: grid;
+  grid-template-columns: minmax(76px, 0.7fr) minmax(0, 1.8fr);
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+}
+.source-quote-row + .source-quote-row { border-top: 1px solid var(--line); }
+.source-quote-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 600;
+}
+.source-quote-symbol,
+.source-quote-value { white-space: nowrap; }
+.source-quote-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

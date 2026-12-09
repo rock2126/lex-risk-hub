@@ -1,4 +1,14 @@
-import { App, Button, Form, Input, InputNumber, Modal, Switch, Table } from "antd";
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popover,
+  Switch,
+  Table,
+} from "antd";
 import { useEffect, useState } from "react";
 import { dataMode } from "../api/mode";
 import { get, messageOf, useResource, write } from "../api/client";
@@ -217,22 +227,62 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                       const feed = s.quoteFeed;
                       if (!feed) return "—";
                       return (
-                        <details>
-                          <summary>
+                        <Popover
+                          trigger="click"
+                          placement="bottomLeft"
+                          content={
+                            <div
+                              className="source-quote-list"
+                              role="table"
+                              aria-label={t("行情订阅明细")}
+                            >
+                              <div
+                                className="source-quote-row source-quote-heading"
+                                role="row"
+                              >
+                                <span role="columnheader">{t("品种")}</span>
+                                <span role="columnheader">
+                                  {t("最近报价（UTC）")}
+                                </span>
+                              </div>
+                              {feed.symbols.map((row) => (
+                                <div
+                                  className="source-quote-row"
+                                  role="row"
+                                  key={row.symbol}
+                                >
+                                  <strong
+                                    className="source-quote-symbol"
+                                    role="cell"
+                                  >
+                                    {row.symbol}
+                                  </strong>
+                                  <span
+                                    className="source-quote-value"
+                                    role="cell"
+                                  >
+                                    {row.state === "UNAVAILABLE"
+                                      ? t("终端不支持")
+                                      : row.lastTickMs
+                                        ? new Date(
+                                            row.lastTickMs,
+                                          ).toISOString()
+                                        : t("等待首笔报价")}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          }
+                        >
+                          <Button
+                            type="link"
+                            size="small"
+                            className="source-quote-summary"
+                          >
                             {feed.state} · {feed.subscribed} /{" "}
                             {feed.symbols.length}
-                          </summary>
-                          {feed.symbols.map((row) => (
-                            <div key={row.symbol}>
-                              {row.symbol} ·{" "}
-                              {row.state === "UNAVAILABLE"
-                                ? t("终端不支持")
-                                : row.lastTickMs
-                                  ? new Date(row.lastTickMs).toISOString()
-                                  : t("等待首笔报价")}
-                            </div>
-                          ))}
-                        </details>
+                          </Button>
+                        </Popover>
                       );
                     },
                   },

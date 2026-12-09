@@ -39,7 +39,7 @@ INSERT INTO `demo_attribution_record` (`kind`, `record_id`, `revision`, `definit
 
 INSERT INTO `demo_attribution_record` (`kind`, `record_id`, `revision`, `definition`, `deleted`) VALUES ('logs',1007,1,'{\"id\": 1007, \"note\": \"VIP groups → 30% A (hybrid)\", \"login\": null, \"server\": null, \"source\": \"manual\", \"eventId\": null, \"closedAt\": null, \"closedBy\": null, \"createdAt\": \"2026-10-05 05:26:45\", \"createdBy\": \"admin\", \"fractionA\": 0.3, \"effectiveTo\": null, \"groupPattern\": \"*\\\\VIP\", \"effectiveFrom\": \"2026-10-05 05:26:45\", \"symbolPattern\": null, \"securityPattern\": null}',0) ON DUPLICATE KEY UPDATE `record_id`=`demo_attribution_record`.`record_id`;
 
-INSERT INTO risk_source(id,name,platform,mode,intake,active) VALUES (103,'MT5 快照','MT5','LIVE','managed',1) ON DUPLICATE KEY UPDATE id=risk_source.id;
+INSERT INTO risk_source(id,name,platform,mode,intake,active) VALUES (103,'MT5 DB Snapshot','MT5','LIVE','managed',1) ON DUPLICATE KEY UPDATE name=IF(risk_source.name='MT5 快照',VALUES(name),risk_source.name),id=risk_source.id;
 
 INSERT INTO alert_channel(data_mode,channel) VALUES ('DEMO','email') ON DUPLICATE KEY UPDATE channel=alert_channel.channel;
 
