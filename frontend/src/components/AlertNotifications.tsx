@@ -7,6 +7,7 @@ import { App } from "antd";
 import { useEffect, useState, useRef } from "react";
 
 const alarm = new URL("../assets/alarm.wav", import.meta.url).href;
+const currentAlertKey = "current-risk-alert";
 
 export default function AlertNotifications() {
   const [connection, setConnection] = useState<
@@ -19,6 +20,8 @@ export default function AlertNotifications() {
     currentPolicy.current = policy;
   }, [policy]);
   const preference = useRef(profile.data);
+  const alertAudio = useRef<HTMLAudioElement | null>(null);
+  const desktopAlert = useRef<Notification | null>(null);
   useEffect(() => {
     preference.current = profile.data;
   }, [profile.data]);
@@ -33,6 +36,13 @@ export default function AlertNotifications() {
     let retry: number | undefined;
     let delay = 1000;
     let lastId = "";
+    function dismissCurrentAlert() {
+      notification.destroy(currentAlertKey);
+      alertAudio.current?.pause();
+      alertAudio.current = null;
+      desktopAlert.current?.close();
+      desktopAlert.current = null;
+    }
     function connect() {
       const url = new URL(apiUrl("/alerts/stream"), window.location.origin);
       if (lastId) url.searchParams.set("afterId", lastId);
@@ -70,6 +80,7 @@ export default function AlertNotifications() {
       if (recent.length >= config.stormLimitPerMin) return;
       recent.push(now);
       const href = "/alerts?status=&alertId=" + alert.id;
+      dismissCurrentAlert();
       if (
         config.desktopNotify &&
         preference.current?.alertPopup &&
@@ -80,25 +91,33 @@ export default function AlertNotifications() {
         const desktop = new Notification(t("风控告警"), {
           body: alert.summary,
           icon: "/brand/lex-icon.png",
-          tag: "lex-" + alert.id,
+          tag: currentAlertKey,
         });
+        desktopAlert.current = desktop;
         desktop.onclick = () => {
           window.focus();
           location.hash = href;
           desktop.close();
         };
+        desktop.onclose = () => {
+          if (desktopAlert.current === desktop) desktopAlert.current = null;
+        };
       }
-      if (config.sound && preference.current?.alertSound)
-        void new Audio(alarm).play().catch(() => {
+      if (config.sound && preference.current?.alertSound) {
+        const audio = new Audio(alarm);
+        alertAudio.current = audio;
+        void audio.play().catch(() => {
+          if (alertAudio.current === audio) alertAudio.current = null;
           /* Browsers require a prior user gesture for audio. */
         });
+      }
       if (preference.current?.alertPopup)
         notification.open({
-          key: String(alert.id),
+          key: currentAlertKey,
           message: t("风控告警"),
           description: alert.summary,
           placement: "bottomRight",
-          duration: 6,
+          duration: 5,
           showProgress: true,
           pauseOnHover: false,
           onClick: () => {
@@ -111,6 +130,7 @@ export default function AlertNotifications() {
       window.clearTimeout(retry);
       stream.onerror = null;
       stream.close();
+      dismissCurrentAlert();
     };
   }, [notification]);
   const online = connection === "online";
