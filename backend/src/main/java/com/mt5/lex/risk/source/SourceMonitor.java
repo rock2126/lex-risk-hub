@@ -51,8 +51,8 @@ FROM report_row WHERE dataset='hub-risk' AND section_name='risk-status' ORDER BY
     long graceSeconds = Math.max(60, 3 * pollMillis / 1000);
     return jdbc.queryForList(
         """
-SELECT CASE WHEN m.source_id IS NOT NULL THEN m.server_name
-  WHEN s.id=103 AND s.mode='LIVE' AND s.intake='managed' THEN 'mt5 backup server'
+SELECT s.name AS sourceName, CASE WHEN m.source_id IS NOT NULL THEN m.server_name
+  WHEN s.id=103 AND s.mode='LIVE' AND s.intake='managed' THEN 'Backup Server'
   ELSE s.name END AS name,
   COALESCE(s.last_error IS NULL
   AND s.last_success_at >= UTC_TIMESTAMP(3)-INTERVAL ? SECOND, FALSE) AS connected

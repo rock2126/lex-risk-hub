@@ -62,7 +62,7 @@ export function ServerCards({ rows }: { rows: Row[] }) {
         return (
           <article key={String(row.server)}>
             <h3>
-              {String(row.server)}
+              <span translate="no">{String(row.serverName ?? row.server)}</span>
               {row.connected != null && (
                 <i
                   role="img"

@@ -81,7 +81,7 @@ export function useLiveLedger({
   );
   const lp = useResource<LiquidityAccount[]>(risk ? "/liquidity" : null);
   const connections = useResource<
-    { name: string; connected: number | boolean }[]
+    { name: string; sourceName: string; connected: number | boolean }[]
   >(risk ? "/sources/connections" : null);
   const exceptions = useResource<Row[]>(
     risk && alerts ? "/alerts/risk-exceptions" : null,

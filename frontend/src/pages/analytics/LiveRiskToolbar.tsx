@@ -108,7 +108,7 @@ export function LiveRiskToolbar({
       <div className="risk-servers">
         <strong>{t("服务器状态")}</strong>
         {data.connections
-          .filter((s) => !server || s.name === server)
+          .filter((s) => !server || s.sourceName === server || s.name === server)
           .map((s) => (
             <span key={s.name}>
               <i

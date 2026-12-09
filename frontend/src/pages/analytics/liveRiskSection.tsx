@@ -46,6 +46,7 @@ export function riskSection({
   } = data;
   const { table, chart, metricTotals } = view;
   const byServer = grouped(accountBalances, ["server"], accountFields);
+  const connections = new Map(data.connections.map((s) => [s.sourceName, s]));
   const todayTrades = trades.filter((r) => r.period === today);
   const todayCash = data.cashFlows.filter((r) => r.period === today);
   const trend = days.filter(
@@ -206,8 +207,8 @@ export function riskSection({
         <ServerCards
           rows={byServer.map((r) => ({
             ...r,
-            connected: data.connections.find((s) => s.name === r.server)
-              ?.connected,
+            serverName: connections.get(String(r.server))?.name,
+            connected: connections.get(String(r.server))?.connected,
             equity: r.equityUsd,
             balance: r.balanceUsd,
             margin: r.marginUsd,

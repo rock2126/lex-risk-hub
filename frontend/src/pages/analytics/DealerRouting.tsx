@@ -235,7 +235,7 @@ function ReconView({ today }: { today: string }) {
   const attributionRows = useResource<Row[]>(live ? null : base + "ab-daily");
   const [submitted, setQ] = useState<string[]>(),
     [edit, setDraft] = useState<string[]>();
-  const q = submitted ?? [shortDate(today, 30), today],
+  const q = submitted ?? [shortDate(today, 29), today],
     draft = edit ?? q;
   const sliced = (rows: Row[]) =>
     rows.filter(
@@ -292,7 +292,7 @@ function ReconView({ today }: { today: string }) {
             <Button
               key={n}
               onClick={() => {
-                const v = [shortDate(today, n), today];
+                const v = [shortDate(today, n - 1), today];
                 setDraft(v);
                 query(v);
               }}
