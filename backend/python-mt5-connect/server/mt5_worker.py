@@ -670,7 +670,7 @@ def run_spike_selftest() -> dict:
 
     host = os.environ.get("MT5_ACCESS_SERVER", "localhost")
     port = int(os.environ.get("MT5_PORT", 443))
-    login = int(os.environ.get("MANAGER_LOGIN", "0"))
+    login = int(os.environ.get("MANAGER_LOGIN") or 0)
     password = os.environ.get("MANAGER_PASSWORD", "")
 
     t0 = time.time()

@@ -192,6 +192,10 @@ MT5_POOL_MAX_CONNECTIONS: "20"  # 最大连接数
 
 ## CI/CD 流程
 
+MT5 凭据从 `metatrader-api` 命名空间注入。开发环境按顺序读取 `mt5-manager-defaults-dev`（ConfigMap）和 `mt5-manager-credentials-dev`（Secret），生产环境使用相同名称的 `-prod` 后缀。同名字段以 Secret 为准，缺少 Secret 或其中某个字段时使用 ConfigMap 中的默认值。两者均可省略；没有有效账号和密码时无法连接 MT5。
+
+所需字段见 [凭据模板](mt5-credentials.env.example)。ConfigMap 适合存账号等非敏感默认值；生产密码应放在 Secret 中。可将模板复制到仓库外，填入轮换后的凭据，再执行 `kubectl -n metatrader-api create secret generic mt5-manager-credentials-prod --from-env-file=/private/path/mt5.env`。更新凭据后重新启动对应 Deployment，使新的环境变量生效。
+
 推送到 `develop`/`main` 分支时自动触发：
 
 ```

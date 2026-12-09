@@ -44,6 +44,10 @@ spec:
             {{- if .Values.lifecycle }}
             {{- toYaml .Values.lifecycle | nindent 12 }}
             {{- end }}
+          {{- with .Values.credentialEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           env:
             {{- if .Values.baseEnvironments }}
             {{- toYaml .Values.baseEnvironments | nindent 12 }}

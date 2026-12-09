@@ -15,6 +15,14 @@ resources:
     cpu: "200m"
     memory: 500Mi
 
+credentialEnvFrom:
+  - configMapRef:
+      name: mt5-manager-defaults-prod
+      optional: true
+  - secretRef:
+      name: mt5-manager-credentials-prod
+      optional: true
+
 baseEnvironments:
 # gRPC
 - name: GRPC_PORT
@@ -32,14 +40,6 @@ baseEnvironments:
 - name: MT5_ACCESS_SERVER
   # value: "access.mt5.decodefx.org"
   value: "18.168.121.195"
-- name: MANAGER_LOGIN
-  value: ""
-- name: MANAGER_PASSWORD
-  value: ""
-- name: ADMIN_LOGIN
-  value: ""
-- name: ADMIN_PASSWORD
-  value: ""
 
 # 连接池公共参数（各服务的 MIN/MAX 由 services/*.yaml 控制）
 - name: USE_CONNECTION_POOL

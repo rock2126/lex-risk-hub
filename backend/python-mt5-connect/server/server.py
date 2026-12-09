@@ -62,12 +62,12 @@ if ":" in _mt5_server:
 else:
     MANAGER_HOST = _mt5_server
     MANAGER_PORT = int(os.environ.get("MT5_PORT", 443))
-MANAGER_LOGIN = int(os.environ.get("MANAGER_LOGIN", "0"))
+MANAGER_LOGIN = int(os.environ.get("MANAGER_LOGIN") or 0)
 MANAGER_PASS = os.environ.get("MANAGER_PASSWORD", "")
 
 # Admin API 账户（用于品种管理等，需要 Admin 权限）
 # 如果未设置，默认使用 Manager 账户（但这可能权限不足）
-ADMIN_LOGIN = int(os.environ.get("ADMIN_LOGIN", os.environ.get("MANAGER_LOGIN", "0")))
+ADMIN_LOGIN = int(os.environ.get("ADMIN_LOGIN") or MANAGER_LOGIN)
 ADMIN_PASS = os.environ.get("ADMIN_PASSWORD", os.environ.get("MANAGER_PASSWORD", ""))
 
 # 服务模式: all / trade / balance / query / admin / async / notification / quotes / monitoring / config / reports

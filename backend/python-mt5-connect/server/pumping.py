@@ -787,7 +787,7 @@ class PumpingManager:
             server = f"{server}:{port}"
         
         # 登录凭据
-        login = int(os.environ.get("MANAGER_LOGIN", "0"))
+        login = int(os.environ.get("MANAGER_LOGIN") or 0)
         password = os.environ.get("MANAGER_PASSWORD", "")
         
         # 监控品种

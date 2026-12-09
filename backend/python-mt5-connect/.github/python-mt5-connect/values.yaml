@@ -243,6 +243,7 @@ teleportLabels:
 # deployment template 会先渲染 baseEnvironments，再渲染 environments
 # 两个 list 中的 key 不应重叠，避免 Kubernetes 报 duplicate env var
 baseEnvironments: []
+credentialEnvFrom: []
 
 # 服务级环境变量（由 services/*.yaml 提供）
 environments:

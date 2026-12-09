@@ -7,6 +7,14 @@ serviceAnnotations:
   teleport.dev/port: "9001"
   teleport.dev/protocol: tcp
 
+credentialEnvFrom:
+  - configMapRef:
+      name: mt5-manager-defaults-dev
+      optional: true
+  - secretRef:
+      name: mt5-manager-credentials-dev
+      optional: true
+
 baseEnvironments:
 # gRPC
 - name: GRPC_PORT
@@ -23,14 +31,6 @@ baseEnvironments:
 # MT5 连接配置
 - name: MT5_ACCESS_SERVER
   value: "8.222.207.207"
-- name: MANAGER_LOGIN
-  value: ""
-- name: MANAGER_PASSWORD
-  value: ""
-- name: ADMIN_LOGIN
-  value: ""
-- name: ADMIN_PASSWORD
-  value: ""
 
 # 连接池公共参数（各服务的 MIN/MAX 由 services/*.yaml 控制）
 - name: USE_CONNECTION_POOL
