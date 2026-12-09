@@ -4,6 +4,7 @@ import { App, Button, Form, Input, InputNumber, Spin, Switch } from "antd";
 import { useResource, write, messageOf } from "../../api/client";
 import { Failure } from "../../components/Results";
 import { t } from "../../i18n/locale";
+import "./policySettings.css";
 
 import type { Policy } from "../../api/policy";
 export default function PolicySettings({ editable = true }: { editable?: boolean }) {
@@ -76,22 +77,25 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
               </Form.Item>
             </div>
             <h2>{t("通知")}</h2>
-            {(
-              [
-                ["frontendPush", "网页推送"],
-                ["sound", "提示音"],
-                ["desktopNotify", "桌面通知"],
-              ] as const
-            ).map(([key, label]) => (
-              <Form.Item
-                key={key}
-                name={key}
-                label={t(label)}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-            ))}
+            <div className="policy-notification-settings">
+              {(
+                [
+                  ["frontendPush", "网页推送"],
+                  ["sound", "提示音"],
+                  ["desktopNotify", "桌面通知"],
+                ] as const
+              ).map(([key, label]) => {
+                const labelId = `policy-notification-${key}`;
+                return (
+                  <div className="policy-notification-setting" key={key}>
+                    <span id={labelId}>{t(label)}</span>
+                    <Form.Item name={key} valuePropName="checked" noStyle>
+                      <Switch aria-labelledby={labelId} />
+                    </Form.Item>
+                  </div>
+                );
+              })}
+            </div>
             <Button type="primary" htmlType="submit" loading={busy} disabled={!editable}>
               {t("保存")}
             </Button>

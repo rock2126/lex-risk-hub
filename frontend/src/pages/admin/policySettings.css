@@ -1,0 +1,21 @@
+.policy-notification-settings {
+  margin-bottom: 16px;
+}
+
+.policy-notification-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.policy-notification-setting:last-child {
+  border-bottom: 0;
+}
+
+.policy-notification-setting > span {
+  color: var(--text);
+}
