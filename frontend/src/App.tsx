@@ -338,7 +338,7 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         page = <Audit />;
         break;
       case "sources":
-        page = <Sources editable={session.editable} />;
+        page = <Sources />;
         break;
       case "category":
         page = (

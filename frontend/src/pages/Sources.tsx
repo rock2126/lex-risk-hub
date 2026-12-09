@@ -7,10 +7,8 @@ import type { Page, Row, Source } from "../api/types";
 import { Failure, ResultTable } from "../components/Results";
 
 import SourceStatus from "../components/SourceStatus";
-import SourceEditor from "./SourceEditor";
 
-export default function Sources({ editable }: { editable: boolean }) {
-  const [editor, setEditor] = useState<{ source?: Source }>();
+export default function Sources() {
   const sources = useResource<(Source & { configured: boolean })[]>("/sources");
   const demo = dataMode() === "demo";
   const [search, setSearch] = useState("");
@@ -89,22 +87,6 @@ export default function Sources({ editable }: { editable: boolean }) {
             { title: t("规则"), dataIndex: "ruleCount" },
             { title: t("告警"), dataIndex: "alertCount" },
             { title: t("状态"), render: (_, s) => <SourceStatus source={s} /> },
-            ...(editable
-              ? [
-                  {
-                    title: t("操作"),
-                    key: "actions",
-                    render: (_: unknown, s: Source) => (
-                      <Button
-                        size="small"
-                        onClick={() => setEditor({ source: s })}
-                      >
-                        {t("编辑")}
-                      </Button>
-                    ),
-                  },
-                ]
-              : []),
           ]}
         />
         <div className="table-toolbar">
@@ -161,18 +143,6 @@ export default function Sources({ editable }: { editable: boolean }) {
           </>
         )}
       </div>
-      {editor && (
-        <SourceEditor
-          source={editor.source}
-          close={() => setEditor(undefined)}
-          saved={(source) => {
-            setId(source);
-            setPage(1);
-            setEditor(undefined);
-            sources.reload();
-          }}
-        />
-      )}
     </>
   );
 }
