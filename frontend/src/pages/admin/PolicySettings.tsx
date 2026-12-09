@@ -28,7 +28,7 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
     }
   }
   return (
-    <>
+    <div className="policy-settings-page">
       <div className="console-heading">
         <h1>{t("全局设置")}</h1>
       </div>
@@ -39,7 +39,7 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
         policy.data && (
           <Form
             key={policy.data.revision}
-            className="panel"
+            className="panel policy-settings-form"
             layout="vertical"
             initialValues={policy.data}
             onFinish={save}
@@ -103,6 +103,6 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
         )
       )}
       <NotificationChannels editable={editable} />
-    </>
+    </div>
   );
 }
