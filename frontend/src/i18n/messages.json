@@ -183,7 +183,7 @@
   "入金金额，按该组别的账户币种原值比较、不做汇率换算（美分账户已按 1/100 折算）；一条规则建议只圈同币种的组；填 0 表示不监控入金。": "Deposit amount, compared against the RAW amount in the group own account currency - no FX conversion (a cent account is scaled by 1/100 first). Scope one rule to groups that share a currency. 0 = do not monitor deposits.",
   "入金阈值": "Deposit Threshold",
   "全局视图": "Global view",
-  "全局设置": "Global settings",
+  "功能开关": "Feature switches",
   "设置": "Settings",
   "全部服务器 · USD": "All servers · USD",
   "全部": "All",

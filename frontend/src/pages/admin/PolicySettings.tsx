@@ -30,7 +30,7 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
   return (
     <div className="policy-settings-page">
       <div className="console-heading">
-        <h1>{t("全局设置")}</h1>
+        <h1>{t("功能开关")}</h1>
       </div>
       <Failure error={policy.error} retry={policy.reload} />
       {policy.loading ? (

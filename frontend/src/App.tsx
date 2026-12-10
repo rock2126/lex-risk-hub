@@ -183,15 +183,16 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
   const activeGroups = navigation
     .map((g) => ({
       ...g,
-      title: route === "settings" ? t("设置") : g.title,
-      items: g.items.filter(
-        ([key]) =>
-          route === "settings"
-            ? key === "settings"
-            : key !== "settings" && areaFor(key) === areaFor(route),
-      ),
+      items: g.items.filter(([key]) => areaFor(key) === areaFor(route)),
     }))
     .filter((g) => g.items.length);
+  // Settings and Help share one workspace, so show them under a single heading.
+  if (areaFor(route) === "settings" && activeGroups.length > 1) {
+    activeGroups.splice(0, activeGroups.length, {
+      title: t("设置"),
+      items: activeGroups.flatMap((g) => g.items),
+    });
+  }
   const menu = (
     <>
       <div className="brand">

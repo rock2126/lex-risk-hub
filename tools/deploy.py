@@ -16,7 +16,7 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
+LOCK = ROOT / "deploy.lock"
 BUNDLE = ROOT / "fixtures/bundle"
 PASSWORDS = (
     "LEX_DB_ROOT_PASSWORD",
@@ -118,9 +118,8 @@ def main():
         raise SystemExit("Install Docker Engine with Compose v2, then run make deploy")
     subprocess.run(["docker", "compose", "version"], check=True)
     verify_bundle()
-    DATA.mkdir(exist_ok=True, mode=0o700)
     creds = ROOT / ".env"
-    with (DATA / "deploy.lock").open("a") as lock:
+    with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ensure_credentials(creds)
         compose = ["docker", "compose", "--env-file", str(creds)]

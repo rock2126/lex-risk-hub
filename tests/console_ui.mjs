@@ -212,30 +212,32 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     const tabs = page.locator("header .workspace-tabs");
     assert.equal(
       await tabs.locator("a > .anticon[aria-hidden=true]:first-child").count(),
-      5,
+      4,
     );
-    const settings = tabs.getByRole("link", { name: "全局设置", exact: true });
+    const settings = tabs.getByRole("link", { name: "设置", exact: true });
     await settings.click();
     await page
-      .getByRole("heading", { name: "全局设置", exact: true })
+      .getByRole("heading", { name: "功能开关", exact: true })
       .waitFor();
     assert.deepEqual(
       await tabs.locator('[aria-current="page"]').allTextContents(),
-      ["全局设置"],
+      ["设置"],
     );
     assert.equal(
       await page
         .locator("aside")
-        .getByRole("menuitem", { name: "全局设置", exact: true })
+        .getByRole("menuitem", { name: "功能开关", exact: true })
         .count(),
-      0,
+      1,
     );
-    const help = tabs.getByRole("link", { name: "帮助", exact: true });
+    const help = page
+      .locator("aside")
+      .getByRole("menuitem", { name: "帮助", exact: true });
     await help.click();
     await page.getByRole("heading", { name: "帮助", exact: true }).waitFor();
     assert.equal(
       await tabs.locator('[aria-current="page"]').innerText(),
-      "帮助",
+      "设置",
     );
     await tabs.getByRole("link", { name: "平台管理", exact: true }).click();
     assert.equal(
@@ -435,13 +437,12 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       assert.deepEqual(
         await tabs.getByRole("link").allTextContents(),
         language === "zh"
-          ? ["交易运营", "风险监控", "平台管理", "全局设置", "帮助"]
+          ? ["交易运营", "风险监控", "平台管理", "设置"]
           : [
               "Trading Operations",
               "Risk monitoring",
               "Administration",
-              "Global settings",
-              "Help",
+              "Settings",
             ],
       );
       const heading = await page.locator("main h1").innerText();

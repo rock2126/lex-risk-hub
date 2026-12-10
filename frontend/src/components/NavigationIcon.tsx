@@ -16,8 +16,8 @@ import {
   IdcardOutlined,
   KeyOutlined,
   ProfileOutlined,
+  QuestionCircleOutlined,
   SafetyCertificateOutlined,
-  SettingOutlined,
   SlidersOutlined,
   SwapOutlined,
   TeamOutlined,
@@ -55,7 +55,8 @@ const icons = {
   audit: AuditOutlined,
   users: TeamOutlined,
   roles: KeyOutlined,
-  settings: SettingOutlined,
+  settings: ControlOutlined,
+  support: QuestionCircleOutlined,
 };
 
 export function NavigationIcon({ route }: { route: string }) {

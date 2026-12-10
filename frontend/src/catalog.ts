@@ -53,7 +53,7 @@ export const groups = [
       ["users", t("用户管理")],
       ["roles", t("角色权限")],
       ["audit", t("操作审计")],
-      ["settings", t("全局设置")],
+      ["settings", t("功能开关")],
     ],
   },
   { title: t("支持"), items: [["support", t("帮助")]] },

@@ -134,13 +134,13 @@ public record AuditLog(JdbcTemplate jdbc, DataMode mode) {
       };
     }
     if (action.equals("policy.update")) {
-      return new Description("全局设置", "更新系统运行与通知策略");
+      return new Description("功能开关", "更新系统运行与通知策略");
     }
     if (action.startsWith("channel.update.")) {
-      return new Description("全局设置", "更新通知渠道（" + action.substring("channel.update.".length()) + "）");
+      return new Description("功能开关", "更新通知渠道（" + action.substring("channel.update.".length()) + "）");
     }
     if (action.startsWith("smtp.")) {
-      return new Description("全局设置", "邮件服务配置（" + action + "）");
+      return new Description("功能开关", "邮件服务配置（" + action + "）");
     }
     if (action.startsWith("company.")) {
       return new Description("用户管理", "公司配置变更（" + action + "）");

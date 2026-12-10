@@ -24,8 +24,8 @@ public enum ConsolePermission {
   USER_WRITE("用户管理 · 创建/编辑"),
   ROLE_READ("角色权限 · 查看"),
   ROLE_WRITE("角色权限 · 创建/编辑/删除"),
-  POLICY_READ("全局设置 · 查看"),
-  POLICY_WRITE("全局设置 · 编辑/保存");
+  POLICY_READ("功能开关 · 查看"),
+  POLICY_WRITE("功能开关 · 编辑/保存");
 
   private final String label;
 

@@ -33,7 +33,7 @@ public enum ConsoleMenu {
   USERS("users", "管理", "用户管理", "USER_READ", List.of("USER_WRITE")),
   ROLES("roles", "管理", "角色权限", "ROLE_READ", List.of("ROLE_WRITE")),
   AUDIT("audit", "管理", "操作审计", "AUDIT_READ", List.of()),
-  SETTINGS("settings", "管理", "全局设置", "POLICY_READ", List.of("POLICY_WRITE"));
+  SETTINGS("settings", "管理", "功能开关", "POLICY_READ", List.of("POLICY_WRITE"));
 
   private final String key;
   private final String group;
