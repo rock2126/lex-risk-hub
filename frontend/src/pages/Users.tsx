@@ -19,7 +19,6 @@ import AccessMatrix, {
   type MenuOption,
   type PermissionOption,
 } from "../components/AccessMatrix";
-import RoleAvatar from "../components/RoleAvatar";
 
 type RoleKey = string;
 interface RoleDetail {
@@ -259,12 +258,8 @@ export default function Users({
             {
               title: t("角色"),
               dataIndex: "role",
-              render: (r: RoleKey) => (
-                <Space size={8} style={{ whiteSpace: "nowrap" }}>
-                  <RoleAvatar role={r} />
-                  <span>{roles.find((v) => v.value === r)?.label ?? r}</span>
-                </Space>
-              ),
+              render: (r: RoleKey) =>
+                roles.find((v) => v.value === r)?.label ?? r,
             },
             {
               title: t("权限模式"),
@@ -397,18 +392,7 @@ export default function Users({
                   rules={[{ required: true }]}
                   style={{ marginBottom: 12 }}
                 >
-                  <Select
-                    onChange={handleRoleChange}
-                    options={roles.map((r) => ({
-                      value: r.value,
-                      label: (
-                        <Space size={6}>
-                          <RoleAvatar role={r.value} size={18} />
-                          <span>{r.label}</span>
-                        </Space>
-                      ),
-                    }))}
-                  />
+                  <Select options={roles} onChange={handleRoleChange} />
                 </Form.Item>
                 <Form.Item
                   name="password"
@@ -431,18 +415,7 @@ export default function Users({
                   rules={[{ required: true }]}
                   style={{ marginBottom: 12 }}
                 >
-                  <Select
-                    onChange={handleRoleChange}
-                    options={roles.map((r) => ({
-                      value: r.value,
-                      label: (
-                        <Space size={6}>
-                          <RoleAvatar role={r.value} size={18} />
-                          <span>{r.label}</span>
-                        </Space>
-                      ),
-                    }))}
-                  />
+                  <Select options={roles} onChange={handleRoleChange} />
                 </Form.Item>
                 <Form.Item
                   name="enabled"

@@ -17,7 +17,6 @@ import AccessMatrix, {
   type MenuOption,
   type PermissionOption,
 } from "../components/AccessMatrix";
-import RoleAvatar from "../components/RoleAvatar";
 
 interface Role {
   key: string;
@@ -92,13 +91,8 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
             {
               title: t("名称"),
               dataIndex: "label",
-              width: 150,
-              render: (v: string, r: Role) => (
-                <Space size={8} style={{ whiteSpace: "nowrap" }}>
-                  <RoleAvatar role={r.key} />
-                  <span>{v}</span>
-                </Space>
-              ),
+              width: 130,
+              render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v}</span>,
             },
             {
               title: t("角色标识"),
