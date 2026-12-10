@@ -327,6 +327,7 @@
   "告警": "Alerts",
   "告警 #": "Alert #",
   "告警 ID": "Alert ID",
+  "尝试次数": "Attempts",
   "告警冷却": "Alert Cooldown",
   "告警在线保留天数": "Online alert retention (days)",
   "告警处理": "Alert handling",
@@ -1608,5 +1609,9 @@
   "短时反向开仓": "Rapid reversal entry",
   "出入金额": "Deposit/withdrawal amount",
   "连续递增加仓": "Consecutive position increases",
-  "相对其他账户的有利滑点率 %": "Favourable slippage vs other accounts %"
+  "相对其他账户的有利滑点率 %": "Favourable slippage vs other accounts %",
+  "老板": "Executive",
+  "运营": "Operations",
+  "开发": "Developer",
+  "访客": "Guest"
 }

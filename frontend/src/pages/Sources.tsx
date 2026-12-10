@@ -193,7 +193,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
           rowKey="id"
           loading={sources.loading}
           pagination={false}
-          scroll={{ x: canEdit ? 1600 : 1450 }}
+          scroll={{ x: "max-content" }}
           dataSource={sources.data?.filter((s) =>
             (s.name + " " + (s.serverName ?? "") + " " + s.platform + " " + s.id)
               .toLowerCase()
@@ -315,8 +315,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                 </span>
               ),
               dataIndex: "lastSuccessAt",
-              width: 230,
-              render: (v) => v ?? "—",
+              render: (v) => <span style={{ whiteSpace: "nowrap" }}>{v ?? "—"}</span>,
             },
             {
               title: (
@@ -325,8 +324,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                 </span>
               ),
               dataIndex: "sourceAsOf",
-              width: 220,
-              render: (v) => v ?? "—",
+              render: (v) => <span style={{ whiteSpace: "nowrap" }}>{v ?? "—"}</span>,
             },
             {
               title: t("最近错误"),
@@ -338,6 +336,8 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   {
                     title: t("操作"),
                     key: "actions",
+                    fixed: "right" as const,
+                    width: 72,
                     render: (_: unknown, source: SourceRecord) =>
                       source.intake === "mt5-quotes" ||
                       source.intake === "mt5-manager" ||
@@ -365,63 +365,71 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
       <Modal
         open={editing !== null}
         title={t("编辑数据源")}
+        width={640}
+        centered
         confirmLoading={saving}
         onCancel={() => setEditing(null)}
         onOk={() => void save()}
         destroyOnClose
       >
         {editing && (
-          <Form form={form} layout="vertical">
-            <Form.Item
-              name="name"
-              label={t("数据源名称")}
-              rules={[{ required: true, max: 120 }]}
-            >
-              <Input maxLength={120} />
-            </Form.Item>
-            <Form.Item
-              name="active"
-              label={t("启用")}
-              valuePropName="checked"
-            >
-              <Switch />
-            </Form.Item>
+          <Form form={form} layout="vertical" size="middle">
+            <div className="form-grid" style={{ gridTemplateColumns: "1fr auto", alignItems: "start" }}>
+              <Form.Item
+                name="name"
+                label={t("数据源名称")}
+                rules={[{ required: true, max: 120 }]}
+              >
+                <Input maxLength={120} />
+              </Form.Item>
+              <Form.Item
+                name="active"
+                label={t("启用")}
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+            </div>
             {editing.kind === "mt5-quotes" ? (
               <>
-                <Form.Item
-                  name="host"
-                  label={t("主机")}
-                  rules={[{ required: true, max: 255 }]}
-                >
-                  <Input maxLength={255} />
-                </Form.Item>
-                <Form.Item
-                  name="port"
-                  label={t("端口")}
-                  rules={[{ required: true, type: "number", min: 1, max: 65535 }]}
-                >
-                  <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
-                </Form.Item>
-                <Form.Item
-                  name="login"
-                  label={t("登录")}
-                  rules={[{ required: true, pattern: /^[1-9]\d{0,18}$/ }]}
-                >
-                  <Input inputMode="numeric" />
-                </Form.Item>
-                <Form.Item
-                  name="password"
-                  label={t("MT5 密码")}
-                  rules={[
-                    {
-                      required: !editing.config.hasPassword,
-                      message: t("请输入密码"),
-                    },
-                  ]}
-                  extra={t("留空保留现有密码")}
-                >
-                  <Input.Password autoComplete="new-password" />
-                </Form.Item>
+                <div className="form-grid" style={{ gridTemplateColumns: "2fr 1fr" }}>
+                  <Form.Item
+                    name="host"
+                    label={t("主机")}
+                    rules={[{ required: true, max: 255 }]}
+                  >
+                    <Input maxLength={255} />
+                  </Form.Item>
+                  <Form.Item
+                    name="port"
+                    label={t("端口")}
+                    rules={[{ required: true, type: "number", min: 1, max: 65535 }]}
+                  >
+                    <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
+                  </Form.Item>
+                </div>
+                <div className="form-grid">
+                  <Form.Item
+                    name="login"
+                    label={t("登录")}
+                    rules={[{ required: true, pattern: /^[1-9]\d{0,18}$/ }]}
+                  >
+                    <Input inputMode="numeric" />
+                  </Form.Item>
+                  <Form.Item
+                    name="password"
+                    label={t("MT5 密码")}
+                    rules={[
+                      {
+                        required: !editing.config.hasPassword,
+                        message: t("请输入密码"),
+                      },
+                    ]}
+                    extra={t("留空保留现有密码")}
+                  >
+                    <Input.Password autoComplete="new-password" />
+                  </Form.Item>
+                </div>
                 <Form.Item
                   name="server"
                   label={t("服务器名称")}
@@ -434,7 +442,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   label={t("交易品种，逗号分隔")}
                   rules={[{ required: true, max: 5000 }]}
                 >
-                  <Input.TextArea rows={3} />
+                  <Input.TextArea rows={2} />
                 </Form.Item>
               </>
             ) : editing.kind === "mt5-manager" ? (
@@ -446,20 +454,22 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                 >
                   <Input maxLength={2048} />
                 </Form.Item>
-                <Form.Item
-                  name="token"
-                  label={t("内部访问令牌（可选）")}
-                  extra={t("留空保留现有令牌")}
-                >
-                  <Input.Password autoComplete="new-password" />
-                </Form.Item>
-                <Form.Item
-                  name="serverZone"
-                  label={t("服务器时区")}
-                  rules={[{ required: true, max: 80 }]}
-                >
-                  <Input maxLength={80} />
-                </Form.Item>
+                <div className="form-grid">
+                  <Form.Item
+                    name="token"
+                    label={t("内部访问令牌（可选）")}
+                    extra={t("留空保留现有令牌")}
+                  >
+                    <Input.Password autoComplete="new-password" />
+                  </Form.Item>
+                  <Form.Item
+                    name="serverZone"
+                    label={t("服务器时区")}
+                    rules={[{ required: true, max: 80 }]}
+                  >
+                    <Input maxLength={80} />
+                  </Form.Item>
+                </div>
                 <Form.Item label={t("Manager API 服务器")}>
                   <Input
                     value={`${editing.config.serverName} · ${editing.config.serverAddress}`}
@@ -482,37 +492,41 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                 >
                   <Input maxLength={2048} />
                 </Form.Item>
-                <Form.Item
-                  name="username"
-                  label={t("MySQL 用户名")}
-                  rules={[{ required: true, max: 255 }]}
-                >
-                  <Input maxLength={255} autoComplete="username" />
-                </Form.Item>
-                <Form.Item
-                  name="password"
-                  label={t("MySQL 密码")}
-                  rules={[
-                    {
-                      required: !editing.config.hasPassword,
-                      message: t("请输入密码"),
-                    },
-                    { max: 2000 },
-                  ]}
-                  extra={t("留空保留现有密码")}
-                >
-                  <Input.Password autoComplete="new-password" />
-                </Form.Item>
-                <Form.Item name="sslMode" label={t("MySQL TLS 模式")}>
-                  <Input placeholder="DISABLED / PREFERRED / REQUIRED" />
-                </Form.Item>
-                <Form.Item
-                  name="serverZone"
-                  label={t("服务器时区")}
-                  rules={[{ required: true, max: 80 }]}
-                >
-                  <Input maxLength={80} />
-                </Form.Item>
+                <div className="form-grid">
+                  <Form.Item
+                    name="username"
+                    label={t("MySQL 用户名")}
+                    rules={[{ required: true, max: 255 }]}
+                  >
+                    <Input maxLength={255} autoComplete="username" />
+                  </Form.Item>
+                  <Form.Item
+                    name="password"
+                    label={t("MySQL 密码")}
+                    rules={[
+                      {
+                        required: !editing.config.hasPassword,
+                        message: t("请输入密码"),
+                      },
+                      { max: 2000 },
+                    ]}
+                    extra={t("留空保留现有密码")}
+                  >
+                    <Input.Password autoComplete="new-password" />
+                  </Form.Item>
+                </div>
+                <div className="form-grid">
+                  <Form.Item name="sslMode" label={t("MySQL TLS 模式")}>
+                    <Input placeholder="DISABLED / PREFERRED / REQUIRED" />
+                  </Form.Item>
+                  <Form.Item
+                    name="serverZone"
+                    label={t("服务器时区")}
+                    rules={[{ required: true, max: 80 }]}
+                  >
+                    <Input maxLength={80} />
+                  </Form.Item>
+                </div>
               </>
             )}
           </Form>

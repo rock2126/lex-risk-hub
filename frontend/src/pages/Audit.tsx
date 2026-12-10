@@ -84,7 +84,10 @@ export default function Audit() {
             {
               title: t("操作时间（UTC）"),
               dataIndex: "createdAt",
-              width: 210,
+              width: 240,
+              render: (value: string) => (
+                <span style={{ whiteSpace: "nowrap" }}>{value}</span>
+              ),
             },
             {
               title: t("操作人"),

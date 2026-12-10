@@ -110,6 +110,10 @@ const labels: Record<string, string> = {
   pattern: t("匹配模式"),
   category: t("分类"),
   updatedAt: t("更新时间"),
+  alertId: t("告警 ID"),
+  channel: t("渠道"),
+  state: t("状态"),
+  attempts: t("尝试次数"),
 };
 
 export function label(key: string) {

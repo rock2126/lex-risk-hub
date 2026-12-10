@@ -58,7 +58,7 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
                 label={t("刷新间隔（秒）")}
                 rules={[{ required: true }]}
               >
-                <InputNumber min={1} max={86400} precision={0} />
+                <InputNumber min={1} max={86400} precision={0} style={{ width: "100%" }} />
               </Form.Item>
               <Form.Item
                 name="retentionDays"
@@ -66,14 +66,14 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
                 tooltip={t("按接收时间计算，保留审计记录和原始演示数据")}
                 rules={[{ required: true }]}
               >
-                <InputNumber min={1} max={3650} precision={0} />
+                <InputNumber min={1} max={3650} precision={0} style={{ width: "100%" }} />
               </Form.Item>
               <Form.Item
                 name="stormLimitPerMin"
                 label={t("每分钟通知上限")}
                 rules={[{ required: true }]}
               >
-                <InputNumber min={1} max={10000} precision={0} />
+                <InputNumber min={1} max={10000} precision={0} style={{ width: "100%" }} />
               </Form.Item>
             </div>
             <h2>{t("通知")}</h2>

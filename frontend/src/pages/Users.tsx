@@ -19,6 +19,7 @@ import AccessMatrix, {
   type MenuOption,
   type PermissionOption,
 } from "../components/AccessMatrix";
+import RoleAvatar from "../components/RoleAvatar";
 
 type RoleKey = string;
 interface RoleDetail {
@@ -128,7 +129,7 @@ export default function Users({
   const [search, setSearch] = useState("");
   const [scopeId, setScopeId] = useState<number>();
   const [editor, setEditor] = useState<Editor>();
-  const [selectedRole, setSelectedRole] = useState<RoleKey>("VIEWER");
+  const [selectedRole, setSelectedRole] = useState<RoleKey>("GUEST");
   const [customAccess, setCustomAccess] = useState(false);
   const [selectedMenus, setSelectedMenus] = useState<string[]>([]);
   const [selectedGrants, setSelectedGrants] = useState<string[]>([]);
@@ -139,8 +140,11 @@ export default function Users({
     setError("");
     setEditor(e);
     if (e.kind === "create") {
-      const def = roleMap.get("VIEWER");
-      setSelectedRole("VIEWER");
+      const defaultRole = roleMap.has("GUEST")
+        ? "GUEST"
+        : (roles.find((r) => r.value !== "ADMIN")?.value ?? "ADMIN");
+      const def = roleMap.get(defaultRole);
+      setSelectedRole(defaultRole);
       setCustomAccess(false);
       setSelectedMenus(def?.menus ?? []);
       setSelectedGrants(def?.grants ?? []);
@@ -255,8 +259,12 @@ export default function Users({
             {
               title: t("角色"),
               dataIndex: "role",
-              render: (r: RoleKey) =>
-                roles.find((v) => v.value === r)?.label ?? r,
+              render: (r: RoleKey) => (
+                <Space size={8} style={{ whiteSpace: "nowrap" }}>
+                  <RoleAvatar role={r} />
+                  <span>{roles.find((v) => v.value === r)?.label ?? r}</span>
+                </Space>
+              ),
             },
             {
               title: t("权限模式"),
@@ -343,7 +351,8 @@ export default function Users({
       {editor && (
         <Modal
           open
-          width={editor.kind === "reset" ? 480 : 760}
+          centered
+          width={editor.kind === "reset" ? 460 : 760}
           onCancel={() => setEditor(undefined)}
           footer={null}
           title={
@@ -365,37 +374,87 @@ export default function Users({
             initialValues={
               editor.kind === "access"
                 ? { role: editor.account.role, enabled: editor.account.enabled }
-                : { role: "VIEWER" }
+                : { role: selectedRole }
             }
             onFinish={save}
           >
             {editor.kind === "create" && (
-              <Form.Item
-                name="username"
-                label={t("用户名")}
-                rules={[{ required: true, max: 120 }]}
+              <div
+                className="form-grid"
+                style={{ gridTemplateColumns: "1fr 1fr 1fr" }}
               >
-                <Input autoComplete="off" />
-              </Form.Item>
+                <Form.Item
+                  name="username"
+                  label={t("用户名")}
+                  rules={[{ required: true, max: 120 }]}
+                  style={{ marginBottom: 12 }}
+                >
+                  <Input autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  name="role"
+                  label={t("角色")}
+                  rules={[{ required: true }]}
+                  style={{ marginBottom: 12 }}
+                >
+                  <Select
+                    onChange={handleRoleChange}
+                    options={roles.map((r) => ({
+                      value: r.value,
+                      label: (
+                        <Space size={6}>
+                          <RoleAvatar role={r.value} size={18} />
+                          <span>{r.label}</span>
+                        </Space>
+                      ),
+                    }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="password"
+                  label={t("新密码")}
+                  rules={passwordRules}
+                  style={{ marginBottom: 12 }}
+                >
+                  <Input.Password autoComplete="new-password" />
+                </Form.Item>
+              </div>
             )}
-            {editor.kind !== "reset" && (
-              <Form.Item
-                name="role"
-                label={t("角色")}
-                rules={[{ required: true }]}
+            {editor.kind === "access" && (
+              <div
+                className="form-grid"
+                style={{ gridTemplateColumns: "1fr auto", alignItems: "start" }}
               >
-                <Select options={roles} onChange={handleRoleChange} />
-              </Form.Item>
+                <Form.Item
+                  name="role"
+                  label={t("角色")}
+                  rules={[{ required: true }]}
+                  style={{ marginBottom: 12 }}
+                >
+                  <Select
+                    onChange={handleRoleChange}
+                    options={roles.map((r) => ({
+                      value: r.value,
+                      label: (
+                        <Space size={6}>
+                          <RoleAvatar role={r.value} size={18} />
+                          <span>{r.label}</span>
+                        </Space>
+                      ),
+                    }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="enabled"
+                  label={t("启用账号")}
+                  valuePropName="checked"
+                  style={{ marginBottom: 12 }}
+                >
+                  <Switch />
+                </Form.Item>
+              </div>
             )}
-            {editor.kind === "access" ? (
-              <Form.Item
-                name="enabled"
-                label={t("启用账号")}
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-            ) : (
+            {editor.kind === "reset" && (
               <Form.Item
                 name="password"
                 label={t("新密码")}
@@ -406,14 +465,29 @@ export default function Users({
             )}
             {editor.kind !== "reset" && selectedRole !== "ADMIN" && (
               <>
-                <Form.Item
-                  label={t("单独控制该用户的可见菜单与读/写/编辑权限")}
-                  extra={
-                    customAccess
-                      ? t("已开启独立配置：下方勾选将覆盖所属角色的默认菜单和权限。")
-                      : t("关闭时默认继承所选角色的菜单与权限；开启后可为该用户单独定制。")
-                  }
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: "8px 12px",
+                    marginBottom: 12,
+                    border: "1px solid var(--line)",
+                    borderRadius: 8,
+                    background: "var(--panel-top)",
+                  }}
                 >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 500, fontSize: 13 }}>
+                      {t("单独控制该用户的可见菜单与读/写/编辑权限")}
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                      {customAccess
+                        ? t("已开启独立配置：下方勾选将覆盖所属角色的默认菜单和权限。")
+                        : t("关闭时默认继承所选角色的菜单与权限；开启后可为该用户单独定制。")}
+                    </div>
+                  </div>
                   <Switch
                     checked={customAccess}
                     onChange={(checked) => {
@@ -425,10 +499,14 @@ export default function Users({
                       }
                     }}
                   />
-                </Form.Item>
-                <Form.Item label={t("菜单与读 / 写 / 编辑权限")}>
+                </div>
+                <Form.Item
+                  label={t("菜单与读 / 写 / 编辑权限")}
+                  style={{ marginBottom: 14 }}
+                >
                   <AccessMatrix
                     disabled={!customAccess}
+                    maxHeight={240}
                     menuOptions={menuOptions.data ?? []}
                     permissionOptions={permissions.data ?? []}
                     menus={selectedMenus}

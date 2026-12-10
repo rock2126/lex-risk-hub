@@ -54,9 +54,15 @@ public enum ConsolePermission {
     return stored;
   }
 
+  private static final Set<String> KNOWN =
+      Arrays.stream(values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+
+  static boolean isKnown(String key) {
+    return key != null && KNOWN.contains(key);
+  }
+
   static boolean valid(Set<String> grants) {
-    var known = Arrays.stream(values()).map(Enum::name).collect(Collectors.toSet());
-    return known.containsAll(grants)
+    return KNOWN.containsAll(grants)
         && grants.stream()
             .filter(g -> g.endsWith("_WRITE"))
             .allMatch(

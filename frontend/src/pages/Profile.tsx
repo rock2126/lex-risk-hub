@@ -3,6 +3,7 @@ import { App, Button, Descriptions, Form, Input, Space, Switch } from "antd";
 import { useState } from "react";
 import { messageOf, useResource, write } from "../api/client";
 import { Failure } from "../components/Results";
+import RoleAvatar from "../components/RoleAvatar";
 
 export interface ProfileData {
   username: string;
@@ -36,12 +37,26 @@ export default function Profile({
               {
                 key: "role",
                 label: t("角色"),
-                children:
-                  user.role === "ADMIN"
-                    ? t("管理员")
-                    : user.role === "VIEWER"
-                      ? t("只读用户")
-                      : user.role,
+                children: (
+                  <Space size={8}>
+                    <RoleAvatar role={user.role} />
+                    <span>
+                      {user.role === "ADMIN"
+                        ? t("管理员")
+                        : user.role === "BOSS"
+                          ? t("老板")
+                          : user.role === "OPERATOR"
+                            ? t("运营")
+                            : user.role === "DEVELOPER"
+                              ? t("开发")
+                              : user.role === "GUEST"
+                                ? t("访客")
+                                : user.role === "VIEWER"
+                                  ? t("只读用户")
+                                  : user.role}
+                    </span>
+                  </Space>
+                ),
               },
             ]}
           />

@@ -64,4 +64,28 @@ class AccessAndAuditTest {
     var menus = ConsoleMenu.resolveMenus("CUSTOM", List.of("rules", "audit"), grants);
     assertEquals(List.of("audit", "rules"), menus);
   }
+
+  @Test
+  void sessionKeepsRolePermissionsWhileFilteringSpringRoleAuthorities() {
+    var identity =
+        new ConsoleIdentity(
+            1,
+            "admin",
+            "hash",
+            "ADMIN",
+            true,
+            0,
+            ConsolePermission.grants("ADMIN", List.of()),
+            ConsoleMenu.defaultMenusForGrants("ADMIN", List.of()));
+    var auth =
+        new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+            identity, null, identity.getAuthorities());
+    var session = new SessionController(null).session(auth);
+    @SuppressWarnings("unchecked")
+    var permissions = (List<String>) session.get("permissions");
+    assertEquals("ADMIN", session.get("role"));
+    assertTrue(permissions.contains("ROLE_READ"));
+    assertTrue(permissions.contains("ROLE_WRITE"));
+    assertFalse(permissions.contains("ROLE_ADMIN"));
+  }
 }

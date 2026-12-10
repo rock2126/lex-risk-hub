@@ -8,6 +8,7 @@ import "./login.css";
 
 export interface Session {
   name: string;
+  role?: string;
   editable: boolean;
   permissions: string[];
   menus?: string[];

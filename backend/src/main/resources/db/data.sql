@@ -3,13 +3,69 @@
 
 INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('ADMIN','管理员',1,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
 
-INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('COMPANY_READER','公司风控只读',1,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
+INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('BOSS','老板',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
 
-INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('VIEWER','只读用户',1,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
+INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('OPERATOR','运营',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
 
-INSERT INTO `console_role_grant` (`role_key`, `permission`) VALUES ('COMPANY_READER','ALERT_READ') ON DUPLICATE KEY UPDATE `role_key`=`console_role_grant`.`role_key`;
+INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('DEVELOPER','开发',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
 
-INSERT INTO `console_role_grant` (`role_key`, `permission`) VALUES ('COMPANY_READER','RULE_READ') ON DUPLICATE KEY UPDATE `role_key`=`console_role_grant`.`role_key`;
+INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('GUEST','访客',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
+
+INSERT IGNORE INTO `console_role_grant` (`role_key`, `permission`)
+SELECT r.role_key, g.permission
+FROM `console_role` r
+JOIN (
+  SELECT 'BOSS' AS role_key, 'DASHBOARD_READ' AS permission
+  UNION ALL SELECT 'BOSS', 'REPORT_READ'
+  UNION ALL SELECT 'BOSS', 'ALERT_READ'
+  UNION ALL SELECT 'BOSS', 'RULE_READ'
+  UNION ALL SELECT 'BOSS', 'AUDIT_READ'
+  UNION ALL SELECT 'OPERATOR', 'DASHBOARD_READ'
+  UNION ALL SELECT 'OPERATOR', 'REPORT_READ'
+  UNION ALL SELECT 'OPERATOR', 'ROUTING_WRITE'
+  UNION ALL SELECT 'OPERATOR', 'LIMIT_WRITE'
+  UNION ALL SELECT 'OPERATOR', 'LP_WRITE'
+  UNION ALL SELECT 'OPERATOR', 'ALERT_READ'
+  UNION ALL SELECT 'OPERATOR', 'ALERT_WRITE'
+  UNION ALL SELECT 'OPERATOR', 'RULE_READ'
+  UNION ALL SELECT 'OPERATOR', 'RULE_WRITE'
+  UNION ALL SELECT 'OPERATOR', 'SETTING_READ'
+  UNION ALL SELECT 'OPERATOR', 'SETTING_WRITE'
+  UNION ALL SELECT 'OPERATOR', 'SOURCE_READ'
+  UNION ALL SELECT 'DEVELOPER', 'DASHBOARD_READ'
+  UNION ALL SELECT 'DEVELOPER', 'REPORT_READ'
+  UNION ALL SELECT 'DEVELOPER', 'ALERT_READ'
+  UNION ALL SELECT 'DEVELOPER', 'RULE_READ'
+  UNION ALL SELECT 'DEVELOPER', 'RULE_WRITE'
+  UNION ALL SELECT 'DEVELOPER', 'SOURCE_READ'
+  UNION ALL SELECT 'DEVELOPER', 'SOURCE_WRITE'
+  UNION ALL SELECT 'DEVELOPER', 'SETTING_READ'
+  UNION ALL SELECT 'DEVELOPER', 'SETTING_WRITE'
+  UNION ALL SELECT 'DEVELOPER', 'AUDIT_READ'
+  UNION ALL SELECT 'DEVELOPER', 'POLICY_READ'
+  UNION ALL SELECT 'DEVELOPER', 'POLICY_WRITE'
+  UNION ALL SELECT 'GUEST', 'DASHBOARD_READ'
+  UNION ALL SELECT 'GUEST', 'REPORT_READ'
+  UNION ALL SELECT 'GUEST', 'ALERT_READ'
+) g ON g.role_key = r.role_key
+WHERE r.revision = 1;
+
+INSERT IGNORE INTO `console_role_menu` (`role_key`, `menu_key`)
+SELECT r.role_key, m.menu_key
+FROM `console_role` r
+JOIN (
+  SELECT 'GUEST' AS role_key, 'dashboard' AS menu_key
+  UNION ALL SELECT 'GUEST', 'alerts'
+  UNION ALL SELECT 'GUEST', 'hub-risk'
+  UNION ALL SELECT 'GUEST', 'hub-currency'
+  UNION ALL SELECT 'GUEST', 'hub-symrisk'
+  UNION ALL SELECT 'GUEST', 'hub-daily'
+) m ON m.role_key = r.role_key
+WHERE r.revision = 1;
+
+DELETE FROM `console_role`
+WHERE `role_key` IN ('COMPANY_READER', 'VIEWER')
+  AND NOT EXISTS (SELECT 1 FROM `console_user` u WHERE u.`role` = `console_role`.`role_key`);
 
 INSERT INTO `console_user_guard` (`id`) VALUES (1) ON DUPLICATE KEY UPDATE `id`=`console_user_guard`.`id`;
 

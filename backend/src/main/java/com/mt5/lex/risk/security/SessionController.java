@@ -34,9 +34,16 @@ public record SessionController(ConsoleUsers users) {
     List<String> permissions =
         auth.getAuthorities().stream()
             .map(a -> a.getAuthority())
-            .filter(p -> !p.startsWith("ROLE_"))
+            .filter(ConsolePermission::isKnown)
             .sorted()
             .toList();
+    String role =
+        auth.getAuthorities().stream()
+            .map(a -> a.getAuthority())
+            .filter(a -> a.startsWith("ROLE_") && !ConsolePermission.isKnown(a))
+            .map(a -> a.substring("ROLE_".length()))
+            .findFirst()
+            .orElse(editable ? "ADMIN" : "");
     List<String> menus =
         auth.getPrincipal() instanceof ConsoleIdentity identity
             ? identity.menus()
@@ -44,6 +51,8 @@ public record SessionController(ConsoleUsers users) {
     return Map.of(
         "name",
         auth.getName(),
+        "role",
+        role,
         "editable",
         editable,
         "permissions",

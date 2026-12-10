@@ -43,6 +43,7 @@ import {
 } from "@ant-design/icons";
 import WorkspaceClock from "./components/WorkspaceClock";
 import { WorkspaceNavigation, areaFor } from "./components/WorkspaceNavigation";
+import RoleAvatar from "./components/RoleAvatar";
 import LanguageSelect from "./components/LanguageSelect";
 import { language } from "./i18n/locale";
 import enUS from "antd/locale/en_US";
@@ -519,7 +520,13 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
                 },
               }}
             >
-              <Button type="text" aria-haspopup="menu" title={session.name}>
+              <Button
+                type="text"
+                aria-haspopup="menu"
+                title={session.name}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <RoleAvatar role={session.role} size={22} />
                 <span className="account-name">{session.name}</span>
                 <DownOutlined aria-hidden="true" />
               </Button>

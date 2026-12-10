@@ -51,7 +51,7 @@ public class ConsoleUsers implements UserDetailsService, ApplicationRunner {
         "ADMIN");
     String viewer = env.getProperty("risk.runtime.viewer-password", "");
     if (!viewer.isEmpty())
-      insert(env.getProperty("risk.runtime.viewer-user", "viewer"), viewer, "VIEWER");
+      insert(env.getProperty("risk.runtime.viewer-user", "viewer"), viewer, "GUEST");
   }
 
   @Override

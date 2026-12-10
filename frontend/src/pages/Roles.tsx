@@ -17,6 +17,7 @@ import AccessMatrix, {
   type MenuOption,
   type PermissionOption,
 } from "../components/AccessMatrix";
+import RoleAvatar from "../components/RoleAvatar";
 
 interface Role {
   key: string;
@@ -88,12 +89,28 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
           dataSource={roles.data}
           scroll={{ x: 760 }}
           columns={[
-            { title: t("名称"), dataIndex: "label" },
-            { title: t("角色标识"), dataIndex: "key" },
+            {
+              title: t("名称"),
+              dataIndex: "label",
+              width: 150,
+              render: (v: string, r: Role) => (
+                <Space size={8} style={{ whiteSpace: "nowrap" }}>
+                  <RoleAvatar role={r.key} />
+                  <span>{v}</span>
+                </Space>
+              ),
+            },
+            {
+              title: t("角色标识"),
+              dataIndex: "key",
+              width: 160,
+              render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v}</span>,
+            },
             {
               title: t("可见菜单"),
+              width: 100,
               render: (_, r: Role) => (
-                <Tag color="blue">
+                <Tag color="blue" style={{ whiteSpace: "nowrap" }}>
                   {r.menus?.length ?? 0} / {menuOptions.data?.length ?? 0}
                 </Tag>
               ),
@@ -114,9 +131,10 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
               ? [
                   {
                     title: t("操作"),
+                    width: 150,
                     render: (_: unknown, r: Role) =>
                       r.systemRole ? (
-                        t("系统角色")
+                        <span style={{ whiteSpace: "nowrap" }}>{t("系统角色")}</span>
                       ) : (
                         <Space>
                           <Button onClick={() => openEditor(r)}>
@@ -149,6 +167,7 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
       {editor && (
         <Modal
           open
+          centered
           width={760}
           title={editor.key ? t("编辑角色") : t("新增角色")}
           footer={null}
@@ -160,33 +179,39 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
             initialValues={editor}
             onFinish={save}
           >
-            <Form.Item
-              name="key"
-              label={t("角色标识")}
-              rules={[
-                {
-                  required: true,
-                  pattern: /^[A-Z][A-Z0-9_]{1,31}$/,
-                  message: t("使用 2–32 位大写字母、数字或下划线"),
-                },
-              ]}
-            >
-              <Input disabled={!!editor.key} />
-            </Form.Item>
-            <Form.Item
-              name="label"
-              label={t("角色名称")}
-              rules={[{ required: true, max: 100 }]}
-            >
-              <Input />
-            </Form.Item>
+            <div className="form-grid">
+              <Form.Item
+                name="key"
+                label={t("角色标识")}
+                style={{ marginBottom: 12 }}
+                rules={[
+                  {
+                    required: true,
+                    pattern: /^[A-Z][A-Z0-9_]{1,31}$/,
+                    message: t("使用 2–32 位大写字母、数字或下划线"),
+                  },
+                ]}
+              >
+                <Input disabled={!!editor.key} />
+              </Form.Item>
+              <Form.Item
+                name="label"
+                label={t("角色名称")}
+                style={{ marginBottom: 12 }}
+                rules={[{ required: true, max: 100 }]}
+              >
+                <Input />
+              </Form.Item>
+            </div>
             <Form.Item
               label={t("菜单与读 / 写 / 编辑权限")}
+              style={{ marginBottom: 14 }}
               extra={t(
                 "勾选菜单即授予该菜单的查看（读）权限；勾选右侧「写/编辑」即授予对应模块的创建、编辑、处置或删除权限。",
               )}
             >
               <AccessMatrix
+                maxHeight={260}
                 menuOptions={menuOptions.data ?? []}
                 permissionOptions={permissions.data ?? []}
                 menus={selectedMenus}

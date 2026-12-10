@@ -20,6 +20,7 @@ export default function AccessMatrix({
   menus,
   grants,
   disabled,
+  maxHeight = 280,
   onChange,
 }: {
   menuOptions: MenuOption[];
@@ -27,6 +28,7 @@ export default function AccessMatrix({
   menus: string[];
   grants: string[];
   disabled?: boolean;
+  maxHeight?: number;
   onChange: (next: { menus: string[]; grants: string[] }) => void;
 }) {
   const menuSet = new Set(menus);
@@ -140,9 +142,9 @@ export default function AccessMatrix({
       )}
       <div
         style={{
-          maxHeight: 360,
+          maxHeight,
           overflowY: "auto",
-          border: "1px solid rgba(255,255,255,0.12)",
+          border: "1px solid var(--line)",
           borderRadius: 6,
           padding: 12,
           display: "flex",
@@ -185,8 +187,8 @@ export default function AccessMatrix({
                       padding: "4px 8px",
                       borderRadius: 4,
                       background: readable
-                        ? "rgba(22, 119, 255, 0.08)"
-                        : "rgba(255, 255, 255, 0.02)",
+                        ? "color-mix(in srgb, var(--accent) 12%, var(--panel))"
+                        : "var(--panel-top)",
                     }}
                   >
                     <Checkbox

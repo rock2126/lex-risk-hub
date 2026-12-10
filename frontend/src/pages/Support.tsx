@@ -66,7 +66,7 @@ export default function Support({ routes }: { routes: string[] }) {
   return (
     <div className="support-page">
       <div className="support-heading">
-        <h1>{en ? "Support" : "支持"}</h1>
+        <h1>{en ? "Help" : "帮助"}</h1>
         <span>{en ? "User Guide · FAQ" : "使用指南 · 常见问题"}</span>
       </div>
       <nav
