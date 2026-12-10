@@ -217,7 +217,11 @@ export default function Dashboard({
                     "",
                 ) || "—",
             },
-            { title: t("交易账号"), dataIndex: "tradeAccount" },
+            {
+              title: t("交易账号"),
+              dataIndex: "tradeAccount",
+              render: (v) => v || "—",
+            },
             { title: t("品种"), dataIndex: "symbol", render: (v) => v || "—" },
             { title: t("数值"), dataIndex: "valueText", ellipsis: true },
             {

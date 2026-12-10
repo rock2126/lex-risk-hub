@@ -21,13 +21,13 @@ export async function verifyAlertFilters(page, origin) {
     return result.json();
   }
   await page.locator(".alert-results tbody tr[data-row-key]").first().waitFor();
-  assert.equal(await form.locator(".alert-filter-field").count(), 11);
+  assert.equal(await form.locator(".alert-filter-field").count(), 10);
   assert.deepEqual(
     await form.locator("select").evaluateAll((selects) =>
       selects.map((s) => s.selectedOptions[0].textContent)),
-    ["全部产品", "全部数据源", "全部类型", "全部状态", "", "全部优先级"],
+    ["全部产品", "全部数据源", "全部类型", "全部状态", "全部优先级"],
   );
-  assert.equal(await tabs.getByRole("button").count(), 4);
+  assert.equal(await tabs.getByRole("button").count(), 5);
   assert.match(await selectedTab.innerText(), /待处理/);
 
   const missing = "NO_MATCH_ALERT_FILTER_QA";
@@ -38,7 +38,7 @@ export async function verifyAlertFilters(page, origin) {
   await status.selectOption("ignored");
   const ignored = await run(search, "ignored");
   assert.ok(ignored.rows.every((r) => r.status === "ignored"));
-  assert.match(await selectedTab.innerText(), /全部/);
+  assert.match(await selectedTab.innerText(), /已忽略/);
   const csv = page.getByRole("link", { name: "导出 CSV" });
   assert.equal(new URL(await csv.getAttribute("href"), origin).searchParams.get("status"), "ignored");
   await run(tabs.getByRole("button", { name: /全部/ }), "");

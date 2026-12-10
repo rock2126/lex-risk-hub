@@ -37,9 +37,15 @@ export default function Alerts({
     ...filters,
     status: new URLSearchParams(search).has("status") ? status : "",
   }));
-  const queue = status === "ignored" ? "" : status;
   const sources = useResource<Source[]>("/sources/options");
-  const schemas = useResource<RuleSchema[]>("/rules/schemas");
+  const rawSchemas = useResource<RuleSchema[]>("/rules/schemas");
+  const orderedSchemas = rawSchemas.data
+    ?.slice()
+    .sort(
+      (a, b) =>
+        (a.slug === "quote-comparison" ? 6.5 : a.type) -
+        (b.slug === "quote-comparison" ? 6.5 : b.type),
+    );
   const query = new URLSearchParams({ ...filters, status });
   const counts = (value: string) =>
     value
@@ -103,7 +109,7 @@ export default function Alerts({
     setFilters(next);
     setPage(1);
   }
-  function searchDraft(nextStatus = draft.status || queue) {
+  function searchDraft(nextStatus = draft.status || status) {
     const { status: _status, ...inputs } = draft;
     const cleaned = Object.fromEntries(
       Object.entries(inputs).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v),
@@ -128,7 +134,7 @@ export default function Alerts({
       <AlertFilters
         values={draft}
         sources={sources.data ?? []}
-        rules={schemas.data ?? []}
+        rules={orderedSchemas ?? []}
         onChange={(key, value) => setDraft(current => ({ ...current, [key]: value }))}
         onReset={reset}
         onSearch={searchDraft}
@@ -136,8 +142,8 @@ export default function Alerts({
       <section className="dashboard-card alert-results">
         <div className="alert-toolbar">
           <div className="alert-queue-tabs" role="group" aria-label={t("告警状态")}>
-            {["pending", "viewed", "handled", ""].map((value) => (
-              <button key={value} type="button" aria-pressed={queue === value}
+            {["pending", "viewed", "handled", "ignored", ""].map((value) => (
+              <button key={value} type="button" aria-pressed={status === value}
                 onClick={() => selectQueue(value)}>
                 <strong>{counts(value).toLocaleString()}</strong> {value ? queues[value] : t("全部")}
               </button>
@@ -205,9 +211,18 @@ export default function Alerts({
               title: t("优先级"),
               dataIndex: "priority",
               width: 88,
-              render: (v) =>
+              render: (v: string) =>
                 v ? (
-                  <Tag color={v === "medium" ? "gold" : "red"}>
+                  <Tag
+                    color={
+                      ({
+                        critical: "magenta",
+                        high: "red",
+                        medium: "gold",
+                        low: "blue",
+                      }[v] as string | undefined) ?? "default"
+                    }
+                  >
                     {priorities[v] ?? v}
                   </Tag>
                 ) : (
@@ -220,7 +235,7 @@ export default function Alerts({
               width: 192,
               render: (v, row) =>
                 t(
-                  schemas.data?.find((r) => r.type === row.ruleType)?.nameZh ??
+                  orderedSchemas?.find((r) => r.type === row.ruleType)?.nameZh ??
                     v ??
                     "",
                 ) || "—",
@@ -237,7 +252,12 @@ export default function Alerts({
               width: 85,
               render: (v) => (v ? <Tag>{v}</Tag> : "—"),
             },
-            { title: t("交易账号"), dataIndex: "tradeAccount", width: 115 },
+            {
+              title: t("交易账号"),
+              dataIndex: "tradeAccount",
+              width: 115,
+              render: (v) => v || "—",
+            },
             ...(
               [
                 ["账户名称", "accountName", 145],
@@ -326,7 +346,7 @@ export default function Alerts({
           key={selected.id}
           row={selected}
           editable={editable}
-          schema={schemas.data?.find((s) => s.type === selected.ruleType)}
+          schema={orderedSchemas?.find((s) => s.type === selected.ruleType)}
           close={closeDetails}
           saved={() => {
             closeDetails();

@@ -89,7 +89,6 @@ export default function AlertFilters({
       {select("source", "数据源", "全部数据源", sources.map(s => [String(s.id), s.name + " (" + s.platform + ")"]))}
       {select("ruleType", "规则类型", "全部类型", rules.map(r => [String(r.type), t(r.nameZh)]))}
       {select("status", "状态", "全部状态", Object.entries(queues))}
-      {select("platform", "平台", "", [["MT4", "MT4"], ["MT5", "MT5"]])}
       {input("after", "开始时间（UTC+0）", "datetime-local")}
       {input("before", "截止时间（UTC+0）", "datetime-local")}
       {input("login", "交易账号")}
@@ -99,7 +98,7 @@ export default function AlertFilters({
         <AlertRuleName value={values.ruleName || ""} onChange={(value) => onChange("ruleName", value)}
           product={values.product} sourceId={values.source} ruleType={values.ruleType} />
       </div>
-      {select("priority", "优先级", "全部优先级", [["high", t("高")], ["medium", t("中")], ["low", t("低")]])}
+      {select("priority", "优先级", "全部优先级", [["critical", t("紧急")], ["high", t("高")], ["medium", t("中")], ["low", t("低")]])}
       <div className="alert-filter-actions">
         <Button aria-label={t("重置")} onClick={onReset}>{t("重置")}</Button>
         <Button type="primary" icon={<SearchOutlined />} htmlType="submit" aria-label={t("查询")}>{t("查询")}</Button>

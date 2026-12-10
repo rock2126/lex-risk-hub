@@ -634,3 +634,7 @@ h3 {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+/* Keep non-modal alert toasts below active modals so live alerts never block dialog buttons. */
+.ant-notification {
+  z-index: 990;
+}

@@ -96,7 +96,8 @@
   overflow: auto;
   padding-inline-end: 8px;
 }
-.rule-editor .ant-input-number {
+.rule-editor .ant-input-number,
+.rule-editor .ant-input-number-affix-wrapper {
   width: 100%;
 }
 @media (max-width: 1000px) {

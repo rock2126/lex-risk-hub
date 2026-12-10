@@ -42,8 +42,8 @@ export const groups = [
     title: t("风险监控"),
     items: [
       ["dashboard", t("仪表板")],
-      ["rules", t("规则管理")],
       ["alerts", t("告警处理")],
+      ["rules", t("规则管理")],
     ],
   },
   {

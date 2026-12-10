@@ -22,6 +22,7 @@
 }
 .dashboard-metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
 }
 .dashboard-charts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -186,7 +187,7 @@
   height: 32px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background-color: var(--canvas);
+  background-color: var(--panel);
   color: var(--text);
   font: inherit;
   font-size: 14px;
