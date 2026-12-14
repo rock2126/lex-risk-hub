@@ -280,6 +280,7 @@ function Shell({ session, logout }: { session: Session; logout: () => void }) {
         page = (
           <PolicySettings
             editable={session.permissions.includes("POLICY_WRITE")}
+            mailEditable={session.role === "ADMIN"}
           />
         );
         break;

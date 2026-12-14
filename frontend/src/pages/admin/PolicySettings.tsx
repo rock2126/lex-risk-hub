@@ -7,7 +7,13 @@ import { t } from "../../i18n/locale";
 import "./policySettings.css";
 
 import type { Policy } from "../../api/policy";
-export default function PolicySettings({ editable = true }: { editable?: boolean }) {
+export default function PolicySettings({
+  editable = true,
+  mailEditable = editable,
+}: {
+  editable?: boolean;
+  mailEditable?: boolean;
+}) {
   const policy = useResource<Policy>("/admin/policy");
   const [busy, setBusy] = useState(false);
   const { message } = App.useApp();
@@ -102,7 +108,7 @@ export default function PolicySettings({ editable = true }: { editable?: boolean
           </Form>
         )
       )}
-      <NotificationChannels editable={editable} />
+      <NotificationChannels editable={editable} mailEditable={mailEditable} />
     </div>
   );
 }

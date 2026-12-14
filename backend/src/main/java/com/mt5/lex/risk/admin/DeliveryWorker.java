@@ -3,6 +3,8 @@ package com.mt5.lex.risk.admin;
 import com.mt5.lex.risk.admin.AlertDeliveryTransport.Delivery;
 import com.mt5.lex.risk.admin.AlertDeliveryTransport.Destination;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -10,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class DeliveryWorker {
+  private static final Logger log = LoggerFactory.getLogger(DeliveryWorker.class);
   private final JdbcTemplate jdbc;
   private final TransactionTemplate tx;
   private final AlertDeliveryTransport transport;
@@ -72,6 +75,14 @@ WHERE data_mode=? AND channel=? AND enabled=TRUE AND revision=?
         Thread.currentThread().interrupt();
         return;
       } catch (Exception failure) {
+        log.warn(
+            "Alert delivery failed (mode={}, alertId={}, channel={}, attempt={}, type={}, location={})",
+            alert.mode(),
+            alert.id(),
+            alert.channel(),
+            job.attempts,
+            failure.getClass().getSimpleName(),
+            failure.getStackTrace().length == 0 ? "unknown" : failure.getStackTrace()[0]);
         state = job.attempts >= 5 ? "failed" : "pending";
       }
       int delay = 15 << (Math.min(5, job.attempts) - 1);

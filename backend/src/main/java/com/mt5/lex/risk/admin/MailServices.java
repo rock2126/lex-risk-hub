@@ -232,8 +232,13 @@ public class MailServices {
   }
 
   private String purpose(String host, int port, String user, boolean tls) {
+    return purpose(mode.name(), host, port, user, tls);
+  }
+
+  private static String purpose(
+      String workspace, String host, int port, String user, boolean tls) {
     return String.join(
-        "|", "smtp", mode.name(), host, Integer.toString(port), user, Boolean.toString(tls));
+        "|", "smtp", workspace, host, Integer.toString(port), user, Boolean.toString(tls));
   }
 
   JavaMailSenderImpl senderFor(long id, String workspace) {
@@ -243,6 +248,7 @@ public class MailServices {
                 + " AND data_mode=?",
             (r, i) ->
                 connection(
+                    workspace,
                     r.getString("host"),
                     r.getInt("port"),
                     r.getBoolean("use_tls"),
@@ -256,7 +262,7 @@ public class MailServices {
   }
 
   private JavaMailSenderImpl connection(
-      String host, int port, boolean tls, String user, String token) {
+      String workspace, String host, int port, boolean tls, String user, String token) {
     var sender = new JavaMailSenderImpl();
     sender.setHost(host);
     sender.setPort(port);
@@ -273,7 +279,7 @@ public class MailServices {
     if (!user.isBlank()) {
       properties.setProperty("mail.smtp.auth", "true");
       sender.setUsername(user);
-      sender.setPassword(secrets.decrypt(token, purpose(host, port, user, tls)));
+      sender.setPassword(secrets.decrypt(token, purpose(workspace, host, port, user, tls)));
     }
     return sender;
   }

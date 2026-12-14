@@ -171,6 +171,21 @@ python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
 
 平台管理提供公司管理和邮件服务。管理员可从顶部「设置」进入「功能开关」。SMTP 凭据通过 `LEX_SECRET_KEY`（Base64 编码的 32 字节密钥）加密。首次本机启动会生成该密钥。迁移已有风控库时请通过密钥管理系统同步原密钥。修改 SMTP 主机、端口、用户或 TLS 模式时，须重新输入密码或显式清除。连接测试只尝试建立经过 TLS 验证的 SMTP 会话。
 
+### 配置 Cloudflare Email Sending
+
+在「设置 → 功能开关 → 邮件服务」新增邮件服务，填写以下值：
+
+| 字段 | 值 |
+| --- | --- |
+| 主机 | `smtp.mx.cloudflare.net` |
+| 端口 | `465` |
+| TLS | 开启（隐式 TLS） |
+| 用户名 | `api_token` |
+| 密码 | Cloudflare Email Sending API token |
+| 允许的发件人 | 已在 Cloudflare 验证的地址，例如 `welcome@noreply.vtstrade.com` |
+
+保存后点击「测试连接」。然后在同页的 Email 告警渠道中选择该邮件服务、选择允许的发件人和收件邮箱，并启用渠道。API token 只填写到密码字段，不要写入代码、仓库或公开日志。若 token 曾经出现在聊天、截图或日志中，应先在 Cloudflare 撤销并重新生成。
+
 「A/B 路由记录 → 分仓管理」按优先级和规则编号匹配。规则可以限定服务器、账号、组、品种和品种类别。模式匹配支持 `*`、`?` 和组名中的字面反斜杠。每次修改均保存修订、操作者与生效时间。已配置交易源的 Live 工作区首次导入 Demo 分仓规则，此后独立修订。匹配测试展示给定输入的 A-Book 比例。既有日切、LP 和成交记录沿用各自的历史快照。
 
 
