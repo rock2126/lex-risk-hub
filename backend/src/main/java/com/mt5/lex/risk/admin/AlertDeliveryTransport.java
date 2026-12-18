@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.admin;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.InternetAddress;
 import java.net.URI;
 import java.net.http.*;

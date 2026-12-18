@@ -14,7 +14,7 @@ const browser = await chromium.launch({
 try {
   const auth = await browser.newContext();
   const login = await auth.newPage();
-  await login.goto(origin);
+  await login.goto(origin + "/?mode=demo#/dashboard");
   await login.getByLabel("用户名").fill(process.env.LEX_ADMIN_USER || "admin");
   await login
     .getByLabel("密码", { exact: true })
@@ -71,7 +71,7 @@ try {
       page.waitForResponse(
         (r) => new URL(r.url()).pathname === "/api/session/profile",
       ),
-      page.goto(origin + "/#/alerts"),
+      page.goto(origin + "/?mode=demo#/alerts"),
     ]);
     await page
       .locator(".alert-results tbody tr[data-row-key]")
@@ -100,14 +100,19 @@ try {
       () =>
         document.querySelector(".ant-notification-notice progress")?.value < 80,
     );
-    assert.ok((await remaining()) < start);
+    const beforeReplacement = await remaining();
+    assert.ok(beforeReplacement < start);
     await page.evaluate(() => window.emitTestAlert(900002));
     const second = notices.filter({ hasText: "UI countdown 900002" });
     await second.waitFor();
-    const secondProgress = await second
-      .locator("progress")
-      .evaluate((el) => el.value / el.max);
-    assert.ok(secondProgress > (await remaining()));
+    // Ignore the old toast while it animates out.
+    await page.waitForFunction((prior) => {
+      const progress = [...document.querySelectorAll(".ant-notification-notice")]
+        .find(node => node.textContent.includes("UI countdown 900002"))?.querySelector("progress");
+      return progress && progress.value / progress.max > prior;
+    }, beforeReplacement, { timeout: 2000 });
+    await first.waitFor({ state: "detached" });
+    assert.equal(await notices.count(), 1);
     await page.waitForTimeout(300); // Allow the entrance animation to settle before measuring the corner.
     const rects = await notices.evaluateAll((nodes) =>
       nodes.map((n) => n.getBoundingClientRect().toJSON()),
@@ -123,7 +128,6 @@ try {
         path: path.join(output, "alert-toast-" + width + ".png"),
       });
     }
-    await first.waitFor({ state: "detached", timeout: 7500 });
     assert.ok(await second.isVisible());
     await second.locator(".ant-notification-notice-close").click();
     await second.waitFor({ state: "detached" });
@@ -132,9 +136,10 @@ try {
     });
     await notices.filter({ hasText: "UI countdown 900014" }).waitFor();
     await page.waitForFunction(
-      () => document.querySelectorAll(".ant-notification-notice").length === 3,
+      () => document.querySelectorAll(".ant-notification-notice").length === 1,
     );
-    assert.equal(await notices.count(), 3);
+    assert.equal(await notices.count(), 1);
+    await notices.first().waitFor({ state: "detached", timeout: 7500 });
     await context.close();
   }
   await Promise.all([check(1440, 1000), check(375, 812)]);
@@ -181,7 +186,7 @@ try {
   assert.equal(failedRequest.searchParams.get("afterId"), cursor);
   await reconnect.close();
   console.log(
-    "Passed: bottom-right alert placement, independent decreasing progress during hover, automatic and manual dismissal on desktop and mobile.",
+    "Passed: bottom-right alert, latest-only replacement, countdown reset, auto/manual dismissal, cursor reconnect and network recovery.",
   );
 } finally {
   await browser.close();

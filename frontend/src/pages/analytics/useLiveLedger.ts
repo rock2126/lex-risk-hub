@@ -122,7 +122,7 @@ export function useLiveLedger({
           ? null
           : (r.side === "buy" ? 1 : -1) * Number(r.notionalUsd),
     }));
-  const accountBalances = (accounts.data ?? [])
+  const accountBalances: Row[] = (accounts.data ?? [])
     .filter(selected)
     .map((r) => ({ ...r, accounts: 1 }));
   const allLegs = currencyLegs(openPositions);
@@ -176,7 +176,7 @@ export function useLiveLedger({
       currency: row.asset,
       netVolume: row.netUnits,
       rate:
-        row.netUsd != null && Number(row.netUnits) !== 0
+        row.netUsd != null && row.netUnits != null && Number(row.netUnits) !== 0
           ? Number(row.netUsd) / Number(row.netUnits)
           : null,
       exposureM: row.netUsd == null ? null : Number(row.netUsd) / 1e6,
@@ -189,6 +189,7 @@ export function useLiveLedger({
   const unknownCashDays = new Set(
     cashFlows.filter((r) => r.amount == null).map((r) => r.period),
   );
+  const tradingDays = new Set(trades.map((r) => r.period));
   const days = grouped(
     [
       ...trades.map((r) => ({
@@ -216,8 +217,10 @@ export function useLiveLedger({
     .map((r): Row => ({
       ...r,
       date: r.period,
-      volumeUsd: r.tradeVolumeUsd,
-      dayPnlUsd: r.pnlUsd,
+      volumeUsd: fills.data && !tradingDays.has(r.period) ? 0 : r.tradeVolumeUsd,
+      volumeAUsd: fills.data && !tradingDays.has(r.period) ? 0 : r.volumeAUsd,
+      volumeBUsd: fills.data && !tradingDays.has(r.period) ? 0 : r.volumeBUsd,
+      dayPnlUsd: fills.data && !tradingDays.has(r.period) ? 0 : r.pnlUsd,
       withdrawalUsd: r.withdrawUsd,
       netDepositUsd:
         !cash.data || unknownCashDays.has(r.period)
@@ -259,11 +262,16 @@ export function useLiveLedger({
       .slice(-7)
       .concat(today),
     riskExposure,
+    unpriced: accountBalances.some((r) => r.equityUsd == null) ||
+      matchedPositions.some((r) => r.notionalUsd == null || r.floatingUsd == null) ||
+      trades.some((r) => r.tradeVolumeUsd == null || r.pnlUsd == null) ||
+      unknownCashDays.size > 0,
     connections: connections.data ?? [],
     exceptionRows: exceptions.data ?? [],
     assetOptions,
     scope,
     refresh,
+    refreshIfIdle: () => readers.forEach((r) => r.refreshIfIdle()),
     loading,
     error,
     trades,

@@ -41,6 +41,8 @@ public enum ConsolePermission {
 
   static List<String> grants(String role, List<String> stored) {
     if (role.equals("ADMIN")) return Arrays.stream(values()).map(Enum::name).toList();
+    if (role.equals("COMPANY_READER"))
+      return stored.stream().filter(Set.of("ALERT_READ", "RULE_READ")::contains).toList();
     if (role.equals("VIEWER"))
       return Arrays.stream(values())
           .map(Enum::name)
@@ -51,7 +53,7 @@ public enum ConsolePermission {
                       && !k.equals("ROLE_READ")
                       && !k.equals("POLICY_READ"))
           .toList();
-    return stored;
+    return stored.stream().filter(ConsolePermission::isKnown).toList();
   }
 
   private static final Set<String> KNOWN =

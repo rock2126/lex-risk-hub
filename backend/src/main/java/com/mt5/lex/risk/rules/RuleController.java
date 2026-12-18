@@ -1,9 +1,11 @@
 package com.mt5.lex.risk.rules;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.*;
 import com.mt5.lex.risk.security.CompanyVisibility;
+import com.mt5.lex.risk.source.NativeQuoteConfiguration;
+import com.mt5.lex.risk.source.NativeQuotes;
 import java.security.Principal;
 import java.sql.*;
 import java.util.*;
@@ -20,20 +22,29 @@ public class RuleController {
   private final JdbcTemplate jdbc;
   private final JsonValues json;
   private final AuditLog audit;
+  private final NativeQuoteConfiguration quotes;
+  private static final String COMPARISON_UNAVAILABLE = "请配置并启用不同的主行情源和参考行情源";
 
   public RuleController(
-      com.mt5.lex.risk.DataMode mode, JdbcTemplate jdbc, JsonValues json, AuditLog audit) {
+      com.mt5.lex.risk.DataMode mode, JdbcTemplate jdbc, JsonValues json, AuditLog audit,
+      NativeQuoteConfiguration quotes) {
     this.mode = mode;
     this.jdbc = jdbc;
     this.json = json;
     this.audit = audit;
+    this.quotes = quotes;
   }
 
   @GetMapping("/source-requirements")
   public Map<Integer, String> sourceRequirements(@RequestParam long source) {
     mode.requireSource(source);
-    return SourceRequirements.missing(source,
+    var missing = SourceRequirements.missing(source,
         jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source));
+    if (source != NativeQuotes.SOURCE || missing.containsKey(80) || quotes.comparisonAvailable())
+      return missing;
+    var result = new LinkedHashMap<>(missing);
+    result.put(80, COMPARISON_UNAVAILABLE);
+    return result;
   }
 
   @GetMapping("/schemas")
@@ -48,12 +59,17 @@ public class RuleController {
   @GetMapping
   public List<ObjectNode> list(@RequestParam(required = false) Integer type) {
     String sql =
-        "SELECT * FROM risk_rule WHERE source_id IN (SELECT id FROM risk_source WHERE mode=?)"
+        "SELECT r.*,s.intake,s.name AS source_name,s.active AS source_active"
+            + " FROM risk_rule r JOIN risk_source s ON s.id=r.source_id WHERE s.mode=?"
             + CompanyVisibility.current().rules();
     var rules =
         type == null
-            ? jdbc.query(sql + " ORDER BY id DESC", this::map, mode.name())
-            : jdbc.query(sql + " AND rule_type=? ORDER BY id DESC", this::map, mode.name(), type);
+            ? jdbc.query(sql + " ORDER BY r.id DESC", this::map, mode.name())
+            : jdbc.query(sql + " AND rule_type=? ORDER BY r.id DESC", this::map, mode.name(), type);
+    var comparisons = rules.stream().filter(r -> r.path("type").asInt() == 80
+        && r.path("dataSourceId").asLong() == NativeQuotes.SOURCE).toList();
+    if (!comparisons.isEmpty() && !quotes.comparisonAvailable())
+      comparisons.forEach(r -> r.put("unavailableReason", COMPARISON_UNAVAILABLE));
     if (rules.stream().anyMatch(r -> r.path("dataSourceId").asLong() == 103)) {
       var byId = new HashMap<Long, ObjectNode>();
       rules.forEach(r -> byId.put(r.path("id").asLong(), r));
@@ -73,11 +89,16 @@ public class RuleController {
 
   private ObjectNode map(ResultSet rs, int index) throws SQLException {
     ObjectNode rule = (ObjectNode) json.parse(rs.getString("config"));
+    var missing = SourceRequirements.missing(rs.getLong("source_id"), rs.getString("intake"))
+        .get(rs.getInt("rule_type"));
+    if (missing != null) rule.put("unavailableReason", missing);
     return rule.put("id", rs.getLong("id"))
         .put("revision", rs.getLong("revision"))
         .put("enabled", rs.getBoolean("enabled"))
         .put("type", rs.getInt("rule_type"))
         .put("dataSourceId", rs.getLong("source_id"))
+        .put("dataSourceName", rs.getString("source_name"))
+        .put("sourceActive", rs.getBoolean("source_active"))
         .put("priority", rs.getString("priority"))
         .put("name", rs.getString("name"));
   }
@@ -103,11 +124,16 @@ public class RuleController {
     args.add(id);
     args.add(revision);
     args.add(mode.name());
+    // The editor fixes both identities after creation. Persisted evidence, throttle keys
+    // and template ownership must not be moved to another feed or rule type by an API call.
+    args.add(value.required("dataSourceId").asLong());
+    args.add(value.required("type").asInt());
     int changed =
         jdbc.update(
             """
 UPDATE risk_rule SET source_id=?,rule_type=?,name=?,enabled=?,priority=?,config=?,revision=revision+1
 WHERE id=? AND revision=? AND source_id IN (SELECT id FROM risk_source WHERE mode=?)
+AND source_id=? AND rule_type=?
 """,
             args.toArray());
     checkRevision(changed);
@@ -159,6 +185,11 @@ WHERE id=? AND revision=? AND source_id IN (SELECT id FROM risk_source WHERE mod
 
   private ObjectNode validated(ObjectNode input) {
     ObjectNode rule = RuleDefinition.configuration(input);
+    var type = rule.path("type");
+    var source = rule.path("dataSourceId");
+    RuleValidator.require(type.isIntegralNumber() && type.canConvertToInt() && type.intValue() > 0
+        && source.isIntegralNumber() && source.canConvertToLong() && source.longValue() > 0,
+        "Invalid rule type or data source");
     var schemas =
         jdbc.queryForList(
             "SELECT definition FROM rule_schema WHERE rule_type=?",

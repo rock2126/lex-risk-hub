@@ -1,11 +1,13 @@
 package com.mt5.lex.risk.engine;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.time.*;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,15 +24,21 @@ public class EventController {
     this.jdbc = jdbc;
   }
 
-  @org.springframework.transaction.annotation.Transactional
+  // A second writer can wait on the source lock. Its duplicate and watermark reads must
+  // then see the first writer's commit, even though the access check ran before the lock.
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   @PostMapping("/{source}/events")
   public RiskEngine.Result events(@PathVariable long source, @RequestBody List<ObjectNode> events) {
     mode.requireSource(source);
-    if (source == 103 || source == 105 || source == com.mt5.lex.risk.source.NativeQuotes.SOURCE
-        || "mt5-manager".equals(jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source)))
+    String intake = jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source);
+    if (!"api".equals(intake) && !"DEMO".equals(mode.name()))
       throw new ResponseStatusException(
           HttpStatus.METHOD_NOT_ALLOWED, "MT5 events are collected by the managed source");
     try {
+      if (events.size() > 5000)
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Maximum 5000 events per transaction");
+      Instant latest = "LIVE".equals(mode.name()) ? Instant.now().plusSeconds(60) : Instant.MAX;
+      for (var event : events) MarketEvent.validateExternal(event, latest);
       var result = engine.ingest(source, events);
       if (result.accepted() > 0) {
         jdbc.update(
@@ -56,7 +64,7 @@ public class EventController {
     var live =
         jdbc.queryForList(
             """
-SELECT s.id FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE AND s.id <> 103 AND s.intake NOT IN ('mt5-quotes','mt5-manager')
+SELECT s.id FROM risk_source s WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake='api'
 AND EXISTS(SELECT 1 FROM engine_inventory i WHERE i.source_id=s.id)
 AND EXISTS(SELECT 1 FROM risk_rule r WHERE r.source_id=s.id AND r.enabled=true)
 """,

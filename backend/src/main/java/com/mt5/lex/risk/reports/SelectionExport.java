@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.reports;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.mt5.lex.risk.DataMode;
 import com.mt5.lex.risk.JsonValues;
 import jakarta.servlet.http.HttpServletResponse;

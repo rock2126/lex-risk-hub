@@ -204,7 +204,7 @@ class AuthInterceptor(grpc.ServerInterceptor):
         if self.mode in ("internal", "all"):
             internal_token = metadata.get(self.HEADER_INTERNAL_TOKEN)
             if internal_token:
-                if internal_token == self.internal_token:
+                if self.internal_token and hmac.compare_digest(internal_token.encode(), self.internal_token.encode()):
                     return AuthContext(
                         authenticated=True,
                         auth_method="internal",

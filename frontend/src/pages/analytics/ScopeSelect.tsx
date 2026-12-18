@@ -1,6 +1,7 @@
 import { Button, Select, Space } from "antd";
 import { useResource } from "../../api/client";
-import type { Page, Row } from "../../api/types";
+import type { Row } from "../../api/types";
+import { Failure } from "../../components/Results";
 import { t } from "../../i18n/locale";
 
 export const allScope = '["","",""]';
@@ -61,8 +62,11 @@ export function ScopeFields({
   );
 }
 export default function ScopeSelect(props: Props) {
-  const result = useResource<Page<Row>>(
-    "/reports/hub-risk/totals-scoped?size=200",
+  const result = useResource<Row[]>("/reports/scope-options");
+  return (
+    <>
+      <Failure error={result.error} retry={result.reload} />
+      <ScopeFields {...props} rows={result.data ?? []} />
+    </>
   );
-  return <ScopeFields {...props} rows={result.data?.rows ?? []} />;
 }

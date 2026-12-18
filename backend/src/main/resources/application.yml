@@ -19,6 +19,7 @@ spring:
     jdbc:
       initialize-schema: never
   jackson:
+    use-jackson2-defaults: true
     deserialization:
       use-big-decimal-for-floats: true
 server:
@@ -32,7 +33,7 @@ server:
         same-site: strict
         secure: ${LEX_COOKIE_SECURE:true}
   error:
-    include-message: always
+    include-message: never
 
 risk:
   runtime:

@@ -1,4 +1,6 @@
 import { t } from "../i18n/locale";
+import type { Session } from "./Login";
+import { canDelegate } from "../api/access";
 import {
   App,
   Button,
@@ -26,7 +28,8 @@ interface Role {
   systemRole: boolean;
   revision: number;
 }
-export default function Roles({ editable = true }: { editable?: boolean }) {
+export default function Roles({ session }: { session: Session }) {
+  const editable = session.permissions.includes("ROLE_WRITE");
   const roles = useResource<Role[]>("/roles");
   const permissions = useResource<PermissionOption[]>("/roles/permissions");
   const menuOptions = useResource<MenuOption[]>("/roles/menus");
@@ -129,6 +132,8 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
                     render: (_: unknown, r: Role) =>
                       r.systemRole ? (
                         <span style={{ whiteSpace: "nowrap" }}>{t("系统角色")}</span>
+                      ) : !canDelegate(session, r) ? (
+                        "—"
                       ) : (
                         <Space>
                           <Button onClick={() => openEditor(r)}>
@@ -205,6 +210,7 @@ export default function Roles({ editable = true }: { editable?: boolean }) {
               )}
             >
               <AccessMatrix
+                session={session}
                 maxHeight={260}
                 menuOptions={menuOptions.data ?? []}
                 permissionOptions={permissions.data ?? []}

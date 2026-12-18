@@ -32,6 +32,7 @@ public class ManagerSourceRegistry {
       long revision,
       @NotBlank @Size(max = 2048) String endpoint,
       @Size(max = 2000) String token,
+      boolean clearToken,
       @NotBlank @Size(max = 80) String serverZone) {}
 
   public record View(
@@ -90,22 +91,26 @@ public class ManagerSourceRegistry {
   public void update(@PathVariable long source, @Valid @RequestBody Update update, Principal actor) {
     mode.require("LIVE");
     Stored current = current(source);
+    if (current.revision() != update.revision())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Manager source has changed");
     String name = update.name().strip();
     String endpoint = normalizeEndpoint(update.endpoint(), update.serverZone());
-    String token =
-        update.token() == null || update.token().isBlank()
-            ? current.credential() == null
-                ? null
-                : secrets.decrypt(current.credential(), "manager-source/" + source)
-            : update.token();
+    boolean replacement = update.token() != null && !update.token().isBlank();
+    if (replacement && update.clearToken())
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot replace and clear a token");
+    if (!replacement && !update.clearToken() && current.credential() != null
+        && !endpoint.equals(current.endpoint()))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Enter or clear the token when changing the Manager endpoint");
+    String purpose = "manager-source/" + source;
+    String token = replacement ? update.token()
+        : update.clearToken() ? null : secrets.decrypt(current.credential(), purpose);
     var identity = identity(endpoint, token, update.serverZone());
     if (!current.serverName().equals(identity.serverName()))
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Manager endpoint belongs to a different server");
-    String credential =
-        update.token() == null || update.token().isBlank()
-            ? current.credential()
-            : secrets.encrypt(update.token(), "manager-source/" + source);
+    String credential = replacement ? secrets.encrypt(token, purpose)
+        : update.clearToken() ? null : current.credential();
     transactions.execute(
         status -> {
           jdbc.queryForObject(

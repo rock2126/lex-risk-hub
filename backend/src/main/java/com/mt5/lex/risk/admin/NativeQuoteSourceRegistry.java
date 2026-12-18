@@ -64,17 +64,24 @@ public class NativeQuoteSourceRegistry {
       @PathVariable long source, @Valid @RequestBody Update update, Principal actor) {
     mode.require("LIVE");
     int feedId = feedId(source);
-    requireSource(source);
+    SourceRow current = requireSource(source);
+    if (current.revision() != update.revision())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Quote source has changed");
     String name = update.name().strip();
-    String password =
-        update.password() == null || update.password().isBlank()
-            ? configurations
-                .find(feedId, source)
-                .map(values -> values.password())
-                .orElse("")
-            : update.password();
-    if (password.isBlank())
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "MT5 password is required");
+    String password = update.password();
+    var existing = configurations.find(feedId, source).orElse(null);
+    if (existing != null && !existing.server().isBlank()
+        && !existing.server().equals(update.server().strip()))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Use a new quote source ID when changing the broker server");
+    if (password == null || password.isBlank()) {
+      if (existing == null || existing.password().isBlank()
+          || !existing.host().equalsIgnoreCase(update.host().strip())
+          || existing.port() != update.port() || !existing.login().equals(update.login()))
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "Enter the MT5 password when changing the connection");
+      password = existing.password();
+    }
     try {
       Long.parseLong(update.login());
     } catch (NumberFormatException invalid) {
@@ -104,6 +111,8 @@ public class NativeQuoteSourceRegistry {
             password,
             update.server().strip(),
             update.symbols().strip()));
+    // Invalidate an in-flight batch and its comparison generation before the change is visible.
+    jdbc.update("UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=?", feedId);
     audit.record(actor.getName(), "source.update", source, "更新 MT5 行情连接配置");
   }
 

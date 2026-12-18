@@ -90,8 +90,18 @@ public class NativeQuoteConfiguration {
   }
 
   public boolean referenceConfigured() {
+    if (NativeQuotes.SOURCE == NativeQuotes.REFERENCE) return false;
     Values values = find(2, NativeQuotes.REFERENCE).orElse(null);
     return values != null && values.ready();
+  }
+
+  /** A configured rule is allowed to wait for ticks, but it must have two distinct brokers. */
+  public boolean comparisonAvailable() {
+    if (!referenceConfigured() || !configured(NativeQuotes.SOURCE)) return false;
+    return Integer.valueOf(2).equals(jdbc.queryForObject(
+        "SELECT COUNT(*) FROM risk_source WHERE id IN (?,?) AND mode='LIVE'"
+            + " AND intake='mt5-quotes' AND active",
+        Integer.class, NativeQuotes.SOURCE, NativeQuotes.REFERENCE));
   }
 
   public int feedIdForSource(long sourceId) {

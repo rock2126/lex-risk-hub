@@ -33,8 +33,10 @@ export function groupedFacts(
       ["wins", "winningTrades"],
       ["netLots", "netLots"],
       ["floatingUsd", "floatingUsd"],
-    ])
-      r[k] = Number(r[k] ?? 0) + Number(f[field] ?? 0);
+    ]) {
+      if (field === "tradeVolumeUsd" && (f[field] === null || r[k] === null)) r[k] = null;
+      else r[k] = Number(r[k] ?? 0) + Number(f[field] ?? 0);
+    }
     rows.set(key, r);
   }
   return [...rows.values()].map((r) => {

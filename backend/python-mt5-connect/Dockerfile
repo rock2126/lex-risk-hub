@@ -1,13 +1,11 @@
-FROM tobix/pywine:3.13
+FROM tobix/pywine:3.13 AS connector
 
 WORKDIR /app
 
 ADD requirements.txt .
-ADD requirements-optional.txt .
 
 # https://github.com/webcomics/pywine/issues/65
-RUN wine python -m pip install -r requirements.txt && \
-    wine python -m pip install -r requirements-optional.txt
+RUN wine python -m pip install -r requirements.txt
 
 # 复制proto文件并生成gRPC代码
 ADD proto/ ./proto/
@@ -49,7 +47,13 @@ RUN mkdir -p server/pb2 && \
     echo "from .mt5_service_pb2 import DESCRIPTOR" >> __init__.py && \
     echo "from . import mt5_service_pb2_grpc" >> __init__.py
 
-# 复制剩余代码
-ADD . .
+# Only application code. Keep the generated bindings and exclude developer credentials.
+COPY server/ ./server/
 
+FROM connector AS risk-reader
+ENTRYPOINT ["wine", "python", "server/risk_reader.py"]
+
+FROM connector AS manager-api
+COPY requirements-optional.txt .
+RUN wine python -m pip install -r requirements-optional.txt
 CMD ["wine", "python", "server/server.py"]

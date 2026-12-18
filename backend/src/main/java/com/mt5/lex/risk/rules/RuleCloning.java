@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.rules;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.DataMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -76,7 +76,7 @@ public class RuleCloning {
     if (previous.get("result") != null) {
       try {
         return json.readerForListOf(Long.class).readValue(previous.get("result").toString());
-      } catch (java.io.IOException e) {
+      } catch (tools.jackson.core.JacksonException e) {
         throw new IllegalStateException("Invalid clone receipt", e);
       }
     }
@@ -101,7 +101,7 @@ public class RuleCloning {
                   (rs, i) -> {
                     try {
                       return (ObjectNode) json.readTree(rs.getString(1));
-                    } catch (java.io.IOException e) {
+                    } catch (tools.jackson.core.JacksonException e) {
                       throw new IllegalStateException("Invalid stored rule", e);
                     }
                   },

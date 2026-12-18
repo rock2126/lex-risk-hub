@@ -19,12 +19,14 @@ public class SnapshotService {
 
   @Transactional
   public void replace(
-      long source, Instant started, Instant cursor, SourceAdapter.Snapshot snapshot) {
-    var last =
-        jdbc.queryForObject(
-            "SELECT last_success_at FROM risk_source WHERE id=? FOR UPDATE",
+      long source, long revision, Instant started, Instant cursor, SourceAdapter.Snapshot snapshot) {
+    var timestamps =
+        jdbc.queryForList(
+            "SELECT last_success_at FROM risk_source WHERE id=? AND active AND revision=? FOR UPDATE",
             Timestamp.class,
-            source);
+            source, revision);
+    if (timestamps.isEmpty()) return;
+    var last = timestamps.get(0);
     if (!Objects.equals(cursor, last == null ? null : last.toInstant())
         || last != null && !started.isAfter(last.toInstant())) return;
     var rows = snapshot.items();
@@ -41,6 +43,9 @@ public class SnapshotService {
     var previousTime =
         jdbc.queryForObject(
             "SELECT source_as_of FROM risk_source WHERE id=?", Timestamp.class, source);
+    if (snapshot.cursor().path("managerCatalog").asBoolean() && previousTime != null
+        && snapshot.asOf().isBefore(previousTime.toInstant()))
+      throw new IllegalStateException("Manager snapshot time regressed");
     var events = new ArrayList<>(snapshot.events());
     Set<String> pending =
         new HashSet<>(

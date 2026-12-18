@@ -9,9 +9,11 @@ import {
   Checkbox,
   Popover,
 } from "antd";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
+import { TradingReportContext } from "./TradingReportContext";
 import type { Row } from "../api/types";
 import { label } from "../labels";
+import { reconnectingMessage, unavailableMessage } from "../api/client";
 
 export function Failure({
   error,
@@ -20,6 +22,15 @@ export function Failure({
   error?: string;
   retry?: () => void;
 }) {
+  if (error === reconnectingMessage())
+    return <div className="network-status" role="status">{error}</div>;
+  if (error === unavailableMessage())
+    return (
+      <div className="network-status" role="status">
+        {error}
+        {retry && <Button size="small" type="link" onClick={retry}>{t("刷新")}</Button>}
+      </div>
+    );
   return error ? (
     <div className="request-failure">
       <Alert
@@ -72,7 +83,6 @@ export function Detail({ row, onClose }: { row?: Row; onClose: () => void }) {
   );
 }
 // Trading reports link to business pages or expand an aggregate in place.
-export const TradingReportContext = createContext(false);
 
 export function accountPage(row: Row, platform?: string) {
   if (!/^\d{1,20}$/.test(String(row.login))) return undefined;

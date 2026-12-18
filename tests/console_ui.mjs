@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 const base = new URL(process.argv[2]).origin + "/";
-const expected = JSON.parse(
-  fs.readFileSync(new URL("../docs/risk-metric-parity.json", import.meta.url)),
-).map((metric) => metric.original.value);
+const metrics = JSON.parse(
+  fs.readFileSync(new URL("./fixtures/risk-metrics.json", import.meta.url)),
+);
+const expected = metrics.map((metric) => metric.value);
 const password =
   process.env.LEX_ADMIN_PASSWORD;
 if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
@@ -52,7 +53,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       }
     }
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(base);
+    await page.goto(base + "?mode=demo#/dashboard");
     await page.getByLabel("用户名").waitFor();
     const picker = page.getByRole("combobox", {
       name: /^(Language|切换语言)$/,
@@ -78,7 +79,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     )
       throw Error("Login language options");
     const logo = page.getByRole("img", {
-      name: "LEX Risk Console · 风控控制台",
+      name: "LEX Risk Console · 风控工作台",
       exact: true,
     });
     await logo.waitFor();
@@ -118,8 +119,9 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
           el.closest('[role="menu"]').querySelectorAll('[role="menuitem"]')
             .length,
       ),
-      1,
+      2,
     );
+    await page.getByRole("menuitem", { name: "退出", exact: true }).waitFor();
     await profileItem.click();
     await page
       .getByRole("heading", { name: "个人资料", exact: true })
@@ -149,6 +151,9 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       account: "accounts",
       operlog: "audit",
       datasource: "sources",
+      engine: "sources",
+      company: "settings",
+      email: "settings",
     };
     const captureDir = process.env.LEX_ROUTE_CAPTURE_DIR;
     if (captureDir) fs.mkdirSync(captureDir, { recursive: true });
@@ -240,6 +245,8 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
       "设置",
     );
     await tabs.getByRole("link", { name: "平台管理", exact: true }).click();
+    await tabs.locator('[aria-current="page"]').filter({ hasText: "平台管理" }).waitFor();
+    await page.getByRole("menuitem", { name: "用户管理", exact: true }).waitFor();
     assert.equal(
       await page
         .locator("aside")
@@ -256,16 +263,13 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     await tabs.getByRole("link", { name: "交易运营", exact: true }).click();
     await page.getByRole("menuitem", { name: "风险总览", exact: true }).click();
     await page.locator(".risk-indicator strong").first().waitFor();
+    await waitForReport();
     const values = await page
       .locator(".risk-indicator strong")
       .allTextContents();
     if (JSON.stringify(values) !== JSON.stringify(expected))
       throw Error("18 metrics differ: " + JSON.stringify(values));
-    const expectedDeltas = JSON.parse(
-      fs.readFileSync(
-        new URL("../docs/risk-metric-parity.json", import.meta.url),
-      ),
-    ).map((metric) => metric.original.delta);
+    const expectedDeltas = metrics.map((metric) => metric.delta);
     const deltas = await page
       .locator(".risk-indicator small")
       .allTextContents();
@@ -352,9 +356,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
         if (area === "风险监控")
           await page.locator(".rule-families[open]").waitFor();
         if (area === "平台管理") {
-          const mail = routes.indexOf("邮件服务");
-          assert.ok(mail >= 0);
-          assert.equal(routes[mail + 1], "操作审计");
+          assert.deepEqual(routes, ["实时数据源", "用户管理", "角色权限", "操作审计"]);
         }
         assert.ok(!routes.includes("账户组筛选方案"), mode + " sidebar");
         for (const label of routes) {
@@ -374,7 +376,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
           ) {
             assert.ok(
               (
-                await page.locator("main .page-introduction p").innerText()
+                await page.locator("main .page-introduction p, main .balance-heading > span").first().innerText()
               ).trim().length > 10,
               label,
             );
@@ -392,23 +394,25 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     await page.getByRole("textbox", { name: "客户查询" }).waitFor();
     assert.equal(await page.getByText("报表下钻", { exact: true }).count(), 0);
     await page.setViewportSize({ width: 375, height: 812 });
-    await help.click();
+    await tabs.getByRole("link", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "菜单", exact: true }).click();
+    await page.locator(".mobile-drawer").getByRole("menuitem", { name: "帮助", exact: true }).click();
     await page.getByRole("heading", { name: "帮助", exact: true }).waitFor();
     await tabs.getByRole("link", { name: "平台管理", exact: true }).click();
     await page.getByRole("button", { name: "菜单", exact: true }).click();
     await page
       .locator(".mobile-drawer")
-      .getByRole("menuitem", { name: "引擎状态", exact: true })
+      .getByRole("menuitem", { name: "实时数据源", exact: true })
       .click();
     await page
-      .getByRole("heading", { name: "引擎状态", exact: true })
+      .getByRole("heading", { name: "实时数据源", exact: true })
       .waitFor();
     if (
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth + 1,
       )
     )
-      throw Error("mobile engine layout overflow");
+      throw Error("mobile sources layout overflow");
     await page.setViewportSize({ width: 1440, height: 1000 });
     const languageSelect = page.getByRole("combobox", {
       name: /^(Language|切换语言)$/,
@@ -446,7 +450,7 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
             ],
       );
       const heading = await page.locator("main h1").innerText();
-      if (language !== "zh" && heading === "引擎状态")
+      if (language !== "zh" && heading === "实时数据源")
         throw Error("Locale did not change: " + language);
     }
     if (errors.length) throw Error(errors[0]);
@@ -457,6 +461,6 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     await browser.close();
   }
 })().catch((e) => {
-  console.error(String(e));
+  console.error(e);
   process.exitCode = 1;
 });

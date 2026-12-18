@@ -12,7 +12,8 @@
   WS  /api/v1/ws/config-notifications  配置变更  (NotificationService.SubscribeConfigNotifications)
 
 协议 (JSON):
-  连接: ws://host:8080/api/v1/ws/events?auth=<token>&event_types=ORDER_ADD,DEAL_ADD&login=5001
+  连接: wss://host/api/v1/ws/events?event_types=order.add,deal.add&login=5001
+  鉴权: X-Internal-Token 请求头。旧版客户端仍可使用 auth 参数。
   服务端推送:
     {"type":"event","event_type":"ORDER_ADD","data":{...},"timestamp":N}
     {"type":"heartbeat","timestamp":N}
@@ -21,6 +22,7 @@
     {"action":"ping"}  →  {"type":"pong","timestamp":...}
 """
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -36,15 +38,16 @@ router = APIRouter()
 _HEARTBEAT_INTERVAL = 15  # 秒
 
 
-def _auth_token() -> str:
-    return os.environ.get("MT5_WS_AUTH_TOKEN", "")
-
-
 def _check_auth(token: Optional[str]) -> bool:
-    expected = _auth_token()
+    expected = os.environ.get("MT5_WS_AUTH_TOKEN", "")
+    enabled = os.environ.get("AUTH_ENABLED", "false").lower() in ("true", "1", "yes")
     if not expected:
-        return True
-    return token == expected
+        if not enabled:
+            return True
+        if os.environ.get("AUTH_MODE", "all") not in ("all", "internal"):
+            return False
+        expected = os.environ.get("AUTH_INTERNAL_TOKEN", "")
+    return bool(expected and token and hmac.compare_digest(token.encode(), expected.encode()))
 
 
 def _ts() -> int:
@@ -148,7 +151,8 @@ def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload: dict) -> None:
         pass  # 事件循环已关闭
 
 
-def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=None):
+def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=None,
+                            *, invalidations_only=False):
     """
     返回 (守护线程, stop_event)。线程订阅 MT5 pumping_manager.dispatcher 并把事件
     放入 asyncio queue；连接关闭后调用方必须 stop_event.set()，线程会在下一次
@@ -178,6 +182,14 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
                         _should_exit = True
                         break
                     if et == _ET_HEARTBEAT or not et:
+                        continue
+                    # The dedicated reader re-fetches authoritative state via HTTP.
+                    # Omit event contents and avoid copying full account portfolios.
+                    if invalidations_only:
+                        _enqueue_threadsafe(loop, queue, {
+                            "type": "event", "event_type": et,
+                            "timestamp": getattr(event, "timestamp", _ts()),
+                        })
                         continue
 
                     data = dict(event.data) if isinstance(event.data, dict) else {}
@@ -235,7 +247,8 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
                 if _should_exit:
                     break
         except Exception as e:
-            _enqueue_threadsafe(loop, queue, {"type": "error", "message": str(e)})
+            reason = "Event stream unavailable" if invalidations_only else str(e)
+            _enqueue_threadsafe(loop, queue, {"type": "error", "message": reason})
         finally:
             if subscriber_id is not None:
                 try:
@@ -252,7 +265,7 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
 
 async def _ws_accept(ws: WebSocket, auth: Optional[str]) -> bool:
     await ws.accept()
-    if not _check_auth(auth):
+    if not _check_auth(ws.headers.get("x-internal-token", auth)):
         await _send_json(ws, {"type": "error", "message": "Unauthorized"})
         await ws.close(code=4401)
         return False
@@ -301,7 +314,10 @@ async def ws_stream_events(
     loop  = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue(maxsize=512)
 
-    t, stop = _make_dispatcher_thread(ws.app.state.pumping, et_list, loop, queue, login=login, symbols=sym_set)
+    t, stop = _make_dispatcher_thread(
+        ws.app.state.pumping, et_list, loop, queue, login=login, symbols=sym_set,
+        invalidations_only=getattr(ws.app.state, "risk_invalidations_only", False) is True,
+    )
     t.start()
 
     try:

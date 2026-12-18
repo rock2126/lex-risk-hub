@@ -1,7 +1,8 @@
 package com.mt5.lex.risk.reports;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.mt5.lex.risk.JsonValues;
+import com.mt5.lex.risk.security.ConsoleIdentity;
 import com.mt5.lex.risk.source.LiveBalanceLedger;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.*;
@@ -10,6 +11,7 @@ import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -39,11 +41,22 @@ public class ReportController {
   }
 
   @GetMapping
-  public List<Section> catalog() {
+  public List<Section> catalog(@AuthenticationPrincipal ConsoleIdentity viewer) {
     mode.require("DEMO");
     return jdbc.query(
         "SELECT dataset,section_name,fields FROM report_section ORDER BY dataset,section_name",
-        (rs, i) -> new Section(rs.getString(1), rs.getString(2), json.parse(rs.getString(3))));
+        (rs, i) -> new Section(rs.getString(1), rs.getString(2), json.parse(rs.getString(3))))
+        .stream().filter(section -> viewer.menus().contains(section.dataset())).toList();
+  }
+
+  @GetMapping("/scope-options")
+  public List<Map<String, Object>> scopeOptions() {
+    mode.require("DEMO");
+    return jdbc.getJdbcTemplate().queryForList("""
+        SELECT payload->>'$.server' AS server, payload->>'$.group' AS `group`,
+               payload->>'$.scopeBook' AS scopeBook
+        FROM report_row WHERE dataset='hub-risk' AND section_name='totals-scoped' ORDER BY id
+        """);
   }
 
   public record Category(String path, long symbols) {}
@@ -232,7 +245,7 @@ public class ReportController {
                 cells.add(
                     value.isNumber()
                         ? value.asText()
-                        : quote(value.isContainerNode() ? value.toString() : value.asText("")));
+                        : quote(value.isContainer() ? value.toString() : value.asText("")));
               }
               writer.print(String.join(",", cells) + "\r\n");
             });

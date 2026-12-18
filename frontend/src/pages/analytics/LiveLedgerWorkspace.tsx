@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Select } from "antd";
 import { useResource } from "../../api/client";
+import { usePolicy } from "../../api/policy";
 import TradingPageTitle from "../../components/TradingPageTitle";
 import ReportLayout from "../../components/ReportLayout";
 import { Failure } from "../../components/Results";
@@ -23,7 +24,6 @@ import { LiveClosedReport } from "./LiveClosedReport";
 import { ledgerPresentation } from "./liveLedgerPanels";
 
 type Options = {
-  serverZone: string;
   serverDay: string;
   from: string;
   to: string;
@@ -37,15 +37,6 @@ type Props = {
 export default function LiveLedgerWorkspace(props: Props) {
   if (props.route === "hub-report") return <LiveClosedReport {...props} />;
   return <LedgerPage {...props} />;
-}
-function LedgerPage(props: Props) {
-  const dates = useResource<Options>("/mt5/country-analysis/options");
-  return (
-    <>
-      <Failure error={dates.error} retry={dates.reload} />
-      <Workspace {...props} options={dates.data} />
-    </>
-  );
 }
 function readCurrencyScope(raw: string | null): string[] {
   if (raw) {
@@ -63,13 +54,15 @@ function readCurrencyScope(raw: string | null): string[] {
   }
   return ["", "", ""];
 }
-function Workspace({
+function LedgerPage({
   route,
   search,
-  options,
   alerts,
   ...access
-}: Props & { options?: Options }) {
+}: Props) {
+  const dates = useResource<Options>("/mt5/country-analysis/options");
+  const options = dates.data;
+  const policy = usePolicy();
   const risk = route === "hub-risk",
     daily = route === "hub-daily",
     open = route === "hub-open",
@@ -98,14 +91,7 @@ function Workspace({
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [trendDays, setTrendDays] = useState(7);
   const historical = risk || daily;
-  const today = options
-    ? new Intl.DateTimeFormat("en-CA", {
-        timeZone: options.serverZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date())
-    : "";
+  const today = options?.serverDay ?? "";
   const data = useLiveLedger({
     route,
     from: risk && today ? shiftDay(today, 1 - Math.max(21, trendDays)) : from,
@@ -120,14 +106,22 @@ function Workspace({
     server,
     today,
   });
-  const { scope, error, refresh } = data;
+  const { scope } = data;
+  const error = dates.error || data.error;
+  function refresh() {
+    dates.reload();
+    data.refresh();
+  }
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  refreshRef.current = () => {
+    dates.refreshIfIdle();
+    data.refreshIfIdle();
+  };
   useEffect(() => {
     if (!risk || !autoRefresh) return;
-    const timer = window.setInterval(() => refreshRef.current(), 60_000);
+    const timer = window.setInterval(() => refreshRef.current(), (policy?.refreshSec ?? 60) * 1000);
     return () => window.clearInterval(timer);
-  }, [risk, autoRefresh]);
+  }, [risk, autoRefresh, policy?.refreshSec]);
   const view = ledgerPresentation(
     route,
     setSymbol,
@@ -167,7 +161,7 @@ function Workspace({
         </div>
         <div className="panel">
           <LiveRiskToolbar
-            data={data}
+            data={{ ...data, refresh }}
             server={server}
             groups={groups}
             book={book}
@@ -178,6 +172,7 @@ function Workspace({
             onAuto={setAutoRefresh}
           />
           <Failure error={error} />
+          {data.unpriced && <p role="status">{t("部分记录缺少美元估值，相关合计显示为 —。")}</p>}
           <ReportLayout cellHeight={23} name="live-hub-risk" panels={panels} />
         </div>
       </>
@@ -285,7 +280,7 @@ function Workspace({
           </Button>
           <div ref={setToolbar} />
         </div>
-        {daily && <p>{t("出入金按账户归集。品种筛选作用于成交。")}</p>}
+        {daily && <p>{t("出入金按账户归集。品种筛选作用于成交。")} {t("盈亏按已实现平仓净额统计，不含浮动盈亏变化。")}</p>}
         {eod && (
           <p>
             {t(
@@ -295,6 +290,7 @@ function Workspace({
         )}
       </section>
       <Failure error={error} retry={refresh} />
+      {data.unpriced && <p role="status">{t("部分记录缺少美元估值，相关合计显示为 —。")}</p>}
       <ReportLayout
         cellHeight={46}
         name={"live-" + route}

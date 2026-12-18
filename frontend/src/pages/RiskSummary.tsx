@@ -1,9 +1,9 @@
 import { numeric } from "./analytics/RiskMetricCard";
 import { riskIndicatorPanels } from "./analytics/riskIndicatorPanels";
-import { bookTurnoverPanel, DemoBookTurnover } from "./analytics/BookTurnover";
+import { bookTurnoverPanel, TurnoverCards, type BookDay } from "./analytics/BookTurnover";
 import { ServerStatus, useRiskPanels } from "./analytics/RiskPanels";
 import { t } from "../i18n/locale";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LiquidityAccount } from "./Liquidity";
 import ReportLayout from "../components/ReportLayout";
 import { Button, Switch } from "antd";
@@ -38,21 +38,21 @@ export default function RiskSummary() {
       ? equityValue - creditValue
       : undefined,
   );
-  const sources = [totals, history, lp];
+  const status = useResource<Page<Row>>("/reports/hub-risk/risk-status?size=200");
+  const turnover = useResource<BookDay[]>("/reports/hub-risk/book-turnover?" + scopeQuery);
+  const sources = [available, totals, history, lp, status, turnover, ...risk.sources];
+  const current = useRef(sources);
+  current.current = sources;
   const [automatic, setAutomatic] = useState(true);
   const policy = usePolicy();
   useEffect(() => {
     if (!automatic) return;
     const timer = window.setInterval(
-      () => {
-        totals.reload();
-        history.reload();
-        lp.reload();
-      },
+      () => current.current.forEach((source) => source.refreshIfIdle()),
       (policy?.refreshSec ?? 60) * 1000,
     );
     return () => window.clearInterval(timer);
-  }, [automatic, policy?.refreshSec, totals.reload, history.reload, lp.reload]);
+  }, [automatic, policy?.refreshSec]);
   const error = sources.find((s) => s.error)?.error;
   const row = totals.data?.rows[0] ?? {};
   const actual =
@@ -93,24 +93,18 @@ export default function RiskSummary() {
         >
           {t("导出 CSV")}
         </Button>
-        <Button
-          onClick={() => {
-            sources.forEach((s) => s.reload());
-            risk.reload();
-          }}
-        >
+        <Button onClick={() => sources.forEach((s) => s.reload())}>
           {t("刷新")}
         </Button>
       </div>
-      <Failure error={error} retry={() => sources.forEach((s) => s.reload())} />
-      <Failure error={available.error} retry={available.reload} />
-      <ServerStatus server={risk.server} />
+      <Failure error={error} />
+      <ServerStatus server={risk.server} rows={status.data?.rows ?? []} />
       <ReportLayout
         cellHeight={23}
         name="demo-risk-overview"
         panels={[
           ...panels,
-          bookTurnoverPanel(<DemoBookTurnover scope={selection || allScope} />),
+          bookTurnoverPanel(<TurnoverCards days={turnover.data ?? []} />),
           ...risk.panels,
         ]}
       />

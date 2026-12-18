@@ -9,11 +9,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 abstract class TradingLedgerReports {
-  protected final TradingDatabase db;
+  protected final Mt5SnapshotDatabase db;
   private final DataMode mode;
   private final String filenamePrefix;
 
-  TradingLedgerReports(TradingDatabase db, DataMode mode, String filenamePrefix) {
+  TradingLedgerReports(Mt5SnapshotDatabase db, DataMode mode, String filenamePrefix) {
     this.db = db;
     this.mode = mode;
     this.filenamePrefix = filenamePrefix;
@@ -36,6 +36,7 @@ abstract class TradingLedgerReports {
       @RequestParam(defaultValue = "50") int size) {
     mode.require("LIVE");
     mode.requireSource(103);
+    db.requireActive();
     if (page < 1
         || size < 1
         || size > 200
@@ -110,6 +111,7 @@ abstract class TradingLedgerReports {
       jakarta.servlet.http.HttpServletResponse response) {
     mode.require("LIVE");
     mode.requireSource(103);
+    db.requireActive();
     if (!login.matches("[0-9]{0,20}") || symbol.length() > 128) throw badFilter();
     db.read(
         conn -> {

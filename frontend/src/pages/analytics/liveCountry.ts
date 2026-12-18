@@ -6,9 +6,14 @@ export interface CountrySnapshot {
   positions: Row[];
 }
 
-// Omit unvalued amounts from USD sums and retain the affected fill count.
+// P&L rankings report the priced subset, along with the excluded fill count.
 function add(row: Row, key: string, value: unknown) {
   if (value != null) row[key] = Number(row[key] ?? 0) + Number(value);
+}
+
+function addComplete(row: Row, key: string, value: unknown) {
+  if (value == null) row[key] = null;
+  else if (row[key] !== null) add(row, key, value);
 }
 
 export function liveCountry(
@@ -49,12 +54,12 @@ export function liveCountry(
       add(row, "lots", f.lots);
       add(row, "pnlUsd", f.pnlUsd);
       add(row, "unpriced", f.unpriced);
-      add(row, "wins", f.wins);
-      add(row, "tradeVolumeUsd", f.tradeVolumeUsd);
+      addComplete(row, "wins", f.wins);
+      addComplete(row, "tradeVolumeUsd", f.tradeVolumeUsd);
       if (f.day === today) add(row, "realisedUsd", f.pnlUsd);
     }
     const day = days.get(String(f.day))!;
-    add(day, "volumeUsd", f.tradeVolumeUsd);
+    addComplete(day, "volumeUsd", f.tradeVolumeUsd);
     add(day, "dayTotalUsd", f.pnlUsd);
   }
   for (const p of snapshot.positions) {
@@ -63,12 +68,8 @@ export function liveCountry(
       bucket(symbols, "symbol", p.symbol),
     ]) {
       add(row, "netLots", p.netLots);
-      add(row, "floatingUsd", p.floatingUsd);
+      addComplete(row, "floatingUsd", p.floatingUsd);
     }
-  }
-  function addCash(row: Row, field: string, amount: unknown) {
-    if (amount == null) row[field] = null;
-    else if (row[field] !== null) add(row, field, amount);
   }
   function netCash(row: Row, withdrawals: string) {
     return row.depositUsd === null || row[withdrawals] === null
@@ -78,12 +79,12 @@ export function liveCountry(
   for (const f of snapshot.cash) {
     const country = bucket(countries, "country", f.country),
       day = days.get(String(f.day))!;
-    addCash(
+    addComplete(
       country,
       f.kind === "deposit" ? "depositUsd" : "withdrawUsd",
       f.amount,
     );
-    addCash(
+    addComplete(
       day,
       f.kind === "deposit" ? "depositUsd" : "withdrawalUsd",
       f.amount,
@@ -95,7 +96,7 @@ export function liveCountry(
     day.netDepositUsd = netCash(day, "withdrawalUsd");
   for (const s of symbols.values())
     s.clientWinRate =
-      Number(s.positions) > 0
+      Number(s.positions) > 0 && s.wins != null
         ? (100 * Number(s.wins)) / Number(s.positions)
         : null;
   return {

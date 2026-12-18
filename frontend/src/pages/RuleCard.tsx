@@ -37,6 +37,7 @@ function DetailRow({
 
 export default function RuleCard({ rule, schema, source, actions }: Props) {
   const meaning = ruleMeaning(schema, rule);
+  const blocked = rule.unavailableReason || (rule.sourceActive === false ? "关联数据源已停用" : "");
   const snapshot = dataMode() === "demo" && rule.triggerCount != null;
   return (
     <article className="rule-card">
@@ -46,17 +47,18 @@ export default function RuleCard({ rule, schema, source, actions }: Props) {
         </h2>
         <div>
           <Tag>{priorities[rule.priority]}</Tag>
-          <Tag color={rule.enabled ? "green" : undefined}>
-            {rule.enabled ? t("已启用") : t("已停用")}
+          <Tag color={rule.enabled ? blocked ? "orange" : "green" : undefined}>
+            {rule.enabled ? blocked ? t("暂不可计算") : t("已启用") : t("已停用")}
           </Tag>
         </div>
       </div>
       <p className="rule-source">
-        {t("数据源")} · {source?.name ?? rule.dataSourceId} {source?.platform}
+        {t("数据源")} · {source?.name ?? rule.dataSourceName ?? rule.dataSourceId} {source?.platform}
       </p>
       <p className="rule-meaning">{meaning}</p>
+      {blocked && <p role="status">{t(blocked)}</p>}
       <dl className="rule-details">
-        {rule.enabled && rule.coverage && (
+        {rule.enabled && !blocked && rule.coverage && (
           <>
             <DetailRow label={t("监控覆盖")}>
               {t(

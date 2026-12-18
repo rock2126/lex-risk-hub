@@ -313,7 +313,7 @@ class TestJWTAuthentication(unittest.TestCase):
         """设置测试环境"""
         from auth import AuthInterceptor
         
-        self.secret_key = "jwt_test_secret_key_12345"
+        self.secret_key = os.urandom(32).hex()
         self.interceptor = AuthInterceptor(
             enabled=True,
             mode="jwt",

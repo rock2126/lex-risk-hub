@@ -17,7 +17,13 @@ public record LiveDealerLedger(
       CAST(t.Login AS CHAR) login,COALESCE(u.Name,'') name,COALESCE(u.`Group`,'') groupName,
       COALESCE(NULLIF(TRIM(u.Country),''),'未填写') country,g.Currency currency,t.Symbol symbol
       """;
-  private static final String FX = "CASE g.Currency WHEN 'USD' THEN 1 WHEN 'USC' THEN 0.01 END";
+  private static final String FX = Mt5Tables.USD_RATE;
+  private static final String CLOSED_VOLUME = Mt5Tables.completeSum(
+      "IF(t.Entry IN(1,2,3)," + Mt5Tables.CLOSED_LOTS + "*" + Mt5Tables.USD_PER_LOT + ",0)");
+  private static final String TRADE_VOLUME = Mt5Tables.completeSum(
+      "(t.VolumeExt/100000000)*" + Mt5Tables.USD_PER_LOT);
+  private static final String CLOSED_PNL = Mt5Tables.completeSum(
+      "IF(t.Entry IN(1,2,3),-(t.Profit+t.Commission+t.Storage+t.Fee)*(" + FX + "),0)");
 
   private String server() {
     mode.require("LIVE");
@@ -91,9 +97,10 @@ public record LiveDealerLedger(
 t.PriceSL priceSL,t.PriceTP priceTP,t.Storage swap,t.Profit profit,t.Comment comment,
 IF(t.Action=0,'buy','sell') side,t.VolumeExt/100000000 lots,
 IF(t.Action=0,1,-1)*t.ContractSize*(CAST(t.VolumeExt AS DECIMAL(30,8))/100000000) netUnits,
-t.ContractSize*(t.VolumeExt/100000000)*t.PriceCurrent*NULLIF(t.RateProfit,0)*(%1$s) notionalUsd,
+CASE WHEN t.ContractSize>0 AND t.PriceCurrent>0 AND t.RateProfit>0 THEN
+  t.ContractSize*(t.VolumeExt/100000000)*t.PriceCurrent*t.RateProfit*(%1$s) END notionalUsd,
 (t.Profit+t.Storage)*(%1$s) floatingUsd,s.CurrencyBase baseCurrency,s.CurrencyProfit quoteCurrency,
-NULLIF(t.RateProfit,0)*(%1$s) quoteUsdRate
+IF(t.RateProfit>0,t.RateProfit*(%1$s),NULL) quoteUsdRate
 FROM mt5_positions t %2$s LEFT JOIN mt5_symbols s ON s.Symbol=t.Symbol WHERE t.Action IN (0,1)
 ORDER BY t.Position
 """
@@ -139,14 +146,11 @@ ORDER BY t.Position
 COUNT(*) executions,SUM(t.Entry IN(1,2,3)) trades,
 SUM(IF(t.Entry IN(1,2,3),IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt),0))/100000000 closedLots,
 SUM(t.VolumeExt)/100000000 tradedLots,
-SUM(IF(t.Entry IN(1,2,3),IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt)/100000000,0)
-    *t.Price*t.ContractSize*NULLIF(t.RateProfit,0)*(%1$s)) closedVolumeUsd,
-SUM(t.Price*t.ContractSize*(t.VolumeExt/100000000)*NULLIF(t.RateProfit,0)*(%1$s)) tradeVolumeUsd,
--SUM(IF(t.Entry IN(1,2,3),t.Profit+t.Commission+t.Storage+t.Fee,0)*(%1$s)) pnlUsd,
+%1$s closedVolumeUsd,%2$s tradeVolumeUsd,%3$s pnlUsd,
 SUM(t.Entry IN(1,2,3) AND t.Profit+t.Commission+t.Storage+t.Fee>0) winningTrades
-FROM %2$s t %3$s WHERE t.Action IN(0,1)
+FROM %4$s t %5$s WHERE t.Action IN(0,1)
 """
-                        .formatted(FX, table, Mt5Tables.GROUPS)
+                        .formatted(CLOSED_VOLUME, TRADE_VOLUME, CLOSED_PNL, table, Mt5Tables.GROUPS)
                     + where
                     + " GROUP BY 1,2,3,4,5,6,7 ORDER BY 7,1,6";
             result.addAll(TradingDatabase.rows(conn, query, args.toArray()));

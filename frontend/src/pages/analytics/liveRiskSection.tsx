@@ -7,7 +7,7 @@ import SymbolExposureChart from "./SymbolExposureChart";
 import RiskExceptions from "./RiskExceptions";
 import { CurrencyExposureCard, LiquidityBreakdown } from "./RiskExposureCards";
 import { TurnoverRanking, ServerCards } from "./RiskServerPanels";
-import { grouped, shiftDay, totals } from "./liveDealer";
+import { completeTotal, grouped, shiftDay, totals } from "./liveDealer";
 import type { ReportPanel } from "../../components/ReportLayout";
 import { panel, type LedgerPresentation } from "./liveLedgerPanels";
 import {
@@ -81,17 +81,17 @@ export function riskSection({
     ...riskIndicatorPanels(
       {
         equity: data.ready.accounts
-          ? totals(accountBalances, "equityUsd")
+          ? completeTotal(accountBalances, "equityUsd")
           : null,
         netEquity: data.ready.accounts ? netEquity : null,
         balance: data.ready.accounts
-          ? totals(accountBalances, "balanceUsd")
+          ? completeTotal(accountBalances, "balanceUsd")
           : null,
         margin: data.ready.accounts
-          ? totals(accountBalances, "marginUsd")
+          ? completeTotal(accountBalances, "marginUsd")
           : null,
         marginFree: data.ready.accounts
-          ? totals(accountBalances, "marginFreeUsd")
+          ? completeTotal(accountBalances, "marginFreeUsd")
           : null,
         accountCount: data.ready.accounts ? accountBalances.length : null,
         openPositionCount: data.ready.positions ? openPositions.length : null,
@@ -127,7 +127,7 @@ export function riskSection({
         : undefined,
     ),
     bookTurnoverPanel(
-      <LiveBookTurnover dates={data.bookDates} trades={trades} />,
+      <LiveBookTurnover dates={data.ready.fills ? data.bookDates : []} trades={trades} />,
       "A / B Book 成交额",
     ),
     {
@@ -214,11 +214,11 @@ export function riskSection({
             margin: r.marginUsd,
             floatingProfit: r.floatingUsd,
             accountCount: r.accounts,
-            openPositionCount: openPositions.filter(
-              (p) => p.server === r.server,
-            ).length,
+            openPositionCount: data.ready.positions
+              ? openPositions.filter((p) => p.server === r.server).length
+              : null,
             marginLevel:
-              Number(r.marginUsd) > 0
+              r.equityUsd != null && Number(r.marginUsd) > 0
                 ? (Number(r.equityUsd) / Number(r.marginUsd)) * 100
                 : null,
           }))}

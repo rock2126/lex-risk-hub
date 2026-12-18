@@ -37,13 +37,7 @@ public record SessionController(ConsoleUsers users) {
             .filter(ConsolePermission::isKnown)
             .sorted()
             .toList();
-    String role =
-        auth.getAuthorities().stream()
-            .map(a -> a.getAuthority())
-            .filter(a -> a.startsWith("ROLE_") && !ConsolePermission.isKnown(a))
-            .map(a -> a.substring("ROLE_".length()))
-            .findFirst()
-            .orElse(editable ? "ADMIN" : "");
+    String role = auth.getPrincipal() instanceof ConsoleIdentity user ? user.role() : "";
     List<String> menus =
         auth.getPrincipal() instanceof ConsoleIdentity identity
             ? identity.menus()

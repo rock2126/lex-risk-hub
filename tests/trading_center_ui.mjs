@@ -6,6 +6,7 @@ export async function verifyTradingCenter(page, origin, capture) {
   await open("hub-risk");
   const cards = page.locator(".risk-indicators");
   await cards.last().waitFor();
+  await page.locator(".risk-indicator strong").filter({ hasText: "$39.50M" }).first().waitFor();
   assert.deepEqual(
     await page.locator("main .report-layout h2.panel-handle").evaluateAll((titles) =>
       titles.filter((title) => !title.querySelector(".report-panel-icon svg")?.getBoundingClientRect().width).map((title) => title.textContent),
@@ -247,8 +248,10 @@ export async function verifyTradingCenter(page, origin, capture) {
         undefined,
         { timeout: 8000 },
       );
-      if (route === "hub-risk" && (width === 1440 || width === 375))
+      if (route === "hub-risk" && (width === 1440 || width === 375)) {
+        await page.locator(".risk-indicator strong").filter({ hasText: "$39.50M" }).first().waitFor();
         await capture(page, "trading-risk-" + width);
+      }
     }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });

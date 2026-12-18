@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.reports;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.AuditLog;
 import com.mt5.lex.risk.DataMode;
 import jakarta.validation.Valid;
@@ -117,7 +117,7 @@ public class RoutingRules {
                 rs.getBoolean(4),
                 rs.getString(5),
                 rs.getTimestamp(6).toInstant());
-          } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+          } catch (tools.jackson.core.JacksonException e) {
             throw new IllegalStateException("Invalid stored routing rule", e);
           }
         },

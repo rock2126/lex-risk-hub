@@ -7,4 +7,5 @@ __pycache__/
 
 backend/target/
 frontend/dist/
+/dist/
 deploy.lock

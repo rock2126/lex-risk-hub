@@ -7,6 +7,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Switch,
@@ -17,6 +18,7 @@ import { messageOf, useResource, write } from "../../api/client";
 import type { Row } from "../../api/types";
 import { Failure, ResultTable } from "../../components/Results";
 import { t } from "../../i18n/locale";
+import type { Company } from "./Companies";
 
 interface Config {
   channel: string;
@@ -70,15 +72,14 @@ const labels: Record<string, string> = {
 export default function NotificationChannels({
   editable = true,
   mailEditable = editable,
+  companies,
 }: {
   editable?: boolean;
   mailEditable?: boolean;
+  companies?: Company[];
 }) {
   const root = "/admin/channels";
   const mail = useResource<MailService[]>("/admin/mail-services");
-  const companies = useResource<{ id: number; name: string; active: boolean }[]>(
-    "/admin/companies",
-  );
   const channels = useResource<Config[]>(root);
   const deliveries = useResource<Row[]>(root + "/deliveries");
   const [edit, setEdit] = useState<Config>(),
@@ -114,7 +115,7 @@ export default function NotificationChannels({
       await write(
         current ? `/admin/mail-services/${current.id}` : "/admin/mail-services",
         current ? "PUT" : "POST",
-        { ...v, revision: current?.revision ?? 0 },
+        { ...v, user: v.user ?? "", revision: current?.revision ?? 0 },
       );
       setMailEdit(undefined);
       mailForm.resetFields();
@@ -134,6 +135,15 @@ export default function NotificationChannels({
       message.error(messageOf(e));
     } finally {
       setMailTesting(undefined);
+    }
+  }
+  async function removeMail(service: MailService) {
+    try {
+      await write(`/admin/mail-services/${service.id}?revision=${service.revision}`, "DELETE");
+      mail.reload();
+      message.success(t("已删除"));
+    } catch (e) {
+      message.error(messageOf(e));
     }
   }
   function startNewMail() {
@@ -160,7 +170,7 @@ export default function NotificationChannels({
   return (
     <section className="panel">
       <h2>{t("邮件服务")}</h2>
-      <Failure error={channels.error ?? mail.error ?? companies.error} />
+      <Failure error={channels.error ?? mail.error} />
       {mailEditable && (
         <div className="table-toolbar">
           <Button type="primary" onClick={startNewMail}>
@@ -170,6 +180,7 @@ export default function NotificationChannels({
       )}
       <Table<MailService>
         rowKey="id"
+        scroll={{ x: 850 }}
         size="small"
         loading={mail.loading}
         dataSource={mail.data ?? []}
@@ -198,6 +209,9 @@ export default function NotificationChannels({
                   >
                     {t("测试连接")}
                   </Button>
+                  <Popconfirm title={t("确认删除此邮件服务？")} onConfirm={() => removeMail(service)}>
+                    <Button danger size="small">{t("删除")}</Button>
+                  </Popconfirm>
                 </Space>
               ),
           },
@@ -232,13 +246,23 @@ export default function NotificationChannels({
             <Form.Item name="useTls" label={t("TLS")} valuePropName="checked">
               <Switch />
             </Form.Item>
-            <Form.Item name="user" label={t("用户名")} rules={[{ required: true }]}>
-              <Input placeholder="api_token" />
+            <Form.Item name="user" label={t("用户名")} extra={t("仅在 SMTP 服务允许匿名投递时留空")}>
+              <Input placeholder="api_token" maxLength={254} />
             </Form.Item>
             <Form.Item
               name="password"
               label={t("SMTP 密码或 API token")}
-              rules={mailEdit === "new" ? [{ required: true }] : undefined}
+              dependencies={["user", "clearPassword"]}
+              rules={[({ getFieldValue }) => ({
+                validator(_, value) {
+                  const saved = mailEdit !== "new" && mailEdit.hasPassword && !getFieldValue("clearPassword");
+                  if (value && getFieldValue("clearPassword"))
+                    return Promise.reject(new Error(t("不能同时替换和清除密码")));
+                  return getFieldValue("user") && !value && !saved
+                    ? Promise.reject(new Error(t("请输入密码")))
+                    : Promise.resolve();
+                },
+              })]}
             >
               <Input.Password
                 autoComplete="new-password"
@@ -264,7 +288,7 @@ export default function NotificationChannels({
             <Form.Item name="assignedCompanyIds" label={t("公司")}>
               <Select
                 mode="multiple"
-                options={companies.data
+                options={companies
                   ?.filter((company) => company.active)
                   .map((company) => ({ value: company.id, label: company.name }))}
               />
@@ -278,6 +302,7 @@ export default function NotificationChannels({
       <h2>{t("告警投递渠道")}</h2>
       <Table
         rowKey="channel"
+        scroll={{ x: 720 }}
         size="small"
         loading={channels.loading}
         dataSource={channels.data ?? []}

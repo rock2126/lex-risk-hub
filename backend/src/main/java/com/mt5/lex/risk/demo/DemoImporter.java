@@ -2,8 +2,8 @@ package com.mt5.lex.risk.demo;
 
 import static com.mt5.lex.risk.JsonValues.text;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -268,8 +268,8 @@ ON DUPLICATE KEY UPDATE demo_id=liquidity_account.demo_id
           throw new IOException("Unexpected report scope");
         JsonNode row = entry.required("row");
         if (!row.path("scopeKey").isTextual()) throw new IOException("Missing scope identity");
-        row.fieldNames()
-            .forEachRemaining(fields.computeIfAbsent(section, k -> new LinkedHashSet<>())::add);
+        row.propertyNames()
+            .forEach(fields.computeIfAbsent(section, k -> new LinkedHashSet<>())::add);
         batch.add(reportRow(entry));
         if (batch.size() == 500) flush(batch);
       }

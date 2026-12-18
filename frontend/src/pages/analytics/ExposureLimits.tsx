@@ -4,19 +4,21 @@ import { messageOf, useResource, write } from "../../api/client";
 import { Failure, ResultTable } from "../../components/Results";
 import type { Row } from "../../api/types";
 import { t } from "../../i18n/locale";
+import { dataMode } from "../../api/mode";
 interface Limit {
   core: string;
-  netUsd: number;
+  netUsd: number | null;
   netLots: number;
-  absUsd: number;
-  limitUsd: number;
+  absUsd: number | null;
+  limitUsd: number | null;
   limitSource: string;
-  utilisationPct: number;
+  utilisationPct: number | null;
   status: string;
   revision: number;
   variants: Row[];
 }
 export default function ExposureLimits({ editable }: { editable: boolean }) {
+  const live = dataMode() === "live";
   const data = useResource<Limit[]>("/exposure-limits");
   const [editing, setEditing] = useState<Limit>();
   const [busy, setBusy] = useState(false);
@@ -41,6 +43,10 @@ export default function ExposureLimits({ editable }: { editable: boolean }) {
   }
   return (
     <>
+      <div className="table-toolbar">
+        <span>{t("按全部持仓的核心品种净敞口计算。达到 90% 预警，达到 100% 超限。仅在本页显示。")}</span>
+        <Button onClick={data.reload}>{t("刷新")}</Button>
+      </div>
       <Failure error={data.error} retry={data.reload} />
       <Table<Limit>
         rowKey="core"
@@ -49,6 +55,7 @@ export default function ExposureLimits({ editable }: { editable: boolean }) {
         loading={data.loading}
         dataSource={data.data}
         expandable={{
+          rowExpandable: (row) => Boolean(row.variants?.length),
           expandedRowRender: (r) => (
             <ResultTable
               fields={["symbol", "netUsd", "netLots", "logins", "servers"]}
@@ -62,24 +69,26 @@ export default function ExposureLimits({ editable }: { editable: boolean }) {
           {
             title: t("净敞口（USD）"),
             dataIndex: "netUsd",
-            render: (n) => n.toLocaleString(),
+            render: (n) => n == null ? "—" : n.toLocaleString(),
           },
           { title: t("净手数"), dataIndex: "netLots" },
           {
             title: t("限额（USD）"),
             dataIndex: "limitUsd",
-            render: (n) => n.toLocaleString(),
+            render: (n) => n == null ? t("未设置") : n.toLocaleString(),
           },
           {
             title: t("使用率"),
             dataIndex: "utilisationPct",
-            sorter: (a, b) => a.utilisationPct - b.utilisationPct,
-            render: (n) => n + "%",
+            sorter: (a, b) => (a.utilisationPct ?? -1) - (b.utilisationPct ?? -1),
+            render: (n) => n == null ? "—" : n + "%",
           },
           {
             title: t("状态"),
             dataIndex: "status",
-            render: (s) => (
+            render: (s) => s === "unavailable" ? (
+              <Tag color="orange">{t("缺少美元估值")}</Tag>
+            ) : s === "unset" ? <Tag>{t("未设置")}</Tag> : (
               <Tag
                 color={s === "breach" ? "red" : s === "warn" ? "gold" : "green"}
               >
@@ -118,7 +127,8 @@ export default function ExposureLimits({ editable }: { editable: boolean }) {
             <Form.Item
               name="amount"
               label={t("限额（USD）")}
-              extra={t("留空恢复默认限额")}
+              extra={live ? t("留空清除该品种的限额") : t("留空恢复默认限额")}
+              rules={[{ type: "number", min: 0.000001, max: Number.MAX_SAFE_INTEGER }]}
             >
               <InputNumber
                 min={0.000001}

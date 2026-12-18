@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.reports;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.DataMode;
 import com.mt5.lex.risk.JsonValues;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,7 +46,7 @@ ORDER BY ABS(CAST(e.payload->>'$.netNotional' AS DECIMAL(32,8))) DESC,e.symbol
 """,
             (rs, i) -> {
               var raw = json.parse(rs.getString(1));
-              var row = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+              var row = tools.jackson.databind.node.JsonNodeFactory.instance.objectNode();
               row.set("symbol", raw.required("symbol"));
               row.set("netLots", raw.required("netVolume"));
               row.set("netNotionalUsd", raw.required("netNotional"));

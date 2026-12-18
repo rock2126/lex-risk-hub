@@ -155,7 +155,6 @@ export function LiquidityBreakdown({
     ...a,
     current: a.snapshotEquity ?? a.manualCurrent,
   }));
-  const total = rows.reduce((sum, r) => sum + (r.current ?? 0), 0);
   const totals: Row = { label: t("合计") };
   for (const key of ["beginning", "current", "netDeposit", "pnl"] as const) {
     totals[key] =
@@ -163,6 +162,7 @@ export function LiquidityBreakdown({
         ? rows.reduce((sum, r) => sum + Number(r[key]), 0)
         : null;
   }
+  const total = totals.current;
   return (
     <>
       <div className="lp-shares">
@@ -170,7 +170,7 @@ export function LiquidityBreakdown({
           <span key={r.id}>
             {r.label}{" "}
             <b>
-              {r.current !== null && total > 0
+              {r.current != null && typeof total === "number" && total > 0
                 ? ((100 * r.current) / total).toFixed(1) + "%"
                 : "—"}
             </b>

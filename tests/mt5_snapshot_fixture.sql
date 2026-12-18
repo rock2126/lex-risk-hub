@@ -34,6 +34,8 @@ CREATE TABLE mt5_orders_2025 LIKE mt5_orders;
 CREATE TABLE mt5_orders_2026 LIKE mt5_orders;
 
 ALTER TABLE mt5_users ADD Name varchar(100) DEFAULT '' INVISIBLE;
+ALTER TABLE mt5_symbols ADD Description varchar(100) DEFAULT 'Euro' INVISIBLE,
+    ADD Digits int DEFAULT 5 INVISIBLE, ADD ContractSize double DEFAULT 100000 INVISIBLE;
 ALTER TABLE mt5_deals_2026 ADD Gateway varchar(80) DEFAULT '' INVISIBLE,
     ADD VolumeGatewayExt bigint DEFAULT 0 INVISIBLE;
 ALTER TABLE mt5_positions ADD Comment varchar(80) DEFAULT '' INVISIBLE;

@@ -58,7 +58,9 @@ export async function verifySymbolCategories(
   const row = panel.getByRole("row").filter({ hasText: "QA_UI_*" });
   await row.getByText("Metals", { exact: true }).waitFor();
   await row.getByRole("button", { name: /编\s*辑/ }).click();
-  await dialog.locator(".ant-select-selector").click();
+  // The option list is fetched again on edit. Wait for the accessible control
+  // to be enabled before clicking, including on slow connections.
+  await dialog.locator(".ant-select:not(.ant-select-disabled) .ant-select-selector").click();
   await choices.filter({ hasText: /^Forex$/ }).click();
   await dialog.getByRole("button", { name: /保\s*存/ }).click();
   await row.getByText("Forex", { exact: true }).waitFor();

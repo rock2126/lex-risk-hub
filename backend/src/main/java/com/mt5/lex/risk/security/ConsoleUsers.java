@@ -71,7 +71,7 @@ FROM console_user u WHERE u.username=?
               boolean custom = rs.getBoolean("custom_access") && !"ADMIN".equals(role);
               List<String> effectiveGrants =
                   custom
-                      ? splitCsv(rs.getString("user_permissions"))
+                      ? userGrants(role, rs.getString("user_permissions"))
                       : ConsolePermission.grants(role, splitCsv(rs.getString("role_permissions")));
               List<String> effectiveMenus =
                   custom
@@ -119,7 +119,7 @@ FROM console_user u ORDER BY u.username
           boolean custom = rs.getBoolean("custom_access") && !"ADMIN".equals(role);
           List<String> effectiveGrants =
               custom
-                  ? splitCsv(rs.getString("user_permissions"))
+                  ? userGrants(role, rs.getString("user_permissions"))
                   : ConsolePermission.grants(role, splitCsv(rs.getString("role_permissions")));
           List<String> effectiveMenus =
               custom
@@ -149,8 +149,7 @@ FROM console_user u ORDER BY u.username
       Set<String> grants,
       Set<String> menus) {
     authorizeUserManagement(actor);
-    if ("ADMIN".equals(role) && !isAdmin(actor))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可分配管理员角色");
+    requireRole(role);
     boolean useCustom = Boolean.TRUE.equals(customAccess) && !"ADMIN".equals(role);
     Set<String> normalizedGrants = Set.of();
     List<String> normalizedMenus = List.of();
@@ -159,6 +158,7 @@ FROM console_user u ORDER BY u.username
       normalizedMenus = RoleController.normalizeMenus(menus, normalizedGrants);
       validateCustomAccess(normalizedGrants, normalizedMenus);
     }
+    checkAssignment(actor, role, useCustom, normalizedGrants, normalizedMenus);
     insert(username, password, role);
     long id =
         jdbc.queryForObject("SELECT id FROM console_user WHERE username=?", Long.class, username);
@@ -190,12 +190,7 @@ FROM console_user u ORDER BY u.username
     authorizeUserManagement(actor);
     if (role == null || enabled == null) throw bad("请选择角色和账号状态");
     requireRole(role);
-    if (!isAdmin(actor)) {
-      String existingRole =
-          jdbc.queryForObject("SELECT role FROM console_user WHERE id=?", String.class, id);
-      if ("ADMIN".equals(existingRole) || "ADMIN".equals(role))
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可修改管理员账号");
-    }
+    checkTarget(actor, id);
     if (actor.id() == id && (!enabled || !"ADMIN".equals(role))) throw bad("请使用另一位管理员账号修改自己的管理权限");
     boolean useCustom = Boolean.TRUE.equals(customAccess) && !"ADMIN".equals(role);
     Set<String> normalizedGrants = Set.of();
@@ -205,6 +200,7 @@ FROM console_user u ORDER BY u.username
       normalizedMenus = RoleController.normalizeMenus(menus, normalizedGrants);
       validateCustomAccess(normalizedGrants, normalizedMenus);
     }
+    checkAssignment(actor, role, useCustom, normalizedGrants, normalizedMenus);
     changed(
         jdbc.update(
             "UPDATE console_user SET role=?,enabled=?,custom_access=?,revision=revision+1 WHERE"
@@ -240,12 +236,7 @@ FROM console_user u ORDER BY u.username
   public void resetPassword(ConsoleIdentity actor, long id, long revision, String password) {
     authorizeUserManagement(actor);
     if (id == actor.id()) throw bad("请通过修改密码更新自己的密码");
-    if (!isAdmin(actor)) {
-      String existingRole =
-          jdbc.queryForObject("SELECT role FROM console_user WHERE id=?", String.class, id);
-      if ("ADMIN".equals(existingRole))
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员可重置管理员密码");
-    }
+    checkTarget(actor, id);
     replacePassword(id, revision, password);
     String targetName =
         jdbc.queryForObject("SELECT username FROM console_user WHERE id=?", String.class, id);
@@ -320,6 +311,55 @@ FROM console_user u ORDER BY u.username
 
   private static boolean isAdmin(ConsoleIdentity actor) {
     return actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+  }
+
+  private static List<String> userGrants(String role, String raw) {
+    return ConsolePermission.grants(
+        "COMPANY_READER".equals(role) ? role : "CUSTOM", splitCsv(raw));
+  }
+
+  // The user guard is held when reading the current and proposed privileges.
+  private void checkTarget(ConsoleIdentity actor, long id) {
+    if (isAdmin(actor)) return;
+    var username = jdbc.queryForList("SELECT username FROM console_user WHERE id=?", String.class, id);
+    if (username.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    var target = loadUserByUsername(username.get(0));
+    restrictRole(actor, target.role());
+    requireDelegable(
+        actor,
+        target.getAuthorities().stream().map(a -> a.getAuthority())
+            .filter(ConsolePermission::isKnown).toList(),
+        target.menus());
+  }
+
+  private void checkAssignment(ConsoleIdentity actor, String role, boolean custom,
+      Set<String> grants, List<String> menus) {
+    if (custom && "COMPANY_READER".equals(role)) throw bad("公司风控只读账号仅可配置公司数据权限");
+    if (isAdmin(actor)) return;
+    restrictRole(actor, role);
+    if (custom) requireDelegable(actor, grants, menus);
+    else checkRoleAccess(actor, role);
+  }
+
+  private static void restrictRole(ConsoleIdentity actor, String role) {
+    if (!isAdmin(actor) && Set.of("ADMIN", "COMPANY_READER").contains(role))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "该角色仅可由管理员分配和维护");
+  }
+
+  void checkRoleAccess(ConsoleIdentity actor, String role) {
+    if (isAdmin(actor)) return;
+    restrictRole(actor, role);
+    var grants = ConsolePermission.grants(role, jdbc.queryForList(
+        "SELECT permission FROM console_role_grant WHERE role_key=?", String.class, role));
+    var menus = jdbc.queryForList(
+        "SELECT menu_key FROM console_role_menu WHERE role_key=?", String.class, role);
+    requireDelegable(actor, grants, ConsoleMenu.resolveMenus(role, menus, grants));
+  }
+
+  static void requireDelegable(ConsoleIdentity actor, Collection<String> grants,
+      Collection<String> menus) {
+    if (!actor.mayDelegate(grants, menus))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "不能分配或修改超出自身范围的权限");
   }
 
   private static List<String> splitCsv(String raw) {

@@ -26,6 +26,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/session/csrf", "/api/session/login", "/error")
                     .permitAll()
+                    .requestMatchers("/api/users/*/company-access")
+                    .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.GET, "/api/users", "/api/users/**")
                     .hasAuthority("USER_READ")
                     .requestMatchers("/api/users", "/api/users/**")
@@ -95,6 +97,10 @@ public class SecurityConfig {
                     .hasAuthority("RULE_READ")
                     .requestMatchers("/api/rules", "/api/rules/**")
                     .hasAuthority("RULE_WRITE")
+                    // Raw collector payloads include account and trading data, beyond the
+                    // connection health and counters shown by the Sources menu.
+                    .requestMatchers(HttpMethod.GET, "/api/sources/*/snapshot")
+                    .hasRole("ADMIN")
                     .requestMatchers(HttpMethod.GET, "/api/sources", "/api/sources/**")
                     .hasAuthority("SOURCE_READ")
                     .requestMatchers(HttpMethod.GET, "/api/settings/**")

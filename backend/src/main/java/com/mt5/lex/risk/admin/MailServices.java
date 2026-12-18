@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.admin;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.AuditLog;
 import com.mt5.lex.risk.DataMode;
 import com.mt5.lex.risk.rules.RuleController;
@@ -91,7 +91,7 @@ public class MailServices {
   private List<String> senders(String value) {
     try {
       return List.of(json.readValue(value, String[].class));
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Invalid stored senders", e);
     }
   }
@@ -133,6 +133,7 @@ public class MailServices {
     }
     String senders = json.writeValueAsString(c.verifiedSenders());
     String password = c.password() == null || c.password().isEmpty() ? null : c.password();
+    if (password != null && c.clearPassword()) throw bad("Cannot replace and clear a password");
     String purpose = purpose(c.host(), c.port(), c.user(), c.useTls());
     String token = password == null ? null : secrets.encrypt(password, purpose);
     try {

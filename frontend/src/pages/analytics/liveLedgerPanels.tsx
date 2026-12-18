@@ -9,7 +9,7 @@ import FinanceSeries from "./FinanceSeries";
 import { positionCell, reportNumber } from "./reportNumbers";
 import { translatedColumns } from "./tradingColumns";
 import { money } from "./Kpis";
-import { totals } from "./liveDealer";
+import { completeTotal } from "./liveDealer";
 
 export const captions: Record<string, string> = {
   server: "服务器",
@@ -269,12 +269,8 @@ export function ledgerPresentation(
     ),
     fitSummary: true,
   });
-  const sum = (rows: Row[], field: string) =>
-    rows.length && rows.every((r) => r[field] == null)
-      ? null
-      : totals(rows, field);
   const metricTotals = (rows: Row[], keys: string[]): [string, unknown][] =>
-    keys.map((k) => [k, sum(rows, k)]);
+    keys.map((k) => [k, completeTotal(rows, k)]);
   const ranked = (rows: Row[], k: string) =>
     [...rows]
       .sort((a, b) => Math.abs(Number(b[k])) - Math.abs(Number(a[k])))

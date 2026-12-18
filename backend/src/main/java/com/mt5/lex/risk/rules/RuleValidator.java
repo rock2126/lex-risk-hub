@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.rules;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -10,11 +10,12 @@ final class RuleValidator {
   static final Set<String> PRIORITIES = Set.of("low", "medium", "high", "critical");
 
   static void validate(ObjectNode rule, JsonNode schema, String platform) {
-    String name = rule.path("name").asText("").strip();
+    require(rule.path("name").isString(), "Rule name must be text");
+    String name = rule.path("name").asString().strip();
     require(!name.isEmpty() && name.length() <= 200, "Rule name must contain 1–200 characters");
     rule.put("name", name);
     require(rule.path("enabled").isBoolean(), "enabled must be boolean");
-    require(PRIORITIES.contains(rule.path("priority").asText()), "Unknown priority");
+    require(PRIORITIES.contains(rule.path("priority").asString("")), "Unknown priority");
     require(rule.path("params").isObject(), "Rule parameters are required");
     require(
         !schema.path("slug").asText().equals("slippage-asymmetry") || platform.equals("MT5"),
@@ -37,8 +38,8 @@ final class RuleValidator {
       validateField(field, value);
     }
     params
-        .fieldNames()
-        .forEachRemaining(k -> require(allowed.contains(k), "Unknown parameter: " + k));
+        .propertyNames()
+        .forEach(k -> require(allowed.contains(k), "Unknown parameter: " + k));
     for (String scope : List.of("scopeGroups", "scopeSymbols", "scopeLogins", "scopeCurrencies")) {
       var values = rule.path(scope);
       if (values.isMissingNode()) {

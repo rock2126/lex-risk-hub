@@ -1,5 +1,4 @@
 import { BarChartOutlined } from "@ant-design/icons";
-import { useResource } from "../../api/client";
 import type { Row } from "../../api/types";
 import type { ReportPanel } from "../../components/ReportLayout";
 import { t } from "../../i18n/locale";
@@ -81,9 +80,9 @@ export function bookTurnoverPanel(
   };
 }
 
-type BookDay = { date: string; a?: number; b?: number };
+export type BookDay = { date: string; a?: number; b?: number };
 
-function TurnoverCards({ days }: { days: BookDay[] }) {
+export function TurnoverCards({ days }: { days: BookDay[] }) {
   const last = days.at(-1);
   const total =
     last?.a !== undefined && last.b !== undefined ? last.a + last.b : undefined;
@@ -122,11 +121,4 @@ export function LiveBookTurnover({
     return { date, a, b: total - a };
   });
   return <TurnoverCards days={days} />;
-}
-
-export function DemoBookTurnover({ scope }: { scope: string }) {
-  const read = useResource<BookDay[]>(
-    "/reports/hub-risk/book-turnover?" + new URLSearchParams({ scope }),
-  );
-  return <TurnoverCards days={read.data ?? []} />;
 }

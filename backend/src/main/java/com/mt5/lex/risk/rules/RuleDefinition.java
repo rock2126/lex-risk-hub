@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.rules;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.sql.Statement;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;

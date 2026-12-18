@@ -1,24 +1,30 @@
 import {
   App,
   Button,
+  Checkbox,
   Form,
   Input,
   InputNumber,
   Modal,
+  Popconfirm,
   Popover,
+  Select,
+  Space,
   Switch,
   Table,
 } from "antd";
 import { useEffect, useState } from "react";
-import { dataMode } from "../api/mode";
+import { apiUrl, dataMode } from "../api/mode";
 import { get, messageOf, useResource, write } from "../api/client";
 import type { Source } from "../api/types";
 import { Failure } from "../components/Results";
 import { t } from "../i18n/locale";
 import SourceStatus from "../components/SourceStatus";
+import SourceRegistration, { endpointRules } from "./admin/SourceRegistration";
 
 type SourceRecord = Source & {
   configured: boolean;
+  archived?: boolean;
   quoteFeed?: {
     state: string;
     subscribed: number;
@@ -68,6 +74,7 @@ type EditValues = {
   symbols?: string;
   endpoint?: string;
   token?: string;
+  clearToken?: boolean;
   serverZone?: string;
   jdbcUrl?: string;
   username?: string;
@@ -75,11 +82,12 @@ type EditValues = {
 };
 
 type EditingSource =
+  | { source: SourceRecord; kind: "api" }
   | { source: SourceRecord; kind: "mt5-quotes"; config: QuoteConfig }
   | { source: SourceRecord; kind: "mt5-manager"; config: ManagerConfig }
   | { source: SourceRecord; kind: "mt5-snapshot"; config: SnapshotConfig };
 
-export default function Sources({ editable = false }: { editable?: boolean }) {
+export default function Sources({ editable, admin }: { editable: boolean; admin: boolean }) {
   const sources = useResource<SourceRecord[]>("/sources");
   const demo = dataMode() === "demo";
   const [search, setSearch] = useState("");
@@ -88,20 +96,37 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<EditValues>();
   const { message } = App.useApp();
-  const hasManagerSources = Boolean(
-    sources.data?.some((source) => source.intake === "mt5-manager"),
-  );
   useEffect(() => {
-    if (demo || !hasManagerSources) return;
+    if (demo || editing) return;
     const timer = window.setInterval(sources.reload, 5000);
     return () => window.clearInterval(timer);
-  }, [demo, hasManagerSources, sources.reload]);
+  }, [demo, editing, sources.reload]);
+
+  async function toggle(source: SourceRecord) {
+    setLoadingSource(source.id);
+    try {
+      await write(`/admin/sources/${source.id}`, "PUT", {
+        name: source.name,
+        revision: source.revision,
+        active: !source.active,
+      });
+      message.success(t("数据源配置已保存"));
+    } catch (error) {
+      message.error(messageOf(error));
+    } finally {
+      setLoadingSource(undefined);
+      sources.reload();
+    }
+  }
 
   async function beginEdit(source: SourceRecord) {
     setLoadingSource(source.id);
     try {
       form.resetFields();
-      if (source.intake === "mt5-quotes") {
+      if (source.intake === "api") {
+        form.setFieldsValue({ name: source.name, active: source.active });
+        setEditing({ source, kind: "api" });
+      } else if (source.intake === "mt5-quotes") {
         const config = await get<QuoteConfig>(
           `/admin/sources/mt5-quotes/${source.id}`,
         );
@@ -152,7 +177,9 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
           ? `/admin/sources/mt5-quotes/${editing.source.id}`
           : editing.kind === "mt5-manager"
             ? `/admin/sources/manager-api/${editing.source.id}`
-            : `/admin/sources/mt5-snapshot/${editing.source.id}`;
+            : editing.kind === "mt5-snapshot"
+              ? `/admin/sources/mt5-snapshot/${editing.source.id}`
+              : `/admin/sources/${editing.source.id}`;
       await write(path, "PUT", {
         ...values,
         revision: editing.source.revision ?? 0,
@@ -161,21 +188,20 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
       setEditing(null);
       sources.reload();
     } catch (error) {
-      if (error instanceof Error && "errorFields" in error) return;
-      message.error(messageOf(error));
+      if (error instanceof Error) message.error(messageOf(error));
     } finally {
       setSaving(false);
     }
   }
 
-  const canEdit = editable && !demo;
   return (
     <>
       <div className="heading">
         <h1>{t("实时数据源")}</h1>
-        <div>
+        <Space wrap>
+          {admin && <SourceRegistration reload={sources.reload} />}
           <Button onClick={sources.reload}>{t("刷新")}</Button>
-        </div>
+        </Space>
       </div>
       <Failure error={sources.error} retry={sources.reload} />
       <div className="panel">
@@ -307,7 +333,15 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   },
                 ]
               : []),
-            { title: t("状态"), render: (_, s) => <SourceStatus source={s} /> },
+            {
+              title: t("状态"),
+              render: (_, s) => s.archived ? t("已归档") : (
+                <div>
+                  <SourceStatus source={s} />
+                  {s.active && s.streamState && <div>{t("事件流")} · {s.streamState}</div>}
+                </div>
+              ),
+            },
             {
               title: (
                 <span style={{ whiteSpace: "nowrap" }}>
@@ -331,18 +365,21 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
               dataIndex: "lastError",
               render: (v) => v ?? "—",
             },
-            ...(canEdit
+            ...(editable
               ? [
                   {
                     title: t("操作"),
                     key: "actions",
                     fixed: "right" as const,
-                    width: 72,
+                    width: 134,
                     render: (_: unknown, source: SourceRecord) =>
+                      !source.archived && (source.intake === "api" ||
                       source.intake === "mt5-quotes" ||
                       source.intake === "mt5-manager" ||
-                      (source.id === 103 && source.intake === "managed") ? (
+                      (source.id === 103 && source.intake === "managed")) ? (
+                        <Space size={0}>
                         <Button
+                          size="small"
                           type="link"
                           loading={loadingSource === source.id}
                           disabled={
@@ -353,6 +390,16 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                         >
                           {t("编辑")}
                         </Button>
+                        <Popconfirm
+                          title={source.active ? t("确认停用此数据源？") : t("确认启用此数据源？")}
+                          onConfirm={() => toggle(source)}
+                        >
+                          <Button type="link" size="small" danger={source.active}
+                            disabled={loadingSource !== undefined}>
+                            {source.active ? t("停用") : t("启用")}
+                          </Button>
+                        </Popconfirm>
+                        </Space>
                       ) : (
                         "—"
                       ),
@@ -368,12 +415,12 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
         width={640}
         centered
         confirmLoading={saving}
-        onCancel={() => setEditing(null)}
+        onCancel={() => { if (!saving) setEditing(null); }}
         onOk={() => void save()}
-        destroyOnClose
+        destroyOnHidden
       >
         {editing && (
-          <Form form={form} layout="vertical" size="middle">
+          <Form form={form} layout="vertical" size="middle" disabled={saving}>
             <div className="form-grid" style={{ gridTemplateColumns: "1fr auto", alignItems: "start" }}>
               <Form.Item
                 name="name"
@@ -425,7 +472,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                         message: t("请输入密码"),
                       },
                     ]}
-                    extra={t("留空保留现有密码")}
+                    extra={t("留空保留现有密码，更换连接地址或账号时请重新输入")}
                   >
                     <Input.Password autoComplete="new-password" />
                   </Form.Item>
@@ -450,7 +497,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                 <Form.Item
                   name="endpoint"
                   label={t("Manager API 地址")}
-                  rules={[{ required: true, max: 2048, type: "url" }]}
+                  rules={endpointRules()}
                 >
                   <Input maxLength={2048} />
                 </Form.Item>
@@ -458,9 +505,9 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   <Form.Item
                     name="token"
                     label={t("内部访问令牌（可选）")}
-                    extra={t("留空保留现有令牌")}
+                    extra={editing.config.hasToken ? t("留空保留现有令牌，更换地址时请重新输入或清除") : undefined}
                   >
-                    <Input.Password autoComplete="new-password" />
+                    <Input.Password maxLength={2000} autoComplete="new-password" />
                   </Form.Item>
                   <Form.Item
                     name="serverZone"
@@ -470,6 +517,11 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                     <Input maxLength={80} />
                   </Form.Item>
                 </div>
+                {editing.config.hasToken && (
+                  <Form.Item name="clearToken" valuePropName="checked">
+                    <Checkbox>{t("清除已保存的令牌")}</Checkbox>
+                  </Form.Item>
+                )}
                 <Form.Item label={t("Manager API 服务器")}>
                   <Input
                     value={`${editing.config.serverName} · ${editing.config.serverAddress}`}
@@ -477,7 +529,7 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   />
                 </Form.Item>
               </>
-            ) : (
+            ) : editing.kind === "mt5-snapshot" ? (
               <>
                 <Form.Item
                   name="jdbcUrl"
@@ -510,14 +562,14 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                       },
                       { max: 2000 },
                     ]}
-                    extra={t("留空保留现有密码")}
+                    extra={t("留空保留现有密码，更换连接地址、账号或 TLS 模式时请重新输入")}
                   >
                     <Input.Password autoComplete="new-password" />
                   </Form.Item>
                 </div>
                 <div className="form-grid">
                   <Form.Item name="sslMode" label={t("MySQL TLS 模式")}>
-                    <Input placeholder="DISABLED / PREFERRED / REQUIRED" />
+                    <Select options={["DISABLED", "PREFERRED", "REQUIRED", "VERIFY_CA", "VERIFY_IDENTITY"].map(value => ({ value, label: value }))} />
                   </Form.Item>
                   <Form.Item
                     name="serverZone"
@@ -528,6 +580,10 @@ export default function Sources({ editable = false }: { editable?: boolean }) {
                   </Form.Item>
                 </div>
               </>
+            ) : (
+              <Form.Item label={t("事件上报地址")} extra={t("请使用有上报权限的会话和 CSRF 令牌提交事件数组。")}>
+                <Input readOnly value={"POST " + location.origin + apiUrl(`/sources/${editing.source.id}/events`)} />
+              </Form.Item>
             )}
           </Form>
         )}

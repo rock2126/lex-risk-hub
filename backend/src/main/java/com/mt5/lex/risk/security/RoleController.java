@@ -87,6 +87,8 @@ public class RoleController {
     validate(input.label(), normalizedGrants, normalizedMenus);
     if (input.key() == null || !input.key().matches("[A-Z][A-Z0-9_]{1,31}"))
       throw bad("请输入 2–32 位大写角色标识");
+    if (Set.of("READ", "WRITE", "VIEWER").contains(input.key())) throw bad("该角色标识由系统保留");
+    ConsoleUsers.requireDelegable(actor, normalizedGrants, normalizedMenus);
     try {
       jdbc.update(
           "INSERT INTO console_role(role_key,label) VALUES(?,?)",
@@ -119,6 +121,8 @@ public class RoleController {
     Set<String> normalizedGrants = normalizeGrants(input.grants(), input.menus());
     List<String> normalizedMenus = normalizeMenus(input.menus(), normalizedGrants);
     validate(input.label(), normalizedGrants, normalizedMenus);
+    checkExisting(actor, key);
+    ConsoleUsers.requireDelegable(actor, normalizedGrants, normalizedMenus);
     int changed =
         jdbc.update(
             "UPDATE console_role SET label=?,revision=revision+1 WHERE role_key=? AND"
@@ -151,6 +155,7 @@ public class RoleController {
       @PathVariable String key,
       @RequestParam long revision) {
     users.authorizeRoleManagement(actor);
+    checkExisting(actor, key);
     if (jdbc.queryForObject("SELECT COUNT(*) FROM console_user WHERE role=?", Integer.class, key)
         > 0) throw conflict("角色仍有用户使用");
     if (jdbc.update(
@@ -159,6 +164,11 @@ public class RoleController {
             revision)
         != 1) throw conflict("角色不可删除或版本已变更");
     audit.record(actor.getUsername(), "role.delete", key, "删除角色 " + key);
+  }
+
+  private void checkExisting(ConsoleIdentity actor, String key) {
+    if (!key.matches("[A-Z][A-Z0-9_]{1,31}")) throw bad("角色标识无效");
+    users.checkRoleAccess(actor, key);
   }
 
   private void saveGrants(String key, Set<String> grants) {

@@ -1,23 +1,39 @@
-grpcio
-grpcio-tools
-grpcio-reflection
-grpcio-health-checking
-protobuf
-numpy==2.2.1
-
-# Core dependencies
-mt5manager
-prometheus-client>=0.24.1
-redis>=7.1.0
-
-# OpenTelemetry for tracing and metrics
-opentelemetry-api>=1.39.1
-opentelemetry-sdk>=1.39.1
-opentelemetry-instrumentation-grpc
-
-# Auth
-PyJWT>=2.10.1
-
-# HTTP REST API
-fastapi>=0.111.0
-uvicorn[standard]>=0.29.0
+# Regenerate from uv.lock with the command in RISK_READER.md.
+annotated-doc==0.0.4
+annotated-types==0.7.0
+anyio==4.16.0
+async-timeout==5.0.1 ; python_full_version < '3.11.3'
+click==8.3.1
+colorama==0.4.6 ; sys_platform == 'win32'
+fastapi==0.168.3
+grpcio==1.86.1
+grpcio-health-checking==1.86.1
+grpcio-reflection==1.86.1
+grpcio-tools==1.86.1
+h11==0.16.0
+httptools==0.7.1
+idna==3.22
+mt5manager==5.0.5488 ; sys_platform == 'win32'
+numpy==2.4.1
+opentelemetry-api==1.46.2
+opentelemetry-instrumentation==0.67b2
+opentelemetry-instrumentation-grpc==0.67b2
+opentelemetry-sdk==1.46.2
+opentelemetry-semantic-conventions==0.67b2
+packaging==25.0
+prometheus-client==0.24.1
+protobuf==7.37.0
+pydantic==2.12.5
+pydantic-core==2.41.5
+pyjwt==2.15.1
+python-dotenv==1.2.2
+pyyaml==6.0.3
+redis==7.1.0
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.2
+uvicorn==0.44.0
+uvloop==0.22.1 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
+watchfiles==1.1.1
+websockets==16.0
+wrapt==1.17.3

@@ -1,10 +1,11 @@
 package com.mt5.lex.risk.reports;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.AuditLog;
 import com.mt5.lex.risk.DataMode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.rules.RuleController;
+import com.mt5.lex.risk.source.LiveDealerLedger;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.Principal;
@@ -23,17 +24,27 @@ public class ExposureLimits {
   private final DataMode mode;
   private final JsonValues json;
   private final AuditLog audit;
+  private final LiveDealerLedger live;
 
-  public ExposureLimits(JdbcTemplate jdbc, DataMode mode, JsonValues json, AuditLog audit) {
+  public ExposureLimits(JdbcTemplate jdbc, DataMode mode, JsonValues json, AuditLog audit,
+      LiveDealerLedger live) {
     this.jdbc = jdbc;
     this.mode = mode;
     this.json = json;
     this.audit = audit;
+    this.live = live;
   }
 
   @GetMapping
   public List<ObjectNode> rows() {
-    mode.require("DEMO");
+    if (mode.name().equals("LIVE")) {
+      var limits = new java.util.HashMap<String, LiveExposure.Limit>();
+      jdbc.query("SELECT core_symbol,limit_usd,revision FROM risk_exposure_limit WHERE data_mode='LIVE'",
+          rs -> {
+            limits.put(rs.getString(1), new LiveExposure.Limit(rs.getBigDecimal(2), rs.getLong(3)));
+          });
+      return LiveExposure.rows(live.positions(), limits);
+    }
     return jdbc.query(
         """
 SELECT r.payload,l.limit_usd,l.revision FROM report_row r
@@ -56,13 +67,14 @@ WHERE r.dataset='hub-symrisk' AND r.section_name='symbol-exposure-monitor' ORDER
           row.put("limitSource", custom == null ? "def" : "sym");
           row.put("utilisationPct", pct);
           BigDecimal absolute = row.required("absUsd").decimalValue();
-          row.put(
-              "status",
-              absolute.compareTo(limit) >= 0
-                  ? "breach"
-                  : absolute.compareTo(limit.multiply(new BigDecimal("0.9"))) >= 0 ? "warn" : "ok");
+          row.put("status", status(absolute, limit));
           return row;
         });
+  }
+
+  static String status(BigDecimal absolute, BigDecimal limit) {
+    if (absolute.compareTo(limit) >= 0) return "breach";
+    return absolute.compareTo(limit.multiply(new BigDecimal("0.9"))) >= 0 ? "warn" : "ok";
   }
 
   public record Change(BigDecimal limitUsd, long revision) {}
@@ -70,16 +82,22 @@ WHERE r.dataset='hub-symrisk' AND r.section_name='symbol-exposure-monitor' ORDER
   @PutMapping("/{core}")
   @Transactional
   public void save(@PathVariable String core, @RequestBody Change c, Principal actor) {
-    mode.require("DEMO");
-    if (core.length() > 128
+    if (core.isBlank() || core.length() > 128
         || c.revision() < 0
         || c.limitUsd() != null
             && (c.limitUsd().signum() <= 0
                 || c.limitUsd().scale() > 6
                 || c.limitUsd().precision() - c.limitUsd().scale() > 20))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid USD limit");
-    int inserted =
-        jdbc.update(
+    int inserted;
+    if (mode.name().equals("LIVE")) {
+      if (rows().stream().noneMatch(row -> row.path("core").asText().equals(core)))
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown Live core symbol");
+      inserted = jdbc.update(
+          "INSERT INTO risk_exposure_limit(data_mode,core_symbol) VALUES('LIVE',?)"
+              + " ON DUPLICATE KEY UPDATE revision=risk_exposure_limit.revision", core);
+    } else {
+      inserted = jdbc.update(
             """
 INSERT INTO risk_exposure_limit(data_mode,core_symbol)
 SELECT 'DEMO',payload->>'$.core' FROM report_row
@@ -87,6 +105,7 @@ WHERE dataset='hub-symrisk' AND section_name='symbol-exposure-monitor' AND paylo
 ON DUPLICATE KEY UPDATE revision=risk_exposure_limit.revision
 """,
             core);
+    }
     if (inserted == 0
         && jdbc.queryForObject(
                 "SELECT COUNT(*) FROM risk_exposure_limit WHERE data_mode=? AND core_symbol=?",
@@ -102,10 +121,11 @@ ON DUPLICATE KEY UPDATE revision=risk_exposure_limit.revision
             mode.name(),
             core,
             c.revision()));
+    String reset = mode.name().equals("LIVE") ? "清除限额" : "恢复默认 " + DEFAULT_LIMIT;
     audit.record(
         actor.getName(),
         "limit.update." + core,
         0L,
-        "核心品种=" + core + "，限额 USD=" + (c.limitUsd() == null ? "无限制" : c.limitUsd()));
+        "核心品种=" + core + "，限额 USD=" + (c.limitUsd() == null ? reset : c.limitUsd()));
   }
 }

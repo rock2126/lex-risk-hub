@@ -153,6 +153,7 @@ export default function BalanceGroups({
                     {t("将所选组别存为方案")}
                   </Button>
                 )}
+                <Button href="#/group-profiles">{t("账户组筛选方案")}</Button>
               </div>
             }
           >

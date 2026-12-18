@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.demo;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.rules.LiveRuleTemplates;
 import java.io.InputStream;
 import java.nio.file.Path;

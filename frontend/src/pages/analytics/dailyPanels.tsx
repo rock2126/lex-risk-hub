@@ -5,11 +5,16 @@ import { t } from "../../i18n/locale";
 import { dailyColumns, translatedColumns } from "./tradingColumns";
 import { reportNumber } from "./reportNumbers";
 import FinanceSeries, { type Series } from "./FinanceSeries";
+import { completeTotal } from "./liveDealer";
 export function dailyPanels(
   rows: Row[],
   loading: boolean,
   completePeriod = !loading,
+  basis: "interval" | "realised" = "interval",
 ): ReportPanel[] {
+  const realised = basis === "realised";
+  const pnl = realised ? "dayPnlUsd" : "dayTotalUsd";
+  const pnlName = realised ? "已实现盈亏" : "区间盈亏";
   const chronological = [...rows].sort((a, b) =>
     String(a.date).localeCompare(String(b.date)),
   );
@@ -46,23 +51,21 @@ export function dailyPanels(
     },
     {
       id: "pnl",
-      title: t("每日区间盈亏（公司）"),
+      title: t(realised ? "每日已实现盈亏（公司）" : "每日区间盈亏（公司）"),
       series: [
-        line("dayTotalUsd", "区间盈亏", "#508bff", { signed: true }),
-        line("dayTotalUsd", "累计盈亏", "#06b6d4", {
+        line(pnl, pnlName, "#508bff", { signed: true }),
+        line(pnl, realised ? "累计已实现盈亏" : "累计盈亏", "#06b6d4", {
           line: true,
           values: chronological.map((r) => {
-            complete = complete && r.dayTotalUsd != null;
-            return complete ? (cumulative += Number(r.dayTotalUsd)) : null;
+            complete = complete && r[pnl] != null;
+            return complete ? (cumulative += Number(r[pnl])) : null;
           }),
         }),
       ],
     },
   ];
   const amount = (key: string) =>
-    rows.some((r) => r[key] != null)
-      ? rows.reduce((value, r) => value + Number(r[key] ?? 0), 0)
-      : null;
+    rows.length ? completeTotal(rows, key) : null;
   const kpis = [
     [t("区间成交额（USD）"), amount("volumeUsd")],
     [
@@ -73,7 +76,7 @@ export function dailyPanels(
       t("B Book 成交额"),
       rows.some((r) => r.volumeBUsd != null) ? amount("volumeBUsd") : null,
     ],
-    [t("区间盈亏"), amount("dayTotalUsd")],
+    [t(pnlName), amount(pnl)],
     [
       t("区间净入金（USD）"),
       rows.some((r) => r.netDepositUsd === null)
@@ -129,10 +132,11 @@ export function dailyPanels(
         <ResultTable
           formatCell={reportNumber}
           rows={rows}
-          fields={Object.keys(dailyColumns)}
+          fields={Object.keys(dailyColumns).filter((key) =>
+            !realised || !["floatingUsd", "floatingChangeUsd", "dayTotalUsd", "dpm"].includes(key))}
           captions={translatedColumns(dailyColumns)}
           loading={loading}
-          preferenceKey="daily-overview"
+          preferenceKey={realised ? "live-daily-realised" : "daily-overview"}
         />
       ),
     },

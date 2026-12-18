@@ -6,7 +6,7 @@ import com.mt5.lex.risk.SymbolCategories;
 import java.util.*;
 
 final class TradeRules {
-  static String quoteSummary(String name, com.fasterxml.jackson.databind.JsonNode rule, Hit hit) {
+  static String quoteSummary(String name, tools.jackson.databind.JsonNode rule, Hit hit) {
     var params = rule.path("params");
     String unit = "percent".equals(params.path("mode").asText()) ? "%" : " 点";
     String metric = java.math.BigDecimal.valueOf(hit.value()).stripTrailingZeros().toPlainString();
@@ -15,7 +15,7 @@ final class TradeRules {
   }
 
   static double quoteMove(
-      com.fasterxml.jackson.databind.JsonNode params, double low, double high, double point) {
+      tools.jackson.databind.JsonNode params, double low, double high, double point) {
     boolean percent = "percent".equals(params.path("mode").asText());
     double divisor = percent ? low : point;
     if (!(divisor > 0)
@@ -52,7 +52,9 @@ final class TradeRules {
         boolean cent =
             tokens(w.option("centGroupKeywords")).stream()
                 .anyMatch(s -> RuleScope.wildcard(e.text("group"), s));
-        double value = e.number("notionalUsd") / (cent ? 100 : 1);
+        // MT5 adapters already convert USC to USD. The group override covers legacy feeds
+        // whose currency code does not identify their cent denomination.
+        double value = e.number("notionalUsd") / (cent && !"USC".equals(e.text("currency")) ? 100 : 1);
         if (e.open() && value >= w.threshold("usdThreshold"))
           hit(out, dimension, value, e, "开仓名义金额 USD");
       }

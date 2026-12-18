@@ -141,7 +141,7 @@ async def require_auth(
     # 1. 内部服务令牌
     if mode in ("internal", "all") and x_internal_token:
         expected = os.environ.get("AUTH_INTERNAL_TOKEN", "")
-        if expected and x_internal_token == expected:
+        if expected and _hmac.compare_digest(x_internal_token.encode(), expected.encode()):
             return
         raise HTTPException(status_code=401, detail="无效的内部服务令牌")
 

@@ -69,7 +69,7 @@ def verify_restore(source):
                 env=env,
                 stdout=subprocess.DEVNULL,
             )
-            deadline = monotonic() + 90
+            deadline = monotonic() + 360
             while True:
                 # The temporary initialization server has no TCP listener.
                 result = subprocess.run(

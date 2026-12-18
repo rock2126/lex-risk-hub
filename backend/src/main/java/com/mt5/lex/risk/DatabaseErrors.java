@@ -8,10 +8,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class DatabaseErrors {
   private static final Logger log = LoggerFactory.getLogger(DatabaseErrors.class);
+
+  @ExceptionHandler(ResponseStatusException.class)
+  public org.springframework.http.ResponseEntity<ProblemDetail> applicationError(ResponseStatusException failure) {
+    // Only the application-supplied reason belongs in the response. Never expose a JDBC
+    // exception, validation dump, secret value or nested stack trace through /error.
+    var problem = failure.getBody();
+    if (failure.getStatusCode().is5xxServerError() && problem.getProperties() == null)
+      problem.setDetail("服务暂时不可用");
+    return org.springframework.http.ResponseEntity.status(failure.getStatusCode())
+        .headers(failure.getHeaders()).body(problem);
+  }
 
   @ExceptionHandler(DataAccessException.class)
   public ProblemDetail unavailable(DataAccessException failure) {

@@ -4,6 +4,7 @@ import { messageOf, useResource, write } from "../../api/client";
 import { Failure } from "../../components/Results";
 import { t } from "../../i18n/locale";
 import type { RuleSchema, Source } from "../../api/types";
+import type { Company } from "./Companies";
 
 interface Scope {
   revision: number;
@@ -23,10 +24,10 @@ export default function CompanyAccess({
 }) {
   const endpoint = "/users/" + id + "/company-access";
   const scope = useResource<Scope>(endpoint);
-  const companies =
-    useResource<{ id: number; name: string; active: boolean }[]>(
-      "/admin/companies",
-    );
+  const companies = useResource<Company[]>("/admin/companies");
+  const [form] = Form.useForm<Scope>();
+  const selected = Form.useWatch("companyId", form);
+  const company = companies.data?.find((c) => c.id === selected);
   const sources = useResource<Source[]>("/sources/options");
   const schemas = useResource<RuleSchema[]>("/rules/schemas");
   const [busy, setBusy] = useState(false);
@@ -38,6 +39,8 @@ export default function CompanyAccess({
       await write(endpoint, "PUT", {
         ...values,
         companyId: values.companyId ?? null,
+        sourceIds: values.companyId ? values.sourceIds : [],
+        ruleTypes: values.companyId ? values.ruleTypes : [],
         revision: scope.data.revision,
       });
       saved();
@@ -59,19 +62,21 @@ export default function CompanyAccess({
         }
       />
       {scope.data && (
-        <Form initialValues={scope.data} layout="vertical" onFinish={save}>
+        <Form form={form} initialValues={scope.data} layout="vertical" onFinish={save} disabled={busy}>
           <Form.Item name="companyId" label={t("公司")}>
             <Select
               allowClear
+              onChange={() => form.setFieldsValue({ sourceIds: [], ruleTypes: [] })}
               options={companies.data
-                ?.filter((c) => c.active)
+                ?.filter((c) => c.active && c.products.includes("RG"))
                 .map((c) => ({ value: c.id, label: c.name }))}
             />
           </Form.Item>
           <Form.Item name="sourceIds" label={t("授权数据源")}>
             <Select
               mode="multiple"
-              options={sources.data?.map((s) => ({
+              disabled={!company || busy}
+              options={sources.data?.filter((s) => company?.platforms.includes(s.platform)).map((s) => ({
                 value: s.id,
                 label: s.name,
               }))}
@@ -80,6 +85,7 @@ export default function CompanyAccess({
           <Form.Item name="ruleTypes" label={t("授权规则类型")}>
             <Select
               mode="multiple"
+              disabled={!company || busy}
               options={schemas.data?.map((s) => ({
                 value: s.type,
                 label: t(s.nameZh),

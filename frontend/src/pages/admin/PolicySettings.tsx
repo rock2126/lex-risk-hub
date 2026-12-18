@@ -1,4 +1,5 @@
 import NotificationChannels from "./NotificationChannels";
+import Companies, { companyPath, type Company } from "./Companies";
 import { useState } from "react";
 import { App, Button, Form, Input, InputNumber, Spin, Switch } from "antd";
 import { useResource, write, messageOf } from "../../api/client";
@@ -15,6 +16,7 @@ export default function PolicySettings({
   mailEditable?: boolean;
 }) {
   const policy = useResource<Policy>("/admin/policy");
+  const companies = useResource<Company[]>(mailEditable ? companyPath : null);
   const [busy, setBusy] = useState(false);
   const { message } = App.useApp();
   async function save(values: Policy) {
@@ -46,6 +48,7 @@ export default function PolicySettings({
           <Form
             key={policy.data.revision}
             className="panel policy-settings-form"
+            disabled={!editable || busy}
             layout="vertical"
             initialValues={policy.data}
             onFinish={save}
@@ -108,7 +111,8 @@ export default function PolicySettings({
           </Form>
         )
       )}
-      <NotificationChannels editable={editable} mailEditable={mailEditable} />
+      {mailEditable && <Companies list={companies} />}
+      <NotificationChannels editable={editable} mailEditable={mailEditable} companies={companies.data} />
     </div>
   );
 }

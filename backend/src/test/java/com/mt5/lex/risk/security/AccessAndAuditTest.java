@@ -54,6 +54,26 @@ class AccessAndAuditTest {
   }
 
   @Test
+  void companyScopeAndRoleAuthorityNamesCannotIntroduceWriteAccess() {
+    assertEquals(List.of("RULE_READ", "ALERT_READ"), ConsolePermission.grants("COMPANY_READER",
+        List.of("RULE_READ", "USER_WRITE", "REPORT_READ", "ALERT_READ", "ALERT_WRITE")));
+    for (String key : List.of("READ", "WRITE")) {
+      var user = new ConsoleIdentity(2, "legacy", "hash", key, true, 1, List.of(), List.of());
+      assertEquals(key, user.role());
+      assertTrue(user.getAuthorities().isEmpty());
+    }
+  }
+
+  @Test
+  void delegatedManagementChecksPermissionsAndMenuScope() {
+    var actor = new ConsoleIdentity(2, "operator", "hash", "OPS", true, 1,
+        List.of("REPORT_READ", "USER_READ", "USER_WRITE"), List.of("users", "hub-risk"));
+    assertTrue(actor.mayDelegate(List.of("REPORT_READ"), List.of("hub-risk")));
+    assertFalse(actor.mayDelegate(List.of("REPORT_READ"), List.of("hub-account")));
+    assertFalse(actor.mayDelegate(List.of("ROLE_WRITE"), List.of("users")));
+  }
+
+  @Test
   void normalizeGrantsAddsRequiredReadPermissionsForSelectedMenus() {
     var grants = RoleController.normalizeGrants(Set.of("RULE_WRITE"), Set.of("rules", "audit"));
     assertTrue(grants.contains("RULE_READ"));

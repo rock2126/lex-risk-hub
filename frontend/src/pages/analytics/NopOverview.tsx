@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Button, Switch } from "antd";
 import { useResource } from "../../api/client";
-import { buckets, totals, type DealerFact } from "./liveDealer";
+import { buckets, completeTotal, type DealerFact } from "./liveDealer";
 import { downloadTable } from "./dealerTable";
 import { apiUrl, dataMode } from "../../api/mode";
 import type { Page, Row } from "../../api/types";
@@ -33,7 +33,7 @@ function useLpSection(section: string, live: boolean) {
   );
   const id = choices.data?.[0]?.id;
   const rows = useResource<Row[]>(id ? root + "/details/" + id : null);
-  return { ...rows, error: choices.error ?? rows.error };
+  return { ...rows, error: choices.error ?? rows.error, choices };
 }
 function LpCards({ rows }: { rows: Row[] }) {
   return (
@@ -102,29 +102,24 @@ export default function NopOverview({
     [auto, setAuto] = useState(true),
     [core, setCore] = useState("");
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const refresh = () => {
-    native.reload();
-    accounts.reload();
-    main.reload();
-    cores.reload();
-    lps.reload();
-    mapping.reload();
-  };
-  useEffect(() => {
-    if (!auto) return;
-    const id = window.setInterval(refresh, 60000);
-    return () => clearInterval(id);
-  }, [auto, main.reload, cores.reload, lps.reload, mapping.reload]);
   const groupOptions = useResource<{ groups: string[] }>(
     "/reports/hub-balance/options",
   );
+  const sources = [native, accounts, main, cores, lps, lps.choices, mapping, mapping.choices, groupOptions];
+  const current = useRef(sources);
+  current.current = sources;
+  const refresh = () => sources.forEach((s) => s.reload());
+  useEffect(() => {
+    if (!auto) return;
+    const id = window.setInterval(() => current.current.forEach((s) => s.refreshIfIdle()), 60000);
+    return () => clearInterval(id);
+  }, [auto]);
   const byCore = buckets(native.data ?? [], "coreSymbol");
   const nativeRows: Row[] = Array.from(byCore, ([coreSymbol, items]) => {
-    const expectedAUnits = items.reduce(
-      (v, p) => v + Number(p.netUnits) * Number(p.fractionA),
-      0,
-    );
-    const serverNetUnits = totals(items, "netUnits");
+    const expectedAUnits = items.some((p) => p.netUnits == null || p.fractionA == null)
+      ? null
+      : items.reduce((v, p) => v + Number(p.netUnits) * Number(p.fractionA), 0);
+    const serverNetUnits = completeTotal(items, "netUnits");
     return {
       coreSymbol,
       expectedAUnits,
@@ -308,7 +303,8 @@ export default function NopOverview({
           main.error ??
           cores.error ??
           lps.error ??
-          mapping.error
+          mapping.error ??
+          groupOptions.error
         }
         retry={refresh}
       />
@@ -375,7 +371,7 @@ export default function NopOverview({
                   sweepUnits: "Sweep",
                   serverNetUnits: t("全服净（所有服务器）"),
                 }}
-                loading={main.loading}
+                loading={live ? native.loading : main.loading}
                 rowClassName={(r) => (r.highlighted ? "nop-exceeds" : "")}
                 expansion={{
                   field: "coreSymbol",

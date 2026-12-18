@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.reports;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.DataMode;
 import java.io.IOException;
 import java.util.zip.GZIPInputStream;
@@ -38,7 +38,7 @@ public class DealerRiskViews {
     mode.require("DEMO");
     return bookTurnover.has(scope)
         ? bookTurnover.get(scope)
-        : com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        : tools.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
   }
 
   @GetMapping("/hub-nop/core-views")
@@ -66,7 +66,7 @@ public class DealerRiskViews {
       @RequestParam(defaultValue = "") String from,
       @RequestParam(defaultValue = "") String to) {
     mode.require("DEMO");
-    var fields = reports.fields();
+    var fields = reports.properties().iterator();
     while (fields.hasNext()) {
       var field = fields.next();
       String key = field.getKey();
@@ -74,6 +74,6 @@ public class DealerRiskViews {
           && (from.isEmpty() || key.equals(name + "?from=" + from + "&to=" + to)))
         return field.getValue();
     }
-    return com.fasterxml.jackson.databind.node.NullNode.getInstance();
+    return tools.jackson.databind.node.NullNode.getInstance();
   }
 }

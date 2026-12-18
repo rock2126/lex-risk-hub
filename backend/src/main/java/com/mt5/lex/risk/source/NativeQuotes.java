@@ -76,28 +76,18 @@ public class NativeQuotes {
   @Scheduled(fixedDelay = 1000)
   public synchronized void poll() {
     try {
-      if (!Boolean.TRUE.equals(
-          jdbc.queryForObject(
-              "SELECT active FROM risk_source WHERE id=? AND mode='LIVE' AND intake='mt5-quotes'",
-              Boolean.class,
-              source))) {
-        if (client != null) {
-          jdbc.update(
-              "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=? AND owner=?",
-              feedId,
-              owner);
-          disconnect();
-        }
-        return;
-      }
       NativeQuoteConfiguration.Values selected =
           configurations.find(feedId, source).orElse(null);
       if (selected == null || !selected.ready()) {
-        if (configuration != null) {
-          disconnect();
-          configuration = null;
-          provisioned = false;
-        }
+        release();
+        return;
+      }
+      // An absent row is normal on first start. A disabled row must stay disabled.
+      var active = jdbc.queryForList(
+          "SELECT active FROM risk_source WHERE id=? AND mode='LIVE' AND intake='mt5-quotes'",
+          Boolean.class, source);
+      if (active.contains(false)) {
+        release();
         return;
       }
       if (!selected.equals(configuration)) {
@@ -106,11 +96,13 @@ public class NativeQuotes {
         provisioned = false;
         retry = Instant.EPOCH;
       }
-      boolean compare = configurations.referenceConfigured();
-      if (!provisioned || compare != compareConfigured) {
+      boolean compare = feedId == 1 && configurations.referenceConfigured();
+      if (active.isEmpty() || !provisioned || compare != compareConfigured) {
         templates.provisionNative(source, configuration.server(), feedId == 2, compare);
         compareConfigured = compare;
         provisioned = true;
+        // Re-read the committed row on the next poll before claiming the feed.
+        if (active.isEmpty()) return;
       }
       if (client == null) {
         if (Instant.now().isBefore(retry)) return;
@@ -261,12 +253,19 @@ public class NativeQuotes {
 
   @PreDestroy
   public synchronized void shutdown() {
+    release();
+  }
+
+  private void release() {
+    if (configuration == null) return;
     disconnect();
-    if (configuration != null)
-      jdbc.update(
-          "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=? AND owner=?",
-          feedId,
-          owner);
+    jdbc.update(
+        "UPDATE native_quote_feed SET owner='',state='DISCONNECTED' WHERE id=? AND owner=?",
+        feedId,
+        owner);
+    configuration = null;
+    provisioned = false;
+    retry = Instant.EPOCH;
   }
 
   @Scheduled(fixedDelay = 60000)

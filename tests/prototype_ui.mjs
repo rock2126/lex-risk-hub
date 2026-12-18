@@ -30,7 +30,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
   });
-  await page.goto(origin);
+  await page.goto(origin + "/?mode=demo#/dashboard");
   await page.getByLabel("用户名").waitFor();
   await capture(page, "lex-login");
   await page.getByLabel("用户名").fill("admin");
@@ -101,7 +101,8 @@ try {
     await page.locator(".alert-results tr[data-row-key]").count(),
     1,
   );
-  await page.getByRole("button", { name: "详情", exact: true }).first().click();
+  // The dashboard deep link opens the selected alert automatically.
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("view"), "detail");
   await page.getByRole("dialog").waitFor();
   assert.ok((await page.getByRole("dialog").textContent()).includes(id));
   await page
@@ -109,6 +110,9 @@ try {
     .getByRole("heading", { name: "基本信息" })
     .waitFor();
   await capture(page, "alert-detail");
+  await page.getByRole("dialog").locator(".ant-modal-close").click();
+  await page.getByRole("button", { name: "详情", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("heading", { name: "基本信息" }).waitFor();
   await page.getByRole("dialog").locator(".ant-modal-close").click();
   await page.getByRole("button", { name: "重置", exact: true }).click();
   await page.waitForFunction(
@@ -131,6 +135,8 @@ try {
   );
   await page.goto(origin + "/?mode=demo#/hub-daily");
   await page.locator(".finance-series canvas").first().waitFor();
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('input[type="date"]'))
+    .some(input => input.value));
   assert.equal(await page.locator(".finance-series canvas").count(), 3);
   const before = await page
     .getByLabel("截止日期", { exact: true })
@@ -160,16 +166,16 @@ try {
       "aggregate",
     ],
     "hub-eodpos": ["kpi", "chart", "table"],
-    "hub-balance": ["deposit", "withdraw", "refund-wd", "net", "transfer-in", "transfer-out", "refund-tf", "internal-net", "count", "table"],
+    "hub-balance": ["kpi", "table"],
     "hub-symrisk": ["kpi", "chart", "table", "abpnl", "srvpnl"],
     "hub-country": [
       "kpi",
       "chart",
-      "dailyvol",
-      "dailyflows",
-      "dailyinterval",
-      "topvolume",
-      "topinterval",
+      "volume",
+      "cash",
+      "daily",
+      "toptradeVolumeUsd",
+      "topintervalPnlUsd",
       "toplots",
       "table",
       "symtable",
@@ -177,7 +183,7 @@ try {
     "hub-recent": ["kpi", "chart", "profit", "loss"],
     "hub-nop": ["kpi", "table", "spark"],
   })) {
-    await page.goto(origin + "/#/" + route);
+    await page.goto(origin + "/?mode=demo#/" + route);
     for (const panel of panels)
       await page
         .locator('[gs-id="' + panel + '"]')
@@ -186,10 +192,14 @@ try {
       await page
         .locator(
           '[gs-id="' +
-            (route === "hub-country" ? "dailyvol" : "abpnl") +
+            (route === "hub-country" ? "volume" : "abpnl") +
             '"] canvas',
         )
         .waitFor();
+    if (route === "hub-balance") {
+      for (const name of ["deposit", "withdraw", "refund-wd", "net", "transfer-in", "transfer-out", "refund-tf", "internal-net", "count"])
+        await page.locator('[data-balance-card="' + name + '"]').waitFor();
+    }
     if (route === "hub-eodpos") {
       const server = page.getByRole("combobox", {
         name: "服务器",
@@ -226,18 +236,17 @@ try {
         .locator(".ant-select-item-option:visible")
         .filter({ hasText: "2026-11-27" })
         .click();
-      await kpis.getByText("1127", { exact: true }).waitFor();
+      await kpis.getByText("1,127", { exact: true }).waitFor();
     }
-    if (route === "hub-recent")
-      await page
-        .locator('[gs-id="profit"] tbody tr[data-row-key]')
-        .first()
-        .waitFor();
+    if (route === "hub-recent") {
+      for (const board of ["profit", "loss"])
+        await page.locator(`[gs-id="${board}"] .symbol-table tbody tr td`).first().waitFor();
+    }
   }
 
   await verifyTradingCenter(page, origin, capture);
   await verifyBalance(page, origin, capture);
-  await page.goto(origin + "/#/hub-risk");
+  await page.goto(origin + "/?mode=demo#/hub-risk");
   const exposure = page.locator('[gs-id="exposure"]');
   await exposure.locator("tbody tr[data-row-key]").first().waitFor();
   await page.locator('[gs-id="trend"] canvas').waitFor();
@@ -254,14 +263,14 @@ try {
     0,
   );
   await capture(page, "risk-selected");
-  await page.goto(origin + "/#/rules?type=2");
+  await page.goto(origin + "/?mode=demo#/rules?type=2");
   const families = page.locator("aside .rule-families nav");
   await families.locator('a[aria-current="page"]').waitFor();
   assert.equal(await families.locator("a").count(), 34);
   assert.equal(await families.locator("button").count(), 0);
   await families.locator("a").nth(2).click();
   await page.waitForFunction(() => location.hash.includes("type=3"));
-  await page.goto(origin + "/#/rules?type=1");
+  await page.goto(origin + "/?mode=demo#/rules?type=1");
   await page.locator(".rule-card .rule-details").first().waitFor();
   await page.locator(".rule-recent tbody tr a").first().waitFor();
   await capture(page, "rule-cards");
@@ -301,13 +310,15 @@ try {
   await capture(page, "rule-editor");
   await editor.locator(".ant-modal-close").click();
   await page.getByRole("button", { name: /^放\s*弃$/ }).click();
-  await page.goto(origin + "/#/hub-abadmin");
-  await page.getByRole("tab", { name: "规则匹配测试", exact: true }).click();
-  await page.getByLabel("品种", { exact: true }).fill("XAUUSD.m");
-  await page.getByRole("button", { name: "测试匹配", exact: true }).click();
-  await page.getByText(/A-Book 75%/).waitFor();
+  await page.goto(origin + "/?mode=demo#/hub-abadmin");
+  const simulator = page.locator(".routing-block").filter({
+    has: page.getByRole("heading", { name: "路由试算器" }),
+  });
+  await simulator.getByLabel("品种", { exact: true }).fill("XAUUSD.m");
+  await simulator.getByRole("button", { name: /试\s*算/ }).click();
+  await simulator.getByText(/A-Book 75%/).waitFor();
 
-  await page.goto(origin + "/#/hub-open");
+  await page.goto(origin + "/?mode=demo#/hub-open");
   await page.getByRole("heading", { name: "持仓报告", exact: true }).waitFor();
   const modeSwitch = page.locator("aside .workspace-mode");
   const rect = await modeSwitch.boundingBox();
@@ -323,10 +334,11 @@ try {
       .getByRole("heading", { name: "持仓报告", exact: true })
       .waitFor();
     assert.equal(await modeSwitch.inputValue(), mode);
-    assert.ok(!(await page.locator("body").innerText()).includes("持仓"));
+    assert.equal(new URL(page.url()).searchParams.get("mode"), mode);
+    assert.equal(await page.getByText("页面不存在", { exact: true }).count(), 0);
   }
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto(origin + "/#/dashboard");
+  await page.goto(origin + "/?mode=demo#/dashboard");
   await page.locator(".dashboard-chart canvas").first().waitFor();
   assert.ok(
     await page.evaluate(

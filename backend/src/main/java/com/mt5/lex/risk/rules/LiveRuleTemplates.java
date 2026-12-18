@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.rules;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.source.SourceAdapter;
 import java.util.List;
@@ -24,6 +24,10 @@ public class LiveRuleTemplates {
 
   @Transactional
   public void provision() {
+    // Source edits take the registry guard before the source row. Match that order even
+    // when a poller provisions a new connection concurrently with an operator's change.
+    jdbc.queryForObject(
+        "SELECT id FROM source_registry_guard WHERE id=1 FOR UPDATE", Integer.class);
     boolean hasTradingFeed = false;
     for (var feed : feeds) {
       long source = feed.sourceId();
@@ -65,6 +69,7 @@ public class LiveRuleTemplates {
   @Transactional
   public void provisionNative(long source, String server, boolean reference, boolean compare) {
     String name = "MT5 Quotes · " + server;
+    if (name.length() > 120) name = server;
     jdbc.update(
         "INSERT IGNORE INTO risk_source(id,name,platform,mode,intake)"
             + " VALUES(?,?,'MT5','LIVE','mt5-quotes')",
@@ -72,7 +77,7 @@ public class LiveRuleTemplates {
         name);
     var identity =
         jdbc.queryForObject(
-            "SELECT intake FROM risk_source WHERE id=? FOR UPDATE",
+            "SELECT intake FROM risk_source WHERE id=? AND mode='LIVE' AND platform='MT5' FOR UPDATE",
             String.class,
             source);
     if (!"mt5-quotes".equals(identity)) throw new IllegalStateException("Quote source identity mismatch");
@@ -90,7 +95,7 @@ public class LiveRuleTemplates {
               jdbc.queryForObject(
                   "SELECT definition FROM rule_schema WHERE rule_type=?", String.class, type));
       var rule =
-          com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+          tools.jackson.databind.node.JsonNodeFactory.instance
               .objectNode()
               .put("type", type)
               .put("dataSourceId", source)
@@ -149,8 +154,6 @@ FOR UPDATE
   }
 
   private void provisionRouting() {
-    jdbc.queryForObject(
-        "SELECT id FROM source_registry_guard WHERE id=1 FOR UPDATE", Integer.class);
     if (Boolean.TRUE.equals(
         jdbc.queryForObject(
             "SELECT EXISTS(SELECT 1 FROM routing_rule WHERE data_mode='LIVE' AND prototype_id IS"

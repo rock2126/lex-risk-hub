@@ -3,13 +3,17 @@
 
 INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('ADMIN','管理员',1,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
 
-INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('BOSS','老板',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
-
-INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('OPERATOR','运营',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
-
-INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('DEVELOPER','开发',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
-
-INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`) VALUES ('GUEST','访客',0,1) ON DUPLICATE KEY UPDATE `role_key`=`console_role`.`role_key`;
+-- Editable role templates are installed before the first user only. An operator may
+-- delete one or reuse its key for a restricted role that also starts at revision 1.
+INSERT IGNORE INTO `console_role` (`role_key`, `label`, `system_role`, `revision`)
+SELECT template.role_key, template.label, 0, 1
+FROM (
+  SELECT 'BOSS' AS role_key, '老板' AS label
+  UNION ALL SELECT 'OPERATOR', '运营'
+  UNION ALL SELECT 'DEVELOPER', '开发'
+  UNION ALL SELECT 'GUEST', '访客'
+) template
+WHERE NOT EXISTS (SELECT 1 FROM console_user);
 
 INSERT IGNORE INTO `console_role_grant` (`role_key`, `permission`)
 SELECT r.role_key, g.permission
@@ -48,7 +52,7 @@ JOIN (
   UNION ALL SELECT 'GUEST', 'REPORT_READ'
   UNION ALL SELECT 'GUEST', 'ALERT_READ'
 ) g ON g.role_key = r.role_key
-WHERE r.revision = 1;
+WHERE r.revision = 1 AND NOT EXISTS (SELECT 1 FROM console_user);
 
 INSERT IGNORE INTO `console_role_menu` (`role_key`, `menu_key`)
 SELECT r.role_key, m.menu_key
@@ -61,11 +65,15 @@ JOIN (
   UNION ALL SELECT 'GUEST', 'hub-symrisk'
   UNION ALL SELECT 'GUEST', 'hub-daily'
 ) m ON m.role_key = r.role_key
-WHERE r.revision = 1;
+WHERE r.revision = 1 AND NOT EXISTS (SELECT 1 FROM console_user);
 
-DELETE FROM `console_role`
-WHERE `role_key` IN ('COMPANY_READER', 'VIEWER')
-  AND NOT EXISTS (SELECT 1 FROM `console_user` u WHERE u.`role` = `console_role`.`role_key`);
+-- Company readers have a fixed, source-scoped read-only role, including on new installs.
+INSERT INTO `console_role` (`role_key`, `label`, `system_role`, `revision`)
+VALUES ('COMPANY_READER','公司风控只读',1,1)
+ON DUPLICATE KEY UPDATE `system_role`=1;
+
+INSERT IGNORE INTO `console_role_grant` (`role_key`, `permission`)
+VALUES ('COMPANY_READER','ALERT_READ'), ('COMPANY_READER','RULE_READ');
 
 INSERT INTO `console_user_guard` (`id`) VALUES (1) ON DUPLICATE KEY UPDATE `id`=`console_user_guard`.`id`;
 

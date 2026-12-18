@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -42,19 +42,25 @@ public class Mt5SqlAdapter implements SourceAdapter {
     return db.configured();
   }
 
+  @Override
+  public boolean readyFor(long revision) {
+    return db.readyFor(revision);
+  }
+
   public Snapshot read(Instant through, Instant previous) {
     String stored =
         risk.queryForObject(
             "SELECT deal_cursor FROM risk_source WHERE id=?", String.class, sourceId());
     ObjectNode cursor =
         stored == null ? mapper.createObjectNode() : (ObjectNode) json.parse(stored);
-    return db.read(conn -> load(conn, cursor, stored == null));
+    long revision = db.revision();
+    return db.read(conn -> load(conn, cursor, stored == null, revision));
   }
 
-  private Snapshot load(Connection conn, ObjectNode cursor, boolean first) throws SQLException {
+  private Snapshot load(Connection conn, ObjectNode cursor, boolean first, long revision) throws SQLException {
     var events = new ArrayList<ObjectNode>();
     var items = new ArrayList<Item>();
-    symbols.refresh(conn);
+    symbols.refresh(conn, revision);
     Instant asOf = Instant.EPOCH;
     boolean hasMoreDeals = false;
     var tables = Mt5SnapshotDatabase.partitions(conn, "deals");
@@ -63,6 +69,10 @@ public class Mt5SqlAdapter implements SourceAdapter {
       var last =
           Mt5SnapshotDatabase.rows(
               conn, "SELECT Deal,TimeMsc FROM " + table + " ORDER BY Deal DESC LIMIT 1");
+      var previousTicket = new BigDecimal(cursor.path(table).asText("0"));
+      if (previousTicket.signum() > 0 && (last.isEmpty()
+          || new BigDecimal(last.get(0).get("Deal").toString()).compareTo(previousTicket) < 0))
+        throw new SQLException("MT5 deal high-water mark regressed");
       if (last.isEmpty()) continue;
       var latest = last.get(0);
       asOf = max(asOf, instant(latest.get("TimeMsc")));
@@ -74,7 +84,7 @@ public class Mt5SqlAdapter implements SourceAdapter {
           dealPage(
               conn,
               table,
-              new BigDecimal(cursor.path(table).asText("0")),
+              previousTicket,
               new BigDecimal(latest.get("Deal").toString()));
       for (var row : rows) {
         deal(row, events);
@@ -146,20 +156,7 @@ public class Mt5SqlAdapter implements SourceAdapter {
           event.put("openingQuoteUtc", instant(closing.get("Time")).toString());
         }
       }
-      notional(event, "priceOpen");
-      String currency = event.path("currency").asText(),
-          quote = event.path("quoteCurrency").asText(),
-          base = event.path("baseCurrency").asText();
-      if (currency.equals("USD") && event.path("profitRate").asDouble() > 0) {
-        var rates = event.putObject("exposureRates");
-        rates.put(quote, event.path("profitRate").decimalValue());
-        rates.put(
-            base,
-            event
-                .path("priceCurrent")
-                .decimalValue()
-                .multiply(event.path("profitRate").decimalValue()));
-      }
+      Mt5Amounts.position(event);
       items.add(
           new Item("position", login + ":" + id, login, event.path("symbol").asText(), event));
     }
@@ -354,7 +351,7 @@ SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_
     BigDecimal lots = e.path("lots").decimalValue();
     if (entry == 2) e.set("lots", e.get("closedLots"));
     if (e.path("lots").decimalValue().signum() > 0) {
-      notional(e, "price");
+      Mt5Amounts.notional(e, "price");
       out.add(e);
     }
     if (entry == 2 && lots.compareTo(e.path("closedLots").decimalValue()) > 0) {
@@ -366,28 +363,9 @@ SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_
               .put("lots", lots.subtract(e.path("closedLots").decimalValue()));
       opening.set("priceOpen", opening.get("price"));
       opening.remove(List.of("profit", "fee", "swap", "commission", "priceClose"));
-      notional(opening, "price");
+      Mt5Amounts.notional(opening, "price");
       out.add(opening);
     }
-  }
-
-  private static void notional(ObjectNode e, String price) {
-    BigDecimal rate =
-        switch (e.path("currency").asText()) {
-          case "USD" -> BigDecimal.ONE;
-          case "USC" -> new BigDecimal("0.01");
-          default -> BigDecimal.ZERO;
-        };
-    if (rate.signum() > 0 && e.path("profitRate").asDouble() > 0)
-      e.put(
-          "notionalUsd",
-          e.path("lots")
-              .decimalValue()
-              .multiply(e.path("unitsPerLot").decimalValue())
-              .multiply(e.path(price).decimalValue())
-              .multiply(e.path("profitRate").decimalValue())
-              .multiply(rate)
-              .abs());
   }
 
   private Instant instant(Object value) {

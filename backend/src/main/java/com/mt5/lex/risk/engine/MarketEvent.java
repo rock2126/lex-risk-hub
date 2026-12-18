@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.engine;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.source.ProductCatalog;
 import java.time.*;
 import java.util.*;
@@ -10,6 +10,76 @@ record MarketEvent(
   private static final Set<String> TRADES =
       Set.of("open", "trigger", "pending", "position", "close");
   private static final Set<String> OTHER = Set.of("account", "balance", "tick", "clock");
+  private static final Instant EARLIEST = Instant.parse("1000-01-01T00:00:00Z");
+  private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999999Z");
+  private static final Set<String> NUMERIC = Set.of(
+      "lots", "volume", "bid", "ask", "profit", "balance", "equity", "margin", "credit",
+      "commission", "swap", "fee", "amount", "marginLevel", "fxRate", "standardLotDivisor",
+      "priceOpen", "priceClose", "priceCurrent", "priceOrder", "priceSL", "priceTP",
+      "requestedPrice", "point", "unitsPerLot", "holdingSec", "notionalUsd", "netProfitUsd",
+      "profitUsd", "balanceUsd", "equityUsd", "marginUsd", "creditUsd", "commissionUsd",
+      "swapUsd", "feeUsd", "amountUsd", "dayStartProfitUsd");
+
+  /** Validate an external batch before sorting, advancing the watermark or evaluating rules. */
+  static void validateExternal(ObjectNode data, Instant latest) {
+    if (data == null) throw new IllegalArgumentException("Missing event");
+    if (!data.path("timeUtc").isString())
+      throw new IllegalArgumentException("Missing or invalid event timestamp");
+    Instant time = Instant.parse(data.path("timeUtc").asString());
+    if (time.isBefore(EARLIEST) || time.isAfter(LATEST) || time.isAfter(latest))
+      throw new IllegalArgumentException("Timestamp outside the source window");
+    if (data.hasNonNull("openTimeUtc")) {
+      if (!data.path("openTimeUtc").isString())
+        throw new IllegalArgumentException("Invalid opening timestamp");
+      Instant open = Instant.parse(data.path("openTimeUtc").asString());
+      if (open.isBefore(EARLIEST) || open.isAfter(time))
+        throw new IllegalArgumentException("Invalid opening time");
+    }
+    if (data.path("symbol").asText("").length() > 128
+        || data.path("login").asText("").length() > 20)
+      throw new IllegalArgumentException("Invalid source identity");
+    for (var field : List.of("eventId", "kind", "login", "symbol", "positionId", "ticket",
+        "side", "direction", "currency", "group", "baseCurrency", "quoteCurrency")) {
+      if (data.path(field).isContainer())
+        throw new IllegalArgumentException("Invalid event field");
+    }
+    if (data.hasNonNull("assetLegs")) {
+      var legs = data.path("assetLegs");
+      if (!legs.isArray()) throw new IllegalArgumentException("Invalid exposure legs");
+      for (var leg : legs) {
+        if (!leg.path("asset").isString() || leg.path("asset").asString().isBlank()
+            || !leg.path("usd").isNumber() || !Double.isFinite(leg.path("usd").asDouble()))
+          throw new IllegalArgumentException("Invalid exposure leg");
+      }
+    }
+    if (data.hasNonNull("exposureRates")) {
+      var rates = data.path("exposureRates");
+      if (!rates.isObject()) throw new IllegalArgumentException("Invalid exposure rates");
+      for (var rate : rates) {
+        if (!rate.isNumber() || !Double.isFinite(rate.asDouble()) || rate.asDouble() <= 0)
+          throw new IllegalArgumentException("Invalid exposure rate");
+      }
+    }
+    for (String field : NUMERIC) {
+      if (!data.hasNonNull(field)) continue;
+      var number = data.path(field);
+      if (!number.isNumber() || !Double.isFinite(number.asDouble()))
+        throw new IllegalArgumentException("Expected a finite number");
+    }
+    if (data.hasNonNull("standardLotDivisor") && data.path("standardLotDivisor").asDouble() <= 0
+        || data.hasNonNull("fxRate") && data.path("fxRate").asDouble() <= 0)
+      throw new IllegalArgumentException("Invalid conversion factor");
+    checkInteger(data, "tzOffsetMin", -1080, 1080);
+    checkInteger(data, "tradingDayStartHour", 0, 23);
+  }
+
+  private static void checkInteger(ObjectNode data, String key, int min, int max) {
+    if (!data.hasNonNull(key)) return;
+    var value = data.path(key);
+    if (!value.isIntegralNumber() || !value.canConvertToInt()
+        || value.intValue() < min || value.intValue() > max)
+      throw new IllegalArgumentException("Invalid day boundary");
+  }
 
   static MarketEvent from(ObjectNode input) {
     ObjectNode data = input.deepCopy();
@@ -50,7 +120,8 @@ record MarketEvent(
       throw new IllegalArgumentException("Balance amount required");
     if (kind.equals("tick")
         && (!(data.path("bid").asDouble() > 0)
-            || data.path("ask").asDouble() < data.path("bid").asDouble()))
+            || !(data.path("ask").asDouble() >= data.path("bid").asDouble())
+            || !Double.isFinite(data.path("ask").asDouble())))
       throw new IllegalArgumentException("Invalid bid/ask");
     double rate =
         data.path("fxRate")

@@ -1,0 +1,92 @@
+[
+  {
+    "label": "Total Equity",
+    "value": "$39.50M",
+    "delta": "0.0%"
+  },
+  {
+    "label": "Net Equity",
+    "value": "$37.55M",
+    "delta": "0.0%"
+  },
+  {
+    "label": "Total Balance",
+    "value": "$37.72M",
+    "delta": "0.0%"
+  },
+  {
+    "label": "Used Margin",
+    "value": "$3.40M",
+    "delta": "8.6%"
+  },
+  {
+    "label": "Free Margin",
+    "value": "$36.11M",
+    "delta": "91.4%"
+  },
+  {
+    "label": "Accounts",
+    "value": "1,400",
+    "delta": ""
+  },
+  {
+    "label": "Position Count",
+    "value": "2,591",
+    "delta": ""
+  },
+  {
+    "label": "Deposit",
+    "value": "$52.78K",
+    "delta": "+24.4%"
+  },
+  {
+    "label": "Withdrawal",
+    "value": "-$29.10K",
+    "delta": "-29.6%"
+  },
+  {
+    "label": "Net Deposit",
+    "value": "$23.67K",
+    "delta": "+18.5%"
+  },
+  {
+    "label": "Total Floating P&L",
+    "value": "-$175.50K",
+    "delta": "-5.3%"
+  },
+  {
+    "label": "Total Floating Change",
+    "value": "$8.77K",
+    "delta": "+108.4%"
+  },
+  {
+    "label": "Today’s Closed P&L",
+    "value": "$13.38K",
+    "delta": "+11.8%"
+  },
+  {
+    "label": "LP Actual P&L",
+    "value": "$275.00K",
+    "delta": "LP table total"
+  },
+  {
+    "label": "Attributed B-book P&L",
+    "value": "$19.21K",
+    "delta": "-21.7%"
+  },
+  {
+    "label": "Total P&L",
+    "value": "$22.15K",
+    "delta": "+36.9%"
+  },
+  {
+    "label": "Turnover (Today)",
+    "value": "$39.46M",
+    "delta": "-15.8%"
+  },
+  {
+    "label": "LP Cost",
+    "value": "-$277.95K",
+    "delta": "≈ hedge cost (spread/slippage etc.)"
+  }
+]

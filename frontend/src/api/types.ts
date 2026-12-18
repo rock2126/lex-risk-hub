@@ -96,6 +96,9 @@ export interface RuleSchema {
   };
 }
 export interface Rule {
+  dataSourceName?: string;
+  sourceActive?: boolean;
+  unavailableReason?: string;
   coverage?: {
     state:
       "READY" | "WAITING_HISTORY" | "MISSING_MARKS" | "NO_ELIGIBLE_ACCOUNTS";

@@ -51,7 +51,7 @@ export default function TradeAnalysis({
     total: number;
   }>(uri);
   return (
-    <div className="panel">
+    <div className="panel trade-analysis">
       <h2>
         {open ? t("持仓交易统计") : t("已平仓交易统计")}
         {t("· 客户口径")}
@@ -112,7 +112,7 @@ export default function TradeAnalysis({
         </Button>
       </Form>
       <Failure error={options.error} retry={options.reload} />
-      <Failure error={data.error} />
+      <Failure error={data.error} retry={data.reload} />
       <div className="metrics">
         {[
           ["trades", t("成交笔数")],
@@ -132,6 +132,7 @@ export default function TradeAnalysis({
       <Space className="table-toolbar">
         {t("分组")}
         <Select
+          aria-label={t("分组")}
           value={dimension}
           options={Object.entries(dimensions).map(([value, label]) => ({
             value,

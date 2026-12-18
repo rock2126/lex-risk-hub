@@ -50,10 +50,41 @@ body {
   color: var(--muted);
   font-size: 13px;
 }
-.body main > .api-request-status {
-  position: sticky;
-  inset-inline: auto;
+.reload-page {
+  margin: 24px auto;
+  max-width: 600px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
 }
+.reload-page button {
+  background: var(--accent);
+  color: #fff;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.body header > .api-request-status {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  overflow: hidden;
+}
+.body header > .api-request-status::after {
+  content: "";
+  width: 42%;
+  height: 100%;
+  background: var(--accent);
+  animation: request-progress 1.4s ease-in-out infinite alternate;
+}
+@keyframes request-progress {
+  from { transform: translateX(-70%); }
+  to { transform: translateX(70%); }
+}
+.body header > .api-request-status .bubble-ring { display: none; }
 .bubble-ring,
 .bubble-ring.ant-spin-dot {
   position: relative;
@@ -86,6 +117,10 @@ body {
   30% { transform: translateY(-0.3em); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .body header > .api-request-status::after {
+    animation: none;
+    width: 100%;
+  }
   .bubble-ring > i {
     animation: none;
     transform: none;
@@ -233,6 +268,40 @@ h3 {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+.trade-analysis .metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.trade-analysis .metric {
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+.trade-analysis .ant-statistic-content {
+  font-size: 22px;
+}
+@media (max-width: 560px) {
+  .trade-analysis {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .trade-analysis .metrics {
+    gap: 8px;
+  }
+  .trade-analysis .filters .ant-form-item {
+    width: 100%;
+    margin-inline-end: 0;
+  }
+  .trade-analysis .filters .ant-form-item-label {
+    flex: 0 0 88px;
+    text-align: start;
+  }
+  .trade-analysis .filters .ant-form-item-control {
+    min-width: 0;
+  }
+  .trade-analysis .filters .ant-form-item-control-input-content > * {
+    width: 100%;
+  }
+}
 .bars {
   height: 144px;
   display: flex;
@@ -265,6 +334,32 @@ h3 {
 }
 .filters input {
   max-width: 140px;
+}
+@media (max-width: 600px) {
+  main .filters.ant-form-inline .ant-form-item {
+    width: 100%;
+    min-width: 0;
+    margin-inline-end: 0;
+  }
+  main .filters.ant-form-inline .ant-form-item-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  main .filters.ant-form-inline .ant-form-item-label {
+    flex-basis: auto;
+    text-align: start;
+    white-space: normal;
+    padding: 0 0 4px;
+  }
+  main .filters.ant-form-inline .ant-form-item-label > label {
+    height: auto;
+  }
+  main .filters.ant-form-inline .ant-form-item-control {
+    min-width: 0;
+  }
+  main .filters.ant-form-inline input {
+    max-width: none;
+  }
 }
 .pager {
   margin-top: 16px;

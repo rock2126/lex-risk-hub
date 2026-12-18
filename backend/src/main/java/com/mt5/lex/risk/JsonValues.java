@@ -1,8 +1,8 @@
 package com.mt5.lex.risk;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,7 +16,7 @@ public class JsonValues {
   public JsonNode parse(String value) {
     try {
       return mapper.readTree(value);
-    } catch (JsonProcessingException ex) {
+    } catch (JacksonException ex) {
       throw new IllegalStateException("Invalid stored JSON", ex);
     }
   }

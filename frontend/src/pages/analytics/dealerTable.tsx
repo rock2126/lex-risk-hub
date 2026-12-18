@@ -1,25 +1,15 @@
 import { useState } from "react";
+import { downloadCsv } from "../../api/csv";
 import type { Row } from "../../api/types";
 import { t } from "../../i18n/locale";
 import { reportNumber } from "./reportNumbers";
 export type Columns = [string, string][];
 export function downloadTable(name: string, columns: Columns, rows: Row[]) {
-  const quote = (v: unknown) =>
-    '"' + String(v ?? "").replaceAll('"', '""') + '"';
-  const data = [
-    columns.map(([, l]) => quote(t(l))).join(","),
-    ...rows.map((r) => columns.map(([k]) => quote(r[k])).join(",")),
-  ];
-  const url = URL.createObjectURL(
-    new Blob(["\ufeff" + data.join("\r\n")], {
-      type: "text/csv;charset=utf-8",
-    }),
+  downloadCsv(
+    name,
+    columns.map(([, label]) => t(label)),
+    rows.map((r) => columns.map(([key]) => r[key])),
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name + ".csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export type DealerSort = { key: string; ascending: boolean };
 export function orderRows(rows: Row[], sort: DealerSort | undefined) {

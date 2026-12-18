@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.DataMode;
 import java.io.IOException;
 import java.time.Instant;
@@ -25,7 +25,7 @@ public class RuleScopeDirectory {
 
   record DemoGroups(List<Group> groups, List<String> currencies) {}
 
-  private record CachedDirectory(Directory directory, Instant expiresAt) {}
+  private record CachedDirectory(Directory directory, long revision, Instant expiresAt) {}
 
   private final Map<Long, CachedDirectory> nativeChoices = new ConcurrentHashMap<>();
   private final JdbcTemplate jdbc;
@@ -55,13 +55,15 @@ public class RuleScopeDirectory {
     mode.requireSource(source);
     if (mode.name().equals("LIVE") && source == 103) {
       // Opening several rule editors shares one short-lived broker catalog read per source.
+      long revision = mt5.catalogRevision();
       return nativeChoices
           .compute(
               source,
               (id, cached) -> {
-                if (cached != null && Instant.now().isBefore(cached.expiresAt())) return cached;
+                if (cached != null && cached.revision() == revision
+                    && Instant.now().isBefore(cached.expiresAt())) return cached;
                 var directory = load(id);
-                return new CachedDirectory(directory, Instant.now().plusSeconds(30));
+                return new CachedDirectory(directory, revision, Instant.now().plusSeconds(30));
               })
           .directory();
     }

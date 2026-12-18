@@ -26,7 +26,7 @@ public class SymbolCategories {
     }
   }
 
-  private record Source(long id, String intake) {}
+  private record Source(long id, String intake, long revision) {}
 
   private final JdbcTemplate jdbc;
   private final ProductCatalog products;
@@ -92,14 +92,14 @@ public class SymbolCategories {
     boolean engine = source != null;
     var sources =
         jdbc.query(
-            "SELECT id,intake FROM risk_source WHERE mode=? AND active=TRUE"
+            "SELECT id,intake,revision FROM risk_source WHERE mode=? AND active=TRUE"
                 + (engine ? "" : CompanyVisibility.current().source("id"))
                 + " ORDER BY id",
-            (rs, i) -> new Source(rs.getLong(1), rs.getString(2)),
+            (rs, i) -> new Source(rs.getLong(1), rs.getString(2), rs.getLong(3)),
             workspace);
     var directory = new Directory();
     for (var item : sources) {
-      var catalog = products.categoryProducts(item.id(), workspace, item.intake(), engine);
+      var catalog = products.categoryProducts(item.id(), workspace, item.intake(), item.revision(), engine);
       if (catalog.isEmpty()) {
         directory.complete = false;
         continue;

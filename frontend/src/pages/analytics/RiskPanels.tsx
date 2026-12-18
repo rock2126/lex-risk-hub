@@ -9,20 +9,18 @@ import { Select, Tag } from "antd";
 import { useState } from "react";
 import { useResource } from "../../api/client";
 import type { Page, Row } from "../../api/types";
-import { Failure, ResultTable } from "../../components/Results";
+import { ResultTable } from "../../components/Results";
 import type { ReportPanel } from "../../components/ReportLayout";
 import type { LiquidityAccount } from "../Liquidity";
 import { t } from "../../i18n/locale";
 import FinanceSeries from "./FinanceSeries";
 import { allScope } from "./ScopeSelect";
 
-export function ServerStatus({ server }: { server?: string }) {
-  const read = useResource<Page<Row>>("/reports/hub-risk/risk-status?size=200");
+export function ServerStatus({ server, rows }: { server?: string; rows: Row[] }) {
   return (
     <div className="risk-servers">
       <strong>{t("服务器状态")}</strong>
-      <Failure error={read.error} />
-      {(read.data?.rows ?? [])
+      {rows
         .filter((r) => !server || r.server === server)
         .map((r) => (
           <span key={String(r.server)} title={String(r.lastSnapUtc)}>
@@ -86,12 +84,7 @@ export function useRiskPanels(
       height: 12,
       fitSummary: true,
       headerAction: <a href="#/alerts?status=">{t("查看全部告警")} →</a>,
-      content: (
-        <>
-          <Failure error={exceptions.error} />
-          <RiskExceptions rows={exceptions.data?.rows ?? []} />
-        </>
-      ),
+      content: <RiskExceptions rows={exceptions.data?.rows ?? []} />,
     },
     {
       id: "symbol-chart",
@@ -108,14 +101,11 @@ export function useRiskPanels(
       width: 6,
       height: 19,
       content: (
-        <>
-          <Failure error={currencies.error} />
-          <CurrencyExposureCard
-            rows={currencies.data?.rows ?? []}
-            scope={selection}
-            equity={netEquity}
-          />
-        </>
+        <CurrencyExposureCard
+          rows={currencies.data?.rows ?? []}
+          scope={selection}
+          equity={netEquity}
+        />
       ),
     },
     {
@@ -174,7 +164,6 @@ export function useRiskPanels(
       height: 27,
       content: (
         <>
-          <Failure error={exposure.error} />
           <ResultTable
             expansion={{
               field: "symbol",
@@ -219,9 +208,7 @@ export function useRiskPanels(
       subtitle: t("今日成交额(USD) · 由大到小"),
       width: 12,
       height: 20,
-      content: exposure.error ? (
-        <Failure error={exposure.error} retry={exposure.reload} />
-      ) : (
+      content: (
         <TurnoverRanking
           rows={exposure.data?.rows ?? []}
           loading={exposure.loading}
@@ -243,10 +230,6 @@ export function useRiskPanels(
   return {
     server,
     panels,
-    reload() {
-      exposure.reload();
-      currencies.reload();
-      exceptions.reload();
-    },
+    sources: [exposure, currencies, exceptions],
   };
 }

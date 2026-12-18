@@ -17,3 +17,13 @@ export function canOpen(session: Session, route: string) {
   if (session.menus && !session.menus.includes(route)) return false;
   return session.permissions.includes(permissions[route] ?? "REPORT_READ");
 }
+
+export function canDelegate(
+  session: Session,
+  access: { grants: string[]; menus: string[] },
+) {
+  return session.editable || (
+    access.grants.every((grant) => session.permissions.includes(grant)) &&
+    access.menus.every((menu) => session.menus?.includes(menu))
+  );
+}

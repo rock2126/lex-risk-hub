@@ -1,5 +1,8 @@
 """Run MT5 cursor, rollback and workspace-isolation checks against a disposable MySQL instance."""
 
+import argparse
+import base64
+import json
 import os
 from pathlib import Path
 import secrets
@@ -8,9 +11,11 @@ import subprocess
 import tempfile
 import time
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 from http_smoke import Browser
+from api_coverage import check_live, match_requests, MAPPINGS
+from mt5_source_fixture import configure_native, verify_native, verify_manager
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -160,7 +165,99 @@ def verify_dealer_reports(api):
     print("Passed: Live dealer ledger, attribution revisions, snapshots, rollback and mode isolation")
 
 
+def configure_snapshot(api, jdbc, mysql, source):
+    endpoint = "/admin/sources/mt5-snapshot/103?mode=live"
+    initial = api.request(endpoint)
+    assert not initial["hasPassword"] and not source()["configured"]
+    scope = "/rules/scope-options?mode=live&source=103"
+    assert not api.request(scope)["symbols"]
+    config = dict(name=initial["name"], revision=initial["revision"], active=True,
+                  jdbcUrl=jdbc + "snapshot", username="snapshot_reader", password="fixture_reader",
+                  sslMode="REQUIRED", serverZone="Europe/Helsinki")
+    api.request(endpoint, "PUT", dict(config, password=""), expected=400)
+    api.request(endpoint, "PUT", dict(config, serverZone="not-a-zone"), expected=400)
+    mysql("RENAME TABLE snapshot.mt5_orders TO snapshot.missing_orders")
+    api.request(endpoint, "PUT", config, expected=502)
+    assert api.request(endpoint) == initial and not source()["configured"]
+    mysql("RENAME TABLE snapshot.missing_orders TO snapshot.mt5_orders")
+    api.request(endpoint, "PUT", config)
+    saved = api.request(endpoint)
+    assert saved["hasPassword"] and "password" not in saved
+    assert saved["revision"] == initial["revision"] + 1
+    api.request(endpoint, "PUT", config, expected=409)
+    for changes in (dict(username="other"), dict(sslMode="DISABLED"), dict(jdbcUrl=jdbc + "other")):
+        api.request(endpoint, "PUT", dict(saved, **changes), expected=400)
+    assert api.request(endpoint) == saved
+    api.request(endpoint, "PUT", saved)
+    eventually(lambda: source()["lastSuccessAt"] is not None)
+    assert "EURUSD" in api.request(scope)["symbols"]
+    toggle = "/admin/sources/103?mode=live"
+    api.request(toggle, "PUT", dict(source(), active=False))
+    paused = source()
+    assert not paused["active"]
+    for path in ("/mt5/positions", "/mt5/positions/csv", "/mt5/dealer/positions",
+                 "/mt5/country-analysis/options", "/reports/hub-balance/options",
+                 "/reports/products/103/directory", "/rules/scope-options?source=103"):
+        result = api.request(path + ("&" if "?" in path else "?") + "mode=live", expected=503)
+        assert b"SNAPSHOT_DISABLED" in result, (path, result)
+    time.sleep(1.2)  # More than two scheduled polls.
+    assert source()["lastSuccessAt"] == paused["lastSuccessAt"]
+    mysql("INSERT INTO snapshot.mt5_symbols VALUES ('SCOPE_QA',0.01,'EUR','USD')")
+    api.request(toggle, "PUT", dict(paused, active=True))
+    assert "SCOPE_QA" in api.request(scope)["symbols"]
+    mysql("DELETE FROM snapshot.mt5_symbols WHERE Symbol='SCOPE_QA'")
+    eventually(lambda: source()["lastSuccessAt"] != paused["lastSuccessAt"])
+    print("Passed: hot setup, schema rollback, redaction, credential changes, revision conflicts, pause and resume")
+
+
+def verify_mixed_valuation(api, mysql):
+    mysql("""
+        USE snapshot;
+        INSERT INTO mt5_deals_2026 VALUES
+          (901,901,7,'RATEQA',1,1,0,1.1,100000000,100000000,10,0,0,0,'2026-01-15 12:01:00',100000,1,1,0,0),
+          (902,902,7,'RATEQA',1,1,0,1.1,100000000,100000000,15,0,0,0,'2026-01-15 12:02:00',100000,0,1,0,0);
+    """)
+    fills = api.request("/mt5/dealer/fills?mode=live&from=2026-01-15&to=2026-01-15&login=7")
+    row = next(r for r in fills if r["symbol"] == "RATEQA")
+    # BIGINT columns such as COUNT(*) are returned as strings to preserve ticket precision.
+    assert int(row["trades"]) == int(row["executions"]) == 2 and row["pnlUsd"] == -25, row
+    assert row["closedLots"] == 2 and row["closedVolumeUsd"] is None and row["tradeVolumeUsd"] is None, row
+    print("Passed: mixed valid and missing conversion rates suppress only affected USD volume totals")
+
+
+def verify_live_reports(api):
+    date = "2026-01-06"
+    validated = check_live(api, date)
+    dates = "?mode=live&from=" + date + "&to=" + date
+    for target in (
+        "/mt5/dealer/cash" + dates,
+        "/mt5/dealer/gateway-fills" + dates,
+        "/mt5/dealer/reconciliation" + dates,
+        "/mt5/dealer/eod?mode=live",
+        "/mt5/dealer/closed-report?mode=live&fromAt=2026-01-06T00:00&toAt=2026-01-06T23:59&lookbackDays=30",
+        "/mt5/dealer/search?mode=live&term=7",
+        "/mt5/country-analysis/options?mode=live",
+        "/mt5/country-analysis/facts" + dates,
+    ):
+        assert isinstance(api.request(target), (list, dict)), target
+    print(f"Passed: {len(validated)} Live report and CSV variants, dealer and country queries")
+    return validated
+
+
 def run():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--api-observations", type=Path)
+    parser.add_argument("--ui", action="store_true", help="Exercise the built frontend with Playwright")
+    parser.add_argument("--reader", action="store_true",
+                        help="Run the Python connector with a simulated SDK, using its Python environment")
+    options = parser.parse_args()
+    observations = set()
+    if options.api_observations:
+        options.api_observations.unlink(missing_ok=True)
+
+    def observe(method, target, status):
+        observations.add((method, target.split("?", 1)[0], status))
+
     name = "lex-snapshot-test-" + secrets.token_hex(4)
     password = secrets.token_urlsafe()
     env = dict(os.environ, MYSQL_ROOT_PASSWORD=password)
@@ -196,15 +293,22 @@ def run():
                     "-c",
                     'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysql --protocol=TCP -h127.0.0.1 -uroot -N -B',
                 ],
-                input=sql,
+                input="SET SESSION lock_wait_timeout=25;\n" + sql,
                 text=True,
                 capture_output=True,
+                timeout=75,
             )
             if required and result.returncode:
                 raise AssertionError(result.stderr.strip())
             return result
 
-        eventually(lambda: mysql("SELECT 1", False).returncode == 0, timeout=150)
+        def mysql_ready():
+            # The initialization server has no TCP listener. Wait for a real query.
+            return mysql("SELECT 1", False).returncode == 0
+
+        print("Waiting for the disposable MySQL TCP listener", flush=True)
+        eventually(mysql_ready, timeout=360)
+        print("MySQL ready, loading the isolated MT5 and risk schemas", flush=True)
         mysql((ROOT / "tests/mt5_snapshot_fixture.sql").read_text())
         db_port = (
             subprocess.check_output(["docker", "port", name, "3306/tcp"], text=True)
@@ -224,22 +328,32 @@ def run():
         }
         env.update(
             SERVER_ADDRESS="127.0.0.1",
+            SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE="5s",
             LEX_API_PORT=str(api_port),
             LEX_ADMIN_PASSWORD=password,
+            LEX_SECRET_KEY=base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
             LEX_COOKIE_SECURE="false",
             LEX_JDBC_URL=jdbc + "risk_test?connectionTimeZone=UTC",
             LEX_DB_USER="risk_test",
             LEX_DB_PASSWORD="fixture_writer",
-            LEX_MT5_SNAPSHOT_JDBC_URL=jdbc + "snapshot",
-            LEX_MT5_SNAPSHOT_USER="snapshot_reader",
-            LEX_MT5_SNAPSHOT_PASSWORD="fixture_reader",
-            LEX_MT5_SERVER_ZONE="Europe/Helsinki",
             LEX_POLL_MS="500",
         )
+        from_environment = os.environ.get("LEX_TEST_SNAPSHOT_ENV") == "1"
+        if from_environment:
+            env.update(
+                LEX_MT5_SNAPSHOT_JDBC_URL=jdbc + "snapshot",
+                LEX_MT5_SNAPSHOT_USER="snapshot_reader",
+                LEX_MT5_SNAPSHOT_PASSWORD="fixture_reader",
+                LEX_MT5_SERVER_ZONE="Europe/Helsinki",
+            )
+
+        opener = build_opener(ProxyHandler({}))
 
         def ready():
+            if java.poll() is not None:
+                raise AssertionError(f"Snapshot fixture API exited during startup ({java.returncode})")
             try:
-                with urlopen(base + "/api/health/ready", timeout=2) as response:
+                with opener.open(base + "/api/health/ready", timeout=2) as response:
                     return response.status == 200
             except (URLError, TimeoutError, socket.timeout):
                 return False
@@ -255,8 +369,8 @@ def run():
                 )
 
             java = start()
-            eventually(ready)
-            api = Browser(base)
+            eventually(ready, timeout=180)
+            api = Browser(base, observe=observe)
             api.login("admin", password)
 
             live_sources = api.request("/sources?mode=live")
@@ -272,9 +386,25 @@ def run():
             def alerts():
                 return api.request("/alerts?mode=live")["total"]
 
+            if not from_environment:
+                configure_snapshot(api, jdbc, mysql, source)
             eventually(lambda: source()["lastSuccessAt"] is not None)
             assert source()["sourceAsOf"].startswith("2026-01-05T10:00:30")
             assert api.request("/mt5/positions?mode=live")["total"] == 1
+            limits = "/exposure-limits?mode=live"
+            edit_limit = "/exposure-limits/EURUSD?mode=live"
+            limit = api.request(limits)[0]
+            assert limit["core"] == "EURUSD" and limit["netUsd"] == 106000
+            assert limit["status"] == "unset" and limit["limitUsd"] is None
+            change = dict(revision=0, limitUsd=106000)
+            api.request(edit_limit, "PUT", change)
+            api.request(edit_limit, "PUT", change, expected=409)
+            checked = api.request(limits)[0]
+            assert checked["status"] == "breach" and checked["utilisationPct"] == 100
+            assert api.request("/exposure-limits?mode=demo") == []
+            api.request(edit_limit, "PUT", dict(revision=1, limitUsd=None))
+            assert api.request(limits)[0]["status"] == "unset"
+            print("Passed: Live exposure, no implicit limit, threshold equality, conflict, reset and isolation")
             api.request("/mt5/positions?mode=demo", expected=404)
             api.request("/sources/103/events?mode=live", "POST", [], expected=405)
             api.request("/sources/103/snapshot?mode=demo", expected=404)
@@ -335,6 +465,15 @@ def run():
                 )
                 == 3
             )
+            # An idle pooled reader must not retain a transaction after a streamed CSV export.
+            # Make this deterministic even when the next poll would eventually reuse that reader.
+            idle = mysql("""
+                SELECT COUNT(*) FROM information_schema.innodb_trx t
+                JOIN information_schema.processlist p ON p.id=t.trx_mysql_thread_id
+                WHERE p.user='snapshot_reader' AND p.command='Sleep'
+                  AND t.trx_started < NOW() - INTERVAL 2 SECOND
+            """)
+            assert idle.stdout.strip() == "0", "Snapshot reader left a transaction open"
             mysql(
                 "USE snapshot; INSERT INTO mt5_deals_2026 SELECT 12,PositionID,Login,Symbol,1,1,Reason,Price,1000000,"
                 "VolumeExt,50,-3,-2,-1,'2026-01-06 00:00:00',ContractSize,1,0,0,0 FROM mt5_deals_2026 WHERE Deal=10"
@@ -352,9 +491,12 @@ def run():
                 "INSERT INTO flyway_schema_history(installed_rank,version,description,type,script,installed_by,execution_time,success) "
                 "VALUES(1,'34','Existing database','SQL','V34__existing.sql','fixture',0,1)"
             )
+            configure_native(env)
             java = start()
-            eventually(ready)
+            eventually(ready, timeout=180)
+            print("Snapshot API ready", flush=True)
             api.login("admin", password)
+            verify_native(api, eventually)
             assert api.request("/admin/policy")["timezone"] == "Asia/Shanghai"
             assert source()["name"] == "Existing MT5 snapshot"
             assert mysql("SELECT version FROM risk_test.flyway_schema_history").stdout.strip() == "34"
@@ -375,14 +517,28 @@ def run():
             verify_linked_and_dormant(api, mysql)
             verify_dealer_reports(api)
             verify_daily_position_report(api, mysql)
+            live_reports = verify_live_reports(api)
+            verify_mixed_valuation(api, mysql)
+            verify_manager(api, eventually, password if options.ui else None)
+            if options.reader:
+                from reader_contract import verify_reader
+                verify_reader(api, mysql, eventually)
             print(
                 "Passed: SELECT-only MT5, UTC conversion, baseline, incremental rule alert, failure rollback, restart deduplication and mode isolation"
             )
     finally:
         if java and java.poll() is None:
             java.terminate()
-            java.wait(timeout=20)
+            try:
+                java.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                java.kill()
+                java.wait()
         subprocess.run(["docker", "stop", name], check=True, stdout=subprocess.DEVNULL)
+    if options.api_observations:
+        inventory = json.loads(MAPPINGS.read_text())
+        receipt = dict(observations=match_requests(inventory, observations), liveReportVariants=live_reports)
+        options.api_observations.write_text(json.dumps(receipt, indent=2) + "\n")
 
 
 if __name__ == "__main__":

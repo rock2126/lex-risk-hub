@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from time import monotonic, sleep
 import hashlib
 import os
+import re
 import secrets
 import tarfile
 import sys
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def verify():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--bundle", type=Path, help="Test a trusted local build without repackaging")
     options = parser.parse_args()
     environment = {
         k: v
@@ -32,12 +34,16 @@ def verify():
         COMPOSE_PROJECT_NAME="lex-install-" + secrets.token_hex(6),
         LEX_WEB_PORT="0",
     )
+    project = environment["COMPOSE_PROJECT_NAME"]
+    environment.update(LEX_API_IMAGE=project + "-api", LEX_WEB_IMAGE=project + "-web")
     with tempfile.TemporaryDirectory(prefix="lex-install-") as directory:
-        bundle = Path(directory) / "lex-risk.tar.gz"
-        subprocess.run(
-            [sys.executable, str(ROOT / "tools/package_release.py"), str(bundle)],
-            check=True,
-        )
+        bundle = options.bundle or (Path(directory) / "lex-risk.tar.gz")
+        if not options.bundle:
+            subprocess.run(
+                [sys.executable, str(ROOT / "tools/package_release.py"), str(bundle)],
+                check=True,
+            )
+        bundle_digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
         with tarfile.open(bundle) as archive:
             for entry in archive:
                 name = Path(entry.name)
@@ -45,6 +51,7 @@ def verify():
                     name.parts[0] == "lex-risk"
                     and ".." not in name.parts
                     and entry.isfile()
+                    and entry.mtime > 0
                 )
                 assert not set(name.parts) & {
                     "data",
@@ -56,6 +63,7 @@ def verify():
                 }
                 archive.extract(entry, directory)
         app = Path(directory) / "lex-risk"
+        assert (app / "backend/python-mt5-connect/server/risk_reader.py").is_file()
         args = dict(cwd=app, env=environment)
         creds = app / ".env"
         compose = ["docker", "compose", "--env-file", str(creds)]
@@ -83,6 +91,12 @@ def verify():
             assert client.request("/alerts")["total"] == 1964
             assert len(client.request("/rules/schemas")) == 34
             assert client.request("/alerts?mode=live")["total"] == 0
+            # An editable seed role can be deleted or replaced by a restricted custom role.
+            # Starting another API replica must never re-add the old permissions.
+            for key in ("BOSS", "DEVELOPER"):
+                client.request(f"/roles/{key}?revision=1", "DELETE")
+            client.request("/roles", "POST", dict(
+                key="DEVELOPER", label="Audit only", grants=["AUDIT_READ"], menus=["audit"]))
             policy = client.request("/admin/policy")
             client.request(
                 "/admin/policy", "PUT", dict(policy, timezone="Asia/Shanghai")
@@ -99,12 +113,37 @@ def verify():
                 check=True,
                 **args,
             )
+            # Docker health alone does not prove that the gateway discovered the new replica.
+            # Check actual session reads before losing one instance.
+            peers = set()
+            discovery = monotonic()
+            while len(peers) < 2:
+                for _ in range(4):
+                    assert client.request("/session")["name"] == "admin"
+                logs = subprocess.check_output(
+                    compose + ["logs", "--no-log-prefix", "--tail", "12", "web"],
+                    text=True, **args,
+                )
+                peers = set(re.findall(
+                    r'"GET /api/session HTTP/[\d.]+" 200 upstream=([\d.]+:4180) upstream_status=200',
+                    logs,
+                ))
+                if len(peers) >= 2:
+                    break
+                assert monotonic() - discovery < 20, "Gateway did not route session reads to both replicas"
+                sleep(0.25)
+            discovery_seconds = monotonic() - discovery
             subprocess.run(
                 ["docker", "stop", original],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 **args,
             )
+            exit_code = int(subprocess.check_output(
+                ["docker", "inspect", "-f", "{{.State.ExitCode}}", original],
+                text=True, **args,
+            ))
+            assert exit_code in (0, 143), f"Unexpected API exit code {exit_code}"
             recovery = monotonic()
             gateway_failures = 0
             while True:
@@ -120,6 +159,10 @@ def verify():
                     sleep(0.25)
             recovery_seconds = monotonic() - recovery
             assert client.request("/alerts?size=1")["total"] == 1964
+            roles = {row["key"]: row for row in client.request("/roles")}
+            assert "BOSS" not in roles
+            assert roles["DEVELOPER"]["grants"] == ["AUDIT_READ"]
+            assert roles["DEVELOPER"]["menus"] == ["audit"]
             clients = [connect() for _ in range(8)]
 
             def sample(browser):
@@ -140,7 +183,12 @@ def verify():
             receipt = dict(
                 verifiedAt=datetime.now(timezone.utc).isoformat(),
                 environment="isolated local Compose",
+                bundleSha256=bundle_digest,
+                stoppedApiExitCode=exit_code,
+                verifiedApiReplicasBeforeLoss=len(peers),
+                gatewayDiscoverySeconds=round(discovery_seconds, 3),
                 sessionSurvivedApiLoss=True,
+                roleChangesPreserved=True,
                 recoverySeconds=round(recovery_seconds, 3),
                 gatewayFailuresDuringRecovery=gateway_failures,
                 activeApiReplicas=1,
@@ -164,6 +212,9 @@ def verify():
         finally:
             if creds.is_file():
                 subprocess.run(compose + ["down", "--volumes"], check=True, **args)
+                subprocess.run(["docker", "image", "rm", environment["LEX_API_IMAGE"],
+                                environment["LEX_WEB_IMAGE"]], check=False,
+                               stdout=subprocess.DEVNULL, **args)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import { t } from "../i18n/locale";
 import { apiUrl } from "./mode";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { trackRequest } from "./requestActivity";
 
 export class ApiError extends Error {
@@ -14,9 +14,13 @@ export class ApiError extends Error {
 
 async function checked(result: Response) {
   if (!result.ok) {
+    const problem = await result.json().catch(() => ({}));
+    if (result.status === 503 && problem.code === "SNAPSHOT_UNCONFIGURED")
+      throw new ApiError(503, t("MT5 快照尚未配置，请联系管理员在实时数据源中配置连接。"));
+    if (result.status === 503 && problem.code === "SNAPSHOT_DISABLED")
+      throw new ApiError(503, t("MT5 快照已停用，请联系管理员检查实时数据源。"));
     if (result.status >= 500)
       throw new ApiError(result.status, t("服务遇到了一点问题，请稍后重试"));
-    const problem = await result.json().catch(() => ({}));
     if (result.status === 401)
       window.dispatchEvent(new Event("session-expired"));
     throw new ApiError(
@@ -93,8 +97,12 @@ export function downloadCsv(url: URL) {
   });
 }
 
+export const reconnectingMessage = () => t("网络连接中断，正在重试…");
+export const unavailableMessage = () => t("连接暂时中断，部分数据无法显示。");
+
 export function useResource<T>(path: string | null) {
   const [version, setVersion] = useState(0);
+  const active = useRef<AbortController | null>(null);
   const [state, setState] = useState<{
     path?: string;
     data?: T;
@@ -102,39 +110,77 @@ export function useResource<T>(path: string | null) {
     loading: boolean;
   }>({ loading: true });
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  // A slow request can span several automatic refresh intervals.
+  const refreshIfIdle = useCallback(() => {
+    if (!active.current) reload();
+  }, [reload]);
+  // Discard stale revisions after a mutation, even if a previous GET is still in flight.
+  const invalidate = useCallback(() => {
+    active.current?.abort();
+    setState({ loading: true });
+    reload();
+  }, [reload]);
   useEffect(() => {
     if (!path) {
       setState({ loading: false });
       return;
     }
     const controller = new AbortController();
+    active.current = controller;
     setState((prev) =>
       prev.path === path && prev.data !== undefined
-        ? { ...prev, error: undefined }
+        ? prev
         : { path, loading: true },
     );
-    get<T>(path, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted)
-          setState({ path, loading: false, data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setState((prev) =>
-            error instanceof ApiError &&
-            error.status === 502 &&
-            prev.path === path &&
-            prev.data !== undefined
-              ? { ...prev, loading: false }
-              : { path, loading: false, error: error.message },
-          );
-      });
-    return () => controller.abort();
+    const resource = path;
+    let retryTimer: number | undefined;
+    let retries = 0;
+    function retry() {
+      if (retryTimer === undefined || controller.signal.aborted) return;
+      window.clearTimeout(retryTimer);
+      retryTimer = undefined;
+      void load();
+    }
+    async function load() {
+      try {
+        const data = await get<T>(resource, controller.signal);
+        if (!controller.signal.aborted) {
+          active.current = null;
+          setState({ path: resource, loading: false, data });
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const temporary = error instanceof TypeError ||
+          (error instanceof ApiError && [502, 504].includes(error.status));
+        if (temporary && retries < 3) {
+          setState({ path: resource, loading: false, error: reconnectingMessage() });
+          retryTimer = window.setTimeout(retry, 3000 * 2 ** retries++);
+        } else {
+          active.current = null;
+          setState({
+            path: resource,
+            loading: false,
+            error: temporary ? unavailableMessage() : messageOf(error),
+          });
+        }
+      }
+    }
+    // Only idempotent reads use this recovery path. Mutations require a user decision.
+    window.addEventListener("online", retry);
+    window.addEventListener("risk-stream-recovered", retry);
+    void load();
+    return () => {
+      controller.abort();
+      active.current = null;
+      window.clearTimeout(retryTimer);
+      window.removeEventListener("online", retry);
+      window.removeEventListener("risk-stream-recovered", retry);
+    };
   }, [path, version]);
   // A new query must never present the previous query as its result.
   return state.path === (path ?? undefined)
-    ? { ...state, reload }
-    : { data: undefined, error: undefined, loading: Boolean(path), reload };
+    ? { ...state, reload, invalidate, refreshIfIdle }
+    : { data: undefined, error: undefined, loading: Boolean(path), reload, invalidate, refreshIfIdle };
 }
 
 export const messageOf = (error: unknown) =>

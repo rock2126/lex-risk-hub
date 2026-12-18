@@ -19,22 +19,14 @@ LIVE_REPORTS = {
 }
 
 
-def gateway_coverage(compose, inventory, since=None):
+def match_requests(inventory, requests):
     # Spring chooses literal routes ahead of path-variable fallbacks.
     routes = sorted(inventory, key=lambda r: (r.count("{"), -len(r)))
     patterns = [
         (r, re.compile(re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(r)))) for r in routes
     ]
-    logs = subprocess.check_output(
-        compose
-        + ["logs", "--no-log-prefix", "--no-color"]
-        + (["--since", since] if since else [])
-        + ["web"],
-        cwd=ROOT,
-        text=True,
-    )
     observed = defaultdict(set)
-    for method, target, status in REQUEST.findall(logs):
+    for method, target, status in requests:
         route = method + " " + urlsplit(target).path
         match = next(
             (name for name, pattern in patterns if pattern.fullmatch(route)), None
@@ -44,9 +36,22 @@ def gateway_coverage(compose, inventory, since=None):
     return {r: sorted(codes) for r, codes in sorted(observed.items())}
 
 
-def check_live(api):
+def gateway_coverage(compose, inventory, since=None, env=None):
+    logs = subprocess.check_output(
+        compose
+        + ["logs", "--no-log-prefix", "--no-color"]
+        + (["--since", since] if since else [])
+        + ["web"],
+        cwd=ROOT,
+        env=env,
+        text=True,
+    )
+    return match_requests(inventory, REQUEST.findall(logs))
+
+
+def check_live(api, date=None):
     validated = []
-    date = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+    date = date or (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
     for prefix, kinds in LIVE_REPORTS.items():
         for kind in kinds.split():
             query = "?mode=live"
@@ -66,6 +71,7 @@ def check_live(api):
             assert isinstance(page["total"], int) and len(page["rows"]) <= 1, path
             csv = api.request(path + "/csv" + query)
             assert csv and csv[0], path
+            assert len(csv) - 1 == page["total"], path
             validated += ["GET /api" + path, "GET /api" + path + "/csv"]
     return validated
 
@@ -150,9 +156,26 @@ def main():
         help="Gateway observations from tools/verify.py",
     )
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--base", default="http://127.0.0.1:5180")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--base", help="Explicit URL of the running local Compose installation")
+    source.add_argument("--fixture", type=Path,
+                        help="Offline merge using tests/mt5_snapshot_smoke.py --api-observations")
     args = parser.parse_args()
     routes = json.loads(MAPPINGS.read_text())
+    if args.fixture:
+        fixture = json.loads(args.fixture.read_text())
+        variants = fixture["liveReportVariants"]
+        expected = {
+            "GET /api/" + prefix + "/" + kind + suffix
+            for prefix, kinds in LIVE_REPORTS.items()
+            for kind in kinds.split() for suffix in ("", "/csv")
+        }
+        if set(variants) != expected or len(variants) != len(expected):
+            raise SystemExit("Incomplete Live report observations")
+        return write_receipt(routes, variants, fixture["observations"], json.loads(args.isolated.read_text()),
+                             args.out, origin="fixture")
+    if urlsplit(args.base).hostname not in {"localhost", "127.0.0.1", "::1"}:
+        raise SystemExit("The coverage helper only supports installations on the local host")
     started = datetime.now(timezone.utc).isoformat()
     api = Browser(args.base)
     api.login(setting("ADMIN_USER", "admin"), setting("ADMIN_PASSWORD"))
@@ -171,9 +194,9 @@ def main():
     write_receipt(routes, live_reports, deployed, json.loads(args.isolated.read_text()), args.out)
 
 
-def write_receipt(routes, live_reports, deployed, isolated, output):
+def write_receipt(routes, live_reports, observed, isolated, output, origin="deployed"):
     covered = {
-        r for r in routes if 200 in deployed.get(r, []) or 200 in isolated.get(r, [])
+        r for r in routes if 200 in observed.get(r, []) or 200 in isolated.get(r, [])
     }
     missing = sorted(set(routes) - covered)
     receipt = dict(
@@ -182,9 +205,9 @@ def write_receipt(routes, live_reports, deployed, isolated, output):
         verified200=len(covered),
         missing=missing,
         liveReportVariants=live_reports,
-        deployed=deployed,
         isolated=isolated,
     )
+    receipt[origin] = observed
     output.write_text(json.dumps(receipt, indent=2) + "\n")
     print(
         f"HTTP 200 for {len(covered)}/{len(routes)} registered method/path pairs and {len(live_reports)} Live report variants."

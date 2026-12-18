@@ -5,6 +5,7 @@ import com.mt5.lex.risk.security.CompanyVisibility;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -75,7 +76,9 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
   }
 
   @GetMapping
-  public List<Map<String, Object>> sources() {
+  public List<Map<String, Object>> sources(Authentication actor) {
+    boolean editConnections = actor.getAuthorities().stream()
+        .anyMatch(a -> a.getAuthority().equals("SOURCE_WRITE"));
     var records =
         jdbc.queryForList(
             "SELECT s.id,s.name,s.platform,s.mode,s.intake,s.active,s.revision, m.endpoint AS"
@@ -101,6 +104,12 @@ WHERE s.mode='LIVE' AND s.active=TRUE AND s.intake IN ('managed','mt5-manager') 
                     + " lastDeal,CAST(through_deal AS CHAR) AS throughDeal,complete FROM"
                     + " mt5_history_cursor ORDER BY partition_name"));
       if ("mt5-quotes".equals(row.get("intake"))) {
+        if (id != NativeQuotes.SOURCE && id != NativeQuotes.REFERENCE) {
+          // Historical broker identities do not own today's primary or reference feed.
+          row.put("configured", false);
+          row.put("archived", true);
+          continue;
+        }
         int feedId = quoteConfigurations.feedIdForSource(id);
         var quoteSettings = quoteConfigurations.find(feedId, id).orElse(null);
         if (quoteSettings != null && !quoteSettings.server().isBlank())
@@ -142,10 +151,17 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
                   && quoteConfigurations.configured(id)
               || adapters.stream().anyMatch(a -> a.sourceId() == id && a.configured()));
     }
+    if (!editConnections) {
+      records.forEach(row -> {
+        row.remove("managerEndpoint");
+        row.remove("serverAddress");
+      });
+    }
     return records;
   }
 
   @GetMapping("/{source}/snapshot")
+  @org.springframework.transaction.annotation.Transactional(readOnly = true)
   public Map<String, Object> snapshot(
       @PathVariable long source,
       @RequestParam(defaultValue = "1") int page,
@@ -156,7 +172,7 @@ GROUP BY s.symbol,s.state ORDER BY s.symbol
     String intake =
         jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source);
     String table =
-        source == 103 || "mt5-quotes".equals(intake) || "mt5-manager".equals(intake)
+        source == 103 || Set.of("mt5-quotes", "mt5-manager", "api").contains(intake)
             ? "engine_inventory"
             : "source_snapshot";
     var rows =

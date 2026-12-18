@@ -19,7 +19,7 @@ import threading
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Set
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 import grpc
 import MT5Manager as mt5manager
@@ -36,6 +36,11 @@ logger = logging.getLogger(__name__)
 
 # ChartRequest 超时配置
 CHART_REQUEST_TIMEOUT = 15  # 秒
+
+
+def _sdk_utc(timestamp):
+    """MT5 expects the UTC clock reading without tzinfo."""
+    return datetime.fromtimestamp(timestamp, timezone.utc).replace(tzinfo=None)
 
 # ChartRequest 空结果负缓存时间（秒）
 # 某些品种（如 COPPER, HOIL）在 MT5 没有 M1 K 线数据，
@@ -849,7 +854,6 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
         - 按天分割，便于缓存命中
         """
         import pickle
-        from datetime import datetime as dt
         
         # 参数校验
         if from_time <= 0 or to_time <= 0 or from_time >= to_time:
@@ -904,8 +908,8 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
                         day_ticks = []  # [(time, bid, ask, volume, flags), ...]
                         try:
                             # TickHistoryRequest 参数用 datetime 对象（与 ChartRequest 保持一致）
-                            from_dt = dt.utcfromtimestamp(query_from)
-                            to_dt = dt.utcfromtimestamp(query_to)
+                            from_dt = _sdk_utc(query_from)
+                            to_dt = _sdk_utc(query_to)
                             
                             try:
                                 raw_ticks = mt5_call_with_timeout(
@@ -1480,8 +1484,8 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
             # 使用连接池上下文管理器，自动获取和释放连接
             with self._pool.get_connection(timeout=10) as conn:
                 # 将时间戳转换为 datetime 对象
-                from_dt = datetime.utcfromtimestamp(from_time)
-                to_dt = datetime.utcfromtimestamp(to_time)
+                from_dt = _sdk_utc(from_time)
+                to_dt = _sdk_utc(to_time)
                 
                 logger.debug("ChartRequest: symbol=%s from=%s to=%s", symbol, from_dt, to_dt)
                 

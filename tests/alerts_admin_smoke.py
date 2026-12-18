@@ -14,11 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FIELDS = "id dataSourceName priority platform ruleTypeName ruleName tradeAccount accountName groupName symbol currency valueText summary triggerTimeUtc serverTime tzLabel status assignee handledByName handledAt note".split()
 
 
-def alert_contract(api):
+def alert_contract(api, portable=False):
     exported = api.request("/alerts/csv?layout=console")
     by_id = {row[0]: row for row in exported[1:]}
     count = 0
-    with gzip.open(ROOT / "data/risk-fixtures/demo.ndjson.gz", "rt") as seed:
+    fixture = ROOT / ("fixtures/bundle" if portable else "data/risk-fixtures")
+    with gzip.open(fixture / "demo.ndjson.gz", "rt") as seed:
         for kind, row in map(json.loads, seed):
             if kind != "alert":
                 continue
@@ -41,17 +42,19 @@ def alert_contract(api):
                 ],
             )
             count += 1
-    with (ROOT / "reference/live-audit/alerts-current.csv").open(
-        encoding="utf-8-sig", newline=""
-    ) as capture:
-        reader = reference_csv(capture)
-        assert next(reader) == exported[0]
-        overlap = 0
-        for row in reader:
-            if row[0] in by_id:
-                assert by_id[row[0]] == row
-                overlap += 1
-    assert overlap and count
+    assert count > 0
+    overlap = 0
+    if not portable:
+        with (ROOT / "reference/live-audit/alerts-current.csv").open(
+            encoding="utf-8-sig", newline=""
+        ) as capture:
+            reader = reference_csv(capture)
+            assert next(reader) == exported[0]
+            for row in reader:
+                if row[0] in by_id:
+                    assert by_id[row[0]] == row
+                    overlap += 1
+        assert overlap and count
     sample = next(row for row in exported[1:] if row[3] == "MT5" and row[6] and row[5])
     query = urlencode(
         dict(
@@ -67,9 +70,8 @@ def alert_contract(api):
     assert api.request(
         "/alerts?after=2031-01-01T12:00:00&before=2031-01-01T11:59:00", expected=400
     )
-    print(
-        f"Passed: {count} complete 21-column alert rows, {overlap} original CSV matches, combined filters"
-    )
+    comparison = "distributed fixture" if portable else f"{overlap} original CSV matches"
+    print(f"Passed: {count} complete 21-column alert rows, {comparison}, combined filters")
 
 
 def administration(api, viewer):
@@ -170,7 +172,8 @@ def administration(api, viewer):
         ]
         == "def"
     )
-    api.request("/exposure-limits?mode=live", expected=404)
+    unavailable = api.request("/exposure-limits?mode=live", expected=503)
+    assert b"SNAPSHOT_UNCONFIGURED" in unavailable
     routing = "/routing-rules"
     assert len(api.request(routing)) == 6 and api.request(routing + "?mode=live") == []
     assert api.request(routing + "/preview")["fraction"] == 0
@@ -304,7 +307,6 @@ if __name__ == "__main__":
     api.login("admin", setting("ADMIN_PASSWORD"))
     viewer = Browser(sys.argv[1])
     viewer.login("viewer", setting("VIEWER_PASSWORD"))
-    if "--portable" not in sys.argv[2:]:
-        alert_contract(api)
+    alert_contract(api, portable="--portable" in sys.argv[2:])
     administration(api, viewer)
     registration_and_clones(api, viewer)

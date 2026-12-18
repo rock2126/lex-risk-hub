@@ -41,6 +41,18 @@ def test_failed_collection_does_not_become_empty_success(connection):
         read_source_snapshot(pool)
 
 
+def test_source_keeps_country_and_a_zero_floating_separate_from_profit(connection):
+    pool, conn = connection
+    conn.api.UserRequestByGroup.return_value[0].Country = "Test"
+    account = conn.api.UserAccountRequestArray.return_value[0]
+    account.Floating = 0
+    account.Profit = 75
+    result = read_source_snapshot(pool)
+    assert result["users"][0]["country"] == "Test"
+    assert result["accounts"][0]["floating"] == 0
+    assert result["accounts"][0]["profit"] == 75
+
+
 def test_timeout_marks_connection_and_delta_window_is_bounded(connection):
     pool, conn = connection
     conn.api.PositionRequestByGroup.side_effect = TimeoutError("worker timeout")

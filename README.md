@@ -23,8 +23,6 @@ LEX 面向 MT5 交易平台的风控、交易和运营团队。值班人员可�
 
 先查看权益、保证金和当日盈亏，再按服务器或账户组筛选，检查品种和货币敞口是否集中。
 
-![Demo 风险总览，展示资金指标、盈亏表现与 A/B Book 成交额](docs/screenshots/risk-overview.png)
-
 ### 告警中心：从触发记录查看证据
 
 按状态或规则筛选告警，打开一条记录查看触发原因及关联证据，用于判断是否需要处置。
@@ -39,63 +37,76 @@ LEX 面向 MT5 交易平台的风控、交易和运营团队。值班人员可�
 
 ## 技术架构
 
-React / TypeScript 管理端通过同源 `/api` 调用 Java 17 / Spring Boot 服务，风控状态存储在 MySQL 8。开发环境由 Vite 转发请求，部署环境由 Nginx 转发。独立的 [MT5 接入工程](backend/python-mt5-connect/README.md) 提供 gRPC、HTTP 和 WebSocket 服务。
+React / TypeScript 管理端通过同源 `/api` 调用 Java 17 / Spring Boot 服务，风控状态存储在 MySQL 8。开发环境由 Vite 转发请求，部署环境由 Nginx 转发。可选的 [Manager 只读采集入口](backend/python-mt5-connect/RISK_READER.md) 提供身份查询、快照和 WebSocket 事件。
 
 ## 一键部署
 
 在本目录运行 `make deploy`。部署主机需要 GNU Make、Docker Compose v2、Python 3.9 及以上版本，以及首次构建时访问镜像和依赖仓库的网络。目标会校验内置 Demo 数据包、构建前后端、初始化 MySQL 结构，并等待 Web 首页和 API 就绪。无需在宿主机安装 Node、Java 或 MySQL。也可以使用 `npm start` 调用同一入口。
 
-默认地址为 <http://127.0.0.1:5180>。首次启动生成管理员 `admin`、数据库密码和加密密钥，保存在仅部署用户可读的 `.env`。管理员密码字段为 `LEX_ADMIN_PASSWORD`。部署读取 `LEX_` 环境变量。已有安装更换 Compose 项目名、数据库名或数据库用户时，须先迁移原 MySQL 数据并配置相应权限，再启动新项目。
+默认地址为 <http://127.0.0.1:5180>。首次启动为管理员 `admin` 生成密码，同时生成数据库密码和加密密钥，保存在仅部署用户可读的 `.env`。管理员密码字段为 `LEX_ADMIN_PASSWORD`。复制 `.env.example` 后运行 `make deploy` 也会补齐必需的空凭据。已有部署请保留原 `.env` 和 `LEX_SECRET_KEY`，更换 Compose 项目名、数据库名或用户之前先迁移原库及权限。
 
 部署自有 Live 数据源时，运行 `make deploy ENV_FILE=/path/to/.env`，或将连接参数放在本机的 `.env` 中。仓库自带的 `fixtures/bundle/` 包含 Demo 报表、规则、告警、账户详情及下钻快照，安装时逐一校验四个文件的 SHA-256。Live 连接由部署环境提供。
 
-`LEX_BIND_ADDRESS` 默认绑定回环地址。`LEX_WEB_PORT` 默认 5180。在有 HTTPS 反向代理的主机设置 `LEX_COOKIE_SECURE=true`。维护时保留 MySQL 卷、凭据文件和 Live 连接配置。
+`LEX_BIND_ADDRESS` 默认绑定回环地址，`LEX_WEB_PORT` 默认 5180。本地 HTTP 启动会设 `LEX_COOKIE_SECURE=false`。生产请通过受信任的 HTTPS 反向代理提供服务，显式设置 `LEX_COOKIE_SECURE=true`，限制直接访问应用端口，检查代理对告警 SSE 的透传和超时。升级前备份原库、配置和密钥，先在隔离环境恢复并核对。历史登录会话缺少新权限字段时会失效，重新登录即可。
 
 部署多实例 API 时在部署环境设置 `LEX_API_REPLICAS=2`。Nginx 通过 Docker DNS 发现实例，登录会话保存在同一个风控 MySQL 中。
 
 使用 `python3 tools/mysql_backup.py --db-container <数据库容器名> <备份文件.sql>` 生成一致性逻辑备份。备份程序以依赖顺序写入视图。恢复时在相同名称的空库中准备原数据库用户，导入 SQL，再核对表结构、告警视图和配置。备份含用户、会话和业务数据，文件权限为 0600。
 
-数据库结构来自 2026-12-07 正在运行的风控 MySQL，导出到 [schema.sql](backend/src/main/resources/db/schema.sql)，包含 45 张表的字段、索引、外键及 5 个视图，不含业务数据或凭据。启动使用 Spring SQL 初始化，不再执行 Flyway 版本迁移；已有表不重建，已有配置不覆盖。[data.sql](backend/src/main/resources/db/data.sql) 仅补齐内置角色、策略、MT5 快照来源和演示配置，并清理无法反序列化的旧包名登录会话。旧库的迁移历史表保留为历史记录，不再读取或更新。后续结构变更需要显式升级已有数据库，更新结构快照不会自动修改已有表。
+[schema.sql](backend/src/main/resources/db/schema.sql) 定义 60 张表及 5 个视图。Spring SQL 启动时创建缺失的表、更新视图，并执行 [data.sql](backend/src/main/resources/db/data.sql)。`CREATE TABLE IF NOT EXISTS` 不会自动补齐旧表中缺失的字段或索引。已有部署升级前需要比对结构，保留已有 Flyway 历史。
 
 初始化数据按来源区分，避免重复导入和覆盖本地修改：
 
 | 来源 | 初始化内容 |
 | --- | --- |
-| `db/data.sql` | 3 个内置角色、2 条角色权限、2 个初始化锁、2 个模式策略、12 个通知通道、1 个 MT5 快照来源、10 条演示分仓记录，共 32 条配置 |
+| `db/data.sql` | 管理员与公司风控只读角色、首次安装的 4 个可编辑角色模板、锁、策略、通知通道、快照来源和演示分仓记录 |
 | `rule-schemas.json` | 启动时加载 34 类规则定义 |
 | `fixtures/bundle/` | 首次导入 Demo 规则、报表、告警、品种分类、LP 账户和路由配置；后续通过导入标记和版本保留本地修改 |
 | 部署环境 | 空账号表创建管理员及可选只读用户；密码哈希、登录会话、SMTP 凭据和采集运行状态不作为初始化数据导出 |
 
 ## 用户登录与权限
 
-Live 的「实时数据源 → 新增数据源」支持选择 **MT5 Manager API**。填入 API 地址（例如 `https://api.chenwei1996.com`）后可测试连接，读取真实服务器名称和地址；访问令牌可选并加密保存。每个连接使用独立来源 ID，采集账户、持仓、挂单、品种目录和后续成交，WebSocket 事件触发合并更新，并定时补采。服务器名称变化时停止该来源采集，保留原有历史。服务器时区用于将 MT5 交易时间转换为 UTC。
+管理员可以在 Live 的「实时数据源 → 新增数据源」登记事件来源或 MT5 Manager API。先测试服务器身份，再核对时区、保存连接。服务端加密存储令牌，HTTP 和 WebSocket 使用同一个请求头。修改服务地址或身份要重新提供或显式清除令牌。接入外部服务前请阅读[只读采集配置](backend/python-mt5-connect/RISK_READER.md)。
 
 账号存储在风控 MySQL 的 `console_user` 表中，密码使用带盐的 BCrypt 哈希。首次启动在空账号表中创建配置的管理员及可选只读用户，后续重启沿用库中账号。管理员从「管理 → 用户管理」创建、停用、调整角色或重置其他用户的密码。所有用户都可以点击顶部自己的用户名修改密码。
 
-管理员可以在「角色权限」创建自定义角色，为报表、规则、告警、数据源、设置、LP 和审计赋权。内置只读角色可以浏览两个数据模式。自定义角色可见的菜单及其 API 均由相同的权限控制。API 校验会话、角色和写请求的 CSRF 令牌。修改密码、角色或启用状态会撤销该用户旧会话，活动告警推送在下一次发送前复核。Demo 与 Live 共享账号。
+管理员可以在「角色权限」配置报表、规则、告警、数据源、设置、LP 和审计等权限。委派管理员只能管理自己拥有的权限和菜单。共用报表权限的接口会进一步检查菜单及必要的查询范围。修改密码、角色或启用状态会撤销该用户旧会话。写请求需要 CSRF 令牌，活动告警推送在发送前复核权限。Demo 和 Live 共享账号。
 
-「公司风控只读」账号创建后，管理员在用户行的「公司数据权限」中选择当前模式的公司、数据源和规则类型。首次授权确定数据源的所属公司。列表、详情、CSV 和告警推送共同校验所属公司、启停状态及用户授权。
+首次安装时，若配置 `LEX_VIEWER_PASSWORD`，账号 `viewer` 使用访客模板 `GUEST`。已有旧版 `VIEWER` 账号保留兼容读取能力。删除或编辑预设角色后，重启实例不会将模板重新加回。
+
+管理员在「设置」下管理公司，并在用户行的「公司数据权限」中按工作区分配公司、数据源和规则类型。「公司风控只读」仅可读取授权规则和告警。公司必须启用 RG 产品与对应平台，来源必须启用。首次授权确定来源归属。MT5 配额为 0 时禁止新增归属，已有归属保留。原始采集快照仅管理员可读。
 
 个人资料保存显示名、告警弹窗和提示音选项。登录页和工作台可切换中文和 English。
 
 ## Demo 和 Live
 
-左下角的「数据模式」选择器对当前标签页生效。可用 `/?mode=live#/dashboard` 直接打开 Live。API 通过查询参数 `mode=demo` 或 `mode=live` 选择工作区，省略时进入 Demo。规则、告警队列、告警推送、处置、品种分类、筛选方案和审计均按模式隔离。原型中来源编号缺失的历史告警归入 Demo。
+浏览器默认进入 Live。通过 `/?mode=demo#/dashboard` 打开 Demo，`/?mode=live#/dashboard` 打开 Live。模式选择仅影响当前标签页。直接调用 API 请显式传 `mode=demo` 或 `mode=live`，省略时兼容旧客户端并进入 Demo。规则、告警、品种分类、筛选方案和审计按模式隔离。
 
 | 数据 | 读取来源 | 在工作台中的用途 |
 | --- | --- | --- |
 | Demo | 原型快照、规则、告警和报表 | 分页、筛选、明细、CSV、成交重算、规则编辑和事件回放 |
-| Live · MT5 DB Snapshot | MT5 SQL 快照库（服务器名 `Backup Server`） | 当前账户、持仓、挂单、成交、余额类流水、品种、资产敞口和聚合报表 |
+| Live · MT5 DB Snapshot | MT5 SQL 快照库 | 账户、持仓、挂单、成交、余额流水、品种、资产敞口和聚合报表 |
+| Live · Manager API | 服务器身份、状态快照和增量成交 | 按来源展示账户、品种及触发规则，事件触发更新，轮询补采 |
+| Live · 事件 API | 管理员提交的标准化事件 | 采集事件、维护库存及计算规则 |
 | Live · MT5 行情 | 风控后端连接券商 MT5 服务器 | 最新 Bid/Ask、报价中断（规则 6）和价格波动（规则 11） |
 | 风控状态 | LEX 自有 MySQL | 结构初始化、规则版本、告警与证据、审计、采集游标、当前状态和规则计算所需的历史 |
 
-顶栏显示告警推送连接状态、主题按钮和中英文语言入口。告警推送连接中断时，从最近收到的告警 ID 续传。重连成功后，顶栏显示「已连接」，当前页面自动重新读取数据并保留筛选条件。编辑与查看窗口使用当前主题的面板背景。服务器名称按原文显示，例如 `Backup Server`。规则类型、规则名称及触发条件旁的问号支持悬停、点击和键盘查看，配置说明使用当前参数。
+顶栏的连接状态表示告警 SSE 连接。券商采集健康度需另看来源、上次成功采集和最新交易时间。掉线后从最近收到的告警 ID 续传。临时网络故障会触发有限的读取重试，写操作不自动重发。处置告警时若其他人已提交，当前修改会被拒绝并保留备注供复制。
 
 在左下角「数据模式」切换 Demo 或 Live，手机从菜单底部切换。两种模式共有的页面保留当前位置。Live 的 MT5 敞口按资产原生单位展示，盈亏按账户币种分组。Live 日切报告从当前持仓反推日切后的逐笔成交，按账户、持仓号和品种展示当日方向及手数。MT5 使用交易服务器时区。
 
 ## Live 规则和行情
 
-已配置的交易源在首次启动时复制当前 Demo 风控规则的阈值、作用范围、优先级和提醒设置。需要额外行情或账户字段的规则保留为停用，编辑器说明所缺字段。系统保存模板与 Live 规则的对应关系，后续重启保留本地修改及删除。Demo 中的账号清单及组掩码会原样生效。
+首次启用已配置的 SQL 快照源时，系统按模板复制 Demo 规则，保留来源对应关系。后续重启保留本地修改和删除。首次接入请核对账号清单、组掩码、阈值、提醒和分仓规则。同一规则不能原地更换类型或数据源，需要复制或新建。
+
+| 来源 | 计算条件 |
+| --- | --- |
+| SQL 快照 | 规则 6、11 需要实时 Tick，80 需要两路行情。其余规则仍需具备所需字段、历史和样本。 |
+| Manager | 缺少 Tick、完整日内估值、身份匹配、开户历史或请求价，禁止启用 6、11、12、66、69、74、79、80。 |
+| 原生行情 | 主源计算 6、11。主源和参考源独立配置且都启用才可启用 80。已归档或停用来源不可计算。 |
+| 事件来源 | 根据上报字段和历史窗口计算。规则 80 只归属原生主行情源。 |
+
+品种风险限额是监控页面的提示。使用率达到 90% 时预警，达到 100% 时标记超限。该配置本身不触发告警投递或交易拦截。Live 未配置限额时显示未设置。涉及美元折算的汇总只要缺少必要汇率就会显示不可用，仍保留可计算的手数和数量。Live 日度已实现盈亏按平仓口径展示。
 
 引擎状态页展示 MT5 历史成交同步进度。同步按分区分页提交，可在重启后续传。回填写入历史事实和成交时报价，新增成交沿用原有增量游标。MT5 源库使用只读事务。
 
@@ -113,7 +124,7 @@ Live 的「实时数据源 → 新增数据源」支持选择 **MT5 Manager API*
 | `LEX_ADMIN_USER`、`LEX_ADMIN_PASSWORD`、`LEX_VIEWER_PASSWORD` | 独立管理员与可选只读用户。生产通过 HTTPS 使用 Secure 会话 Cookie |
 | `LEX_DEMO_FILE` | 可选原型数据包路径。省略后仍可独立运行 Live |
 
-快照 JDBC 地址、账号、密码和 TLS 模式可先通过部署环境配置，也可在 Live「实时数据源」中编辑 MT5 快照源。界面保存前会测试连接，密码加密存入风控库；保存成功后立即切换只读连接池。交易服务器时区仍通过部署环境配置。通过 SSH 转发读取快照时，API 容器需要能从自身网络访问转发端口。
+可使用部署环境初始化快照连接，也可由有数据源编辑权限的用户在 Live 页面更新 JDBC 地址、用户名、密码、TLS 模式和服务器时区。界面仅接受单库 MySQL URL，允许 `connectionTimeZone`、`serverTimezone`、`characterEncoding`、`rewriteBatchedStatements`、`useUnicode`、`zeroDateTimeBehavior` 参数。凭据和 TLS 模式单独设置。更换地址、用户名或 TLS 模式时需重新输入密码。保存前会校验连接和快照表结构，事务成功后切换只读池。停用或未配置时，依赖快照的接口返回带原因码的 503，页面显示对应提示。
 
 MT5 快照通过独立只读连接池和一致性事务读取。`VolumeExt` 按一亿换算为手数，账户号、订单号和成交号以字符串返回。首次采集建立当前状态和每张年度成交表的 Deal 游标。报表可查询源库保留的全部成交，风控历史窗口则从接入后开始积累。净值回撤和持续保证金规则在启用后积累对应账户的采样窗口。增量读取假设源端按递增 Deal 编号发布成交。采集失败保留上次成功状态，告警和游标在风控库的同一事务提交。页面分别显示读取时间与最近的成交或持仓更新时间。
 
@@ -127,7 +138,7 @@ MT5 SQL 快照支持身份关联、休眠历史与规则 79。规则 79 按券�
 | --- | --- |
 | `LEX_MT5_QUOTE_HOST`、`LEX_MT5_QUOTE_PORT` | 券商连接地址和端口。主机留空时跳过行情采集 |
 | `LEX_MT5_QUOTE_SERVER`、`LEX_MT5_QUOTE_LOGIN`、`LEX_MT5_QUOTE_PASSWORD` | 服务器全名、登录号和只读密码。连接后校验服务器名称和账号 |
-| `LEX_MT5_QUOTE_SOURCE_ID` | 行情来源编号，默认 `105`。切换券商服务器时使用新的未占用编号，使历史告警保留原来源 |
+| `LEX_MT5_QUOTE_SOURCE_ID` | 为兼容旧单源部署，未设置时为 `105`。双源部署的参考源固定为 `105`，请先为主源配置另一未占用编号，示例为 `106`。切换券商也要使用新编号。 |
 | `LEX_MT5_QUOTE_SYMBOLS` | 填写券商品种名，用逗号分隔。也可显式填写 `@snapshot`，从已配置的快照库 `mt5_symbols` 表读取候选品种 |
 
 两种订阅方式都只采集券商目录中存在且点值为有限正数的品种。至少一个品种订阅成功并收到报价后，可在 Live 的「实时数据源」打开 `MT5 Quotes · <服务器全名>` 查看最新报价。规则 6 在连接有效且处于该品种报价时段时计算报价中断秒数。规则 11 计算同一连接内指定时间窗口的最高 Bid 与最低 Bid 之差。
@@ -138,9 +149,9 @@ MT5 SQL 快照支持身份关联、休眠历史与规则 79。规则 79 按券�
 make build
 ```
 
-运行 `make` 或 `make help` 查看命令。`make build-backend` 只编译后端，`make build-frontend` 只编译前端，`make test` 执行后端测试，`make verify` 执行完整验证。宿主机编译需要 Java 17、Maven 和 Node.js 24 及以上版本；可通过 `MAVEN`、`NPM` 和 `PYTHON` 覆盖工具命令。根目录的 npm 构建、启动、测试与验证脚本均调用对应 Make 目标。
+运行 `make help` 查看命令。`make build-backend` 执行 Java 测试并打包，`make build-frontend` 安装锁定依赖并编译前端，`make test` 运行 Java 测试，`make verify` 运行隔离集成与浏览器测试。宿主机编译使用 Java 17、Maven 3.9、Node.js 24 及以上版本。
 
-后端入口是 `com.mt5.lex.risk.RiskApplication`。应用默认监听 4180。前端开发使用 `npm run dev`，可通过 `LEX_API_ORIGIN` 指定 API。旧 Node 服务和静态原型已从项目移除。Demo 导入和回归使用保存的输入数据、接口响应及 CSV。
+后端入口是 `com.mt5.lex.risk.RiskApplication`，默认监听 4180。根目录执行 `npm --prefix frontend run dev` 启动 Vite，通过 `LEX_API_ORIGIN` 指定 API。根目录 `npm run dev` 会启动 Compose 部署。
 
 仓库的 GitHub Actions 工作流在推送及拉取请求时构建前后端，运行规则样例和临时 MySQL 上的 MT5 采集回归。
 
@@ -153,19 +164,26 @@ make build
 - `backend/src/main/resources/db/schema.sql` 是从现有风控库导出的完整结构，`db/data.sql` 保存必要初始化配置。
 - `frontend/src/pages` 包含监控中心、报表、规则编辑、告警处置、数据源和审计。写请求使用会话及 CSRF 令牌，修改规则或告警时校验版本。
 
-`mvn test` 检查 34 类规则的原型样例。`python3 tests/mt5_snapshot_smoke.py` 使用临时 Docker MySQL 验证 SELECT 账号、首次基线、增量告警、故障恢复、重启去重和模式隔离，运行前需先构建后端 JAR。`python3 tests/http_smoke.py http://127.0.0.1:5180` 验证导入、报表、CSV、权限、规则修改、事件重放与告警处置。HTTP 验收会写入一条测试事件和告警，应在一次性演示库中执行，并从运行环境提供管理员及可选只读用户密码。
+`mvn -f backend/pom.xml test` 检查规则、金额和权限等逻辑。集成测试会修改规则、账号、告警和数据源，务必在隔离环境运行。线上只读核对使用下文的 `live_readback.py` 和 `live_ui.mjs`。
 
 ## 接口验收
 
 成功的 API 请求统一返回 HTTP 200，包括登录和退出。身份认证、权限、参数校验和版本冲突仍使用各自的错误状态。Spring 控制器测试从方法映射生成接口清单，同时计入由安全过滤器处理的登录和退出。
 
-在开发工作区运行下面的命令，可以核对一次性 MySQL 的管理操作和本机已配置 MT5 快照的真实只读报表。测试通过网关发起请求，回执仅记录方法、路由模板和状态码。
+开发机可按下列步骤验证一次性 Demo 环境和 Live 模拟数据。命令只使用临时数据库及本地模拟采集端，不会使用默认端口上已有的工作台。浏览器测试需要已安装 Chromium 或已指定 `CHROME_EXECUTABLE`。
 
 ```sh
-mvn -q -f backend/pom.xml test
-python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
-(set -a; . ./.env; set +a; python3 tests/api_coverage.py --isolated /tmp/lex-isolated-api.json --out data/verification/api-status.json)
+npm ci
+make build
+mkdir -p dist
+python3 tests/mt5_snapshot_smoke.py --ui --api-observations dist/fixture.json
+python3 tools/verify.py --portable --api-observations dist/isolated.json
+python3 tests/api_coverage.py --fixture dist/fixture.json --isolated dist/isolated.json --out dist/api-coverage.json
+python3 tools/package_release.py dist/lex-risk.tar.gz
+python3 tests/deploy_smoke.py --bundle dist/lex-risk.tar.gz --receipt dist/deployment.json
 ```
+
+回执按 Spring 方法和路由模板统计 HTTP 200，并单列不同报表及 CSV 分支。命中接口不能单独证明所有参数、业务结果或权限组合正确。安装演练会从本地受信任的源码包构建镜像，检查重复部署、角色保留、双副本会话、并发读取及恢复结果。没有私有原型归档时使用随包样本，只有具备完整归档时才可执行 `--full`。
 
 ## 管理和分仓配置
 
@@ -182,21 +200,19 @@ python3 tools/verify.py --api-observations /tmp/lex-isolated-api.json
 | TLS | 开启（隐式 TLS） |
 | 用户名 | `api_token` |
 | 密码 | Cloudflare Email Sending API token |
-| 允许的发件人 | 已在 Cloudflare 验证的地址，例如 `welcome@noreply.vtstrade.com` |
+| 允许的发件人 | 已在 Cloudflare 验证的地址，例如 `alerts@example.com` |
 
 保存后点击「测试连接」。然后在同页的 Email 告警渠道中选择该邮件服务、选择允许的发件人和收件邮箱，并启用渠道。API token 只填写到密码字段，不要写入代码、仓库或公开日志。若 token 曾经出现在聊天、截图或日志中，应先在 Cloudflare 撤销并重新生成。
 
 「A/B 路由记录 → 分仓管理」按优先级和规则编号匹配。规则可以限定服务器、账号、组、品种和品种类别。模式匹配支持 `*`、`?` 和组名中的字面反斜杠。每次修改均保存修订、操作者与生效时间。已配置交易源的 Live 工作区首次导入 Demo 分仓规则，此后独立修订。匹配测试展示给定输入的 A-Book 比例。既有日切、LP 和成交记录沿用各自的历史快照。
 
-
 ## Live 对账与规则复制
 
 部署完成后运行 `python3 tests/live_readback.py`。验收会从部署环境读取连接参数，分别对照源库与已登录的 Live API，输出账户、持仓和成交数量、最近成交时间、上次成功采集时间。同时核对 MT5 挂单。输出只包含汇总信息。浏览器实测入口为 `node tests/live_ui.mjs http://127.0.0.1:5180`，管理员凭据从进程环境传入。
 
-在「实时数据源」可按平台编码登记事件来源，随后使用该页面显示的 API 地址提交数据。「产品目录」按来源切换，MT5 快照支持读取合约主档，其他事件来源显示已观察的品种及随事件提供的合约字段。「交易账户」支持按来源、平台、账号、姓名或组查询，操作列可查看该来源下的账户及最近告警。修改名称或启停需要管理员权限。部署配置的数据库连接由部署环境维护。
+在「实时数据源」登记事件来源后，管理员通过 `POST /api/sources/{id}/events?mode=live` 上报。每批最多 5,000 条，金额、手数、汇率等数值字段须用 JSON 数字，`timeUtc` 使用 ISO 8601 UTC 时间，Live 事件最多可领先服务器 60 秒。托管采集源不接受 Live 手工事件。产品目录按来源展示，交易账户支持按来源、平台、账号、姓名或组筛选。
 
 「风控规则」支持按名称、来源、类型筛选，单条和批量复制只可选择同一数据模式内的平台相同的来源。预览后确认，系统在一个事务中创建停用的副本。提交时重验原规则版本，相同请求重试只创建一次。
-
 
 告警的在线保留期限按 Demo 和 Live 分别设置。期限从风控库接收告警时计算，过期后从日常队列、报表、推送和待投递任务中排除。调整期限可以恢复历史查询，原始审计记录会保留。为支持原型验收，导入的固定 Demo 告警长期可见。
 

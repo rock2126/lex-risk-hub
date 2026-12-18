@@ -4,7 +4,7 @@ import {
   saveAlertDecision,
   type AlertDecision as Decision,
 } from "../api/alerts";
-import { messageOf, useResource } from "../api/client";
+import { ApiError, messageOf, useResource } from "../api/client";
 import type { AlertRow, Row, RuleSchema } from "../api/types";
 import { priorities, queues } from "../catalog";
 import { Failure } from "../components/Results";
@@ -106,6 +106,7 @@ interface Props {
   editable: boolean;
   schema?: RuleSchema;
   close: () => void;
+  conflict: () => void;
   saved: () => void;
 }
 export default function AlertDetails({
@@ -113,10 +114,12 @@ export default function AlertDetails({
   editable,
   schema,
   close,
+  conflict,
   saved,
 }: Props) {
   const [note, setNote] = useState(row.note || "");
   const [busy, setBusy] = useState<Decision>();
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
   const { message } = App.useApp();
   const evidence = useResource<Row>("/alerts/" + row.id);
@@ -131,6 +134,10 @@ export default function AlertDetails({
       message.success(t("处置已保存"));
       saved();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setStale(true);
+        conflict();
+      }
       setError(messageOf(e));
     } finally {
       setBusy(undefined);
@@ -207,7 +214,7 @@ export default function AlertDetails({
               <Button
                 key={status}
                 loading={busy === status}
-                disabled={!!busy && busy !== status}
+                disabled={stale || (!!busy && busy !== status)}
                 type={status === "handled" ? "primary" : "default"}
                 onClick={() => decide(status)}
               >

@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.admin.SecretCipher;
 import jakarta.annotation.PreDestroy;
 import java.net.http.WebSocket;
@@ -38,16 +38,18 @@ public class ManagerApiSources {
   @Scheduled(fixedDelay = 1000)
   public void reconcile() {
     var active = jdbc.query("""
-        SELECT m.* FROM manager_api_source m JOIN risk_source s ON s.id=m.source_id
+        SELECT m.*,s.revision FROM manager_api_source m JOIN risk_source s ON s.id=m.source_id
         WHERE s.mode='LIVE' AND s.active ORDER BY s.id
         """, (rs, i) -> new ManagerApiAdapter.Config(rs.getLong("source_id"),
             rs.getString("endpoint"), secrets.decrypt(rs.getString("credential"),
                 "manager-source/" + rs.getLong("source_id")),
-            rs.getString("server_name"), ZoneId.of(rs.getString("server_zone"))));
+            rs.getString("server_name"), ZoneId.of(rs.getString("server_zone")), rs.getLong("revision")));
     var ids = new HashSet<Long>();
     for (var config : active) {
       ids.add(config.id());
-      sessions.computeIfAbsent(config.id(), id -> {
+      sessions.compute(config.id(), (id, previous) -> {
+        if (previous != null && previous.config.equals(config)) return previous;
+        if (previous != null) previous.close();
         var session = new Session(config);
         session.task = scheduler.scheduleWithFixedDelay(session::poll, Duration.ofSeconds(1));
         return session;
@@ -75,7 +77,7 @@ public class ManagerApiSources {
     private volatile boolean dirty = true, closed;
     private volatile WebSocket socket;
     private volatile String state = "DISCONNECTED";
-    private volatile Instant retry = Instant.EPOCH;
+    private volatile Instant retry = Instant.EPOCH, welcomeDeadline = Instant.EPOCH;
     private Instant lastRead = Instant.EPOCH;
     private ScheduledFuture<?> task;
 
@@ -87,12 +89,18 @@ public class ManagerApiSources {
     void poll() {
       if (closed) return;
       Instant now = Instant.now();
+      var awaitingWelcome = socket;
+      if (awaitingWelcome != null && state.equals("CONNECTING") && now.isAfter(welcomeDeadline)) {
+        awaitingWelcome.abort();
+        disconnected();
+      }
       if (socket == null && !state.equals("CONNECTING") && now.isAfter(retry)) {
         state = "CONNECTING";
+        welcomeDeadline = now.plusSeconds(20);
         client.stream(config.endpoint(), config.token(), this).whenComplete((connected, failure) -> {
           if (failure != null) disconnected();
           else if (closed) connected.abort();
-          else socket = connected;
+          // Only onOpen owns the socket. The peer may already have closed it by now.
         });
       }
       if (Duration.between(lastRead, now).toMillis() < (dirty ? 5000 : 15000)) return;
@@ -103,11 +111,13 @@ public class ManagerApiSources {
 
     public void onOpen(WebSocket webSocket) {
       if (closed) { webSocket.abort(); return; }
+      message.setLength(0);
       socket = webSocket;
       webSocket.request(1);
     }
 
     public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+      if (closed || webSocket != socket) return null;
       message.append(data);
       if (message.length() > 1_048_576) {
         message.setLength(0);
@@ -122,7 +132,7 @@ public class ManagerApiSources {
             webSocket.abort();
             disconnected();
           }
-        } catch (java.io.IOException invalid) {
+        } catch (tools.jackson.core.JacksonException invalid) {
           LOG.warn("Invalid Manager stream message for source {}", config.id());
           webSocket.abort();
           disconnected();
@@ -145,16 +155,17 @@ public class ManagerApiSources {
     }
 
     private void disconnected() {
+      retry = Instant.now().plusSeconds(10);
       socket = null;
       state = "DISCONNECTED";
-      retry = Instant.now().plusSeconds(10);
       dirty = true;
     }
 
     void close() {
       closed = true;
       if (task != null) task.cancel(true);
-      if (socket != null) socket.abort();
+      var current = socket;
+      if (current != null) current.abort();
     }
   }
 }

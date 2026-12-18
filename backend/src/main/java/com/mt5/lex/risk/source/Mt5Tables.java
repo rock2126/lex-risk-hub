@@ -4,6 +4,16 @@ package com.mt5.lex.risk.source;
 final class Mt5Tables {
   private Mt5Tables() {}
 
+  static final String USD_RATE = "CASE g.Currency WHEN 'USD' THEN 1 WHEN 'USC' THEN 0.01 END";
+  static final String CLOSED_LOTS = "IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt)/100000000";
+  static final String USD_PER_LOT = "CASE WHEN t.Price>0 AND t.ContractSize>0 AND t.RateProfit>0"
+      + " THEN t.Price*t.ContractSize*t.RateProfit*(" + USD_RATE + ") END";
+
+  /** SQL SUM skips nulls. For a monetary total that would turn incomplete pricing into a smaller total. */
+  static String completeSum(String expression) {
+    return "CASE WHEN COUNT(" + expression + ")=COUNT(*) THEN SUM(" + expression + ") END";
+  }
+
   static final String GROUPS =
       """
         LEFT JOIN mt5_users u ON u.Login=t.Login

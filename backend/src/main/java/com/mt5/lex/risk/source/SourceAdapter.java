@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 import java.util.List;
 
@@ -18,6 +18,11 @@ public interface SourceAdapter {
   long sourceId();
 
   boolean configured();
+
+  /** Verify that this reader is bound to the revision captured before the external read. */
+  default boolean readyFor(long revision) {
+    return configured();
+  }
 
   Snapshot read(Instant through, Instant previous);
 }

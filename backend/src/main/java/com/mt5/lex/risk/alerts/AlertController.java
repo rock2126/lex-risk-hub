@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.alerts;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.mt5.lex.risk.*;
 import com.mt5.lex.risk.rules.RuleController;
 import com.mt5.lex.risk.security.CompanyVisibility;

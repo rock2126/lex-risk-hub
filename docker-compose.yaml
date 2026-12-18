@@ -16,10 +16,12 @@ services:
       retries: 45
     restart: unless-stopped
   api:
+    init: true
+    stop_grace_period: 45s
     env_file:
       - path: ${LEX_MT5_REFERENCE_ENV_FILE:-/dev/null}
         required: false
-    image: lex-risk-api
+    image: ${LEX_API_IMAGE:-lex-risk-api}
     deploy:
       replicas: ${LEX_API_REPLICAS:-1}
     build: ./backend
@@ -40,9 +42,9 @@ services:
       LEX_COOKIE_SECURE: ${LEX_COOKIE_SECURE:-true}
       LEX_POLL_MS: ${LEX_POLL_MS:-15000}
       LEX_DEMO_FILE: ${LEX_DEMO_FILE:-}
-      LEX_MT5_SNAPSHOT_JDBC_URL: ${LEX_MT5_SNAPSHOT_JDBC_URL:-${LEX_MT5_SNAPSHOT_JDBC_URL:-}}
-      LEX_MT5_SNAPSHOT_USER: ${LEX_MT5_SNAPSHOT_USER:-${LEX_MT5_SNAPSHOT_USER:-}}
-      LEX_MT5_SNAPSHOT_PASSWORD: ${LEX_MT5_SNAPSHOT_PASSWORD:-${LEX_MT5_SNAPSHOT_PASSWORD:-}}
+      LEX_MT5_SNAPSHOT_JDBC_URL: ${LEX_MT5_SNAPSHOT_JDBC_URL:-}
+      LEX_MT5_SNAPSHOT_USER: ${LEX_MT5_SNAPSHOT_USER:-}
+      LEX_MT5_SNAPSHOT_PASSWORD: ${LEX_MT5_SNAPSHOT_PASSWORD:-}
       LEX_MT5_SNAPSHOT_SSL_MODE: ${LEX_MT5_SNAPSHOT_SSL_MODE:-}
       LEX_MT5_QUOTE_SOURCE_ID: ${LEX_MT5_QUOTE_SOURCE_ID:-105}
       LEX_MT5_QUOTE_HOST: ${LEX_MT5_QUOTE_HOST:-}
@@ -51,7 +53,7 @@ services:
       LEX_MT5_QUOTE_LOGIN: ${LEX_MT5_QUOTE_LOGIN:-}
       LEX_MT5_QUOTE_PASSWORD: ${LEX_MT5_QUOTE_PASSWORD:-}
       LEX_MT5_QUOTE_SYMBOLS: ${LEX_MT5_QUOTE_SYMBOLS:-}
-      LEX_MT5_SERVER_ZONE: ${LEX_MT5_SERVER_ZONE:-${LEX_MT5_SERVER_ZONE:-}}
+      LEX_MT5_SERVER_ZONE: ${LEX_MT5_SERVER_ZONE:-}
     volumes:
       - ${LEX_FIXTURE_DIR:-./fixtures/bundle}:/fixtures:ro
     healthcheck:
@@ -62,7 +64,7 @@ services:
       retries: 3
     restart: unless-stopped
   web:
-    image: lex-risk-web
+    image: ${LEX_WEB_IMAGE:-lex-risk-web}
     build: ./frontend
     depends_on:
       api:

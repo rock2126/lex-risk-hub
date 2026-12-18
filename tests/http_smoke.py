@@ -9,8 +9,8 @@ import sys
 from datetime import datetime, timezone
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
-from urllib.parse import urlencode
-from urllib.request import build_opener, HTTPCookieProcessor, Request
+from urllib.parse import urlencode, urlsplit
+from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
 
 
 def setting(name, default=None):
@@ -18,9 +18,13 @@ def setting(name, default=None):
 
 
 class Browser:
-    def __init__(self, base):
+    def __init__(self, base, observe=None):
         self.base = base
-        self.http = build_opener(HTTPCookieProcessor(CookieJar()))
+        self.observe = observe
+        local = urlsplit(base).hostname in ("localhost", "127.0.0.1", "::1")
+        self.http = build_opener(
+            ProxyHandler({} if local else None), HTTPCookieProcessor(CookieJar())
+        )
 
     def request(self, path, method="GET", value=None, expected=200, csrf=True):
         headers = {}
@@ -44,6 +48,8 @@ class Browser:
         except HTTPError as error:
             response = error
         with response:
+            if self.observe:
+                self.observe(method, "/api" + path, response.code)
             assert response.code == expected, (
                 method,
                 path,
@@ -74,6 +80,20 @@ class Browser:
 def main():
     base = sys.argv[1].rstrip("/")
     browser = Browser(base)
+    with browser.http.open(base + "/", timeout=15) as page:
+        assert page.headers["X-Content-Type-Options"] == "nosniff"
+        assert page.headers["X-Frame-Options"] == "DENY"
+        assert page.headers["Referrer-Policy"] == "no-referrer"
+        assert page.headers["Cache-Control"] == "no-cache"
+        policy = {part.strip() for part in page.headers["Content-Security-Policy"].split(";")}
+        for directive in ("script-src 'self'", "frame-ancestors 'none'", "object-src 'none'"):
+            assert directive in policy
+    try:
+        browser.http.open(base + "/assets/removed-chunk.js", timeout=15)
+        raise AssertionError("Missing scripts must return 404 without falling back to the application HTML")
+    except HTTPError as error:
+        with error:
+            assert error.code == 404
     browser.request("/dashboard", expected=401)
     browser.login(setting("ADMIN_USER", "admin"), setting("ADMIN_PASSWORD"))
     assert browser.request("/session")["editable"]

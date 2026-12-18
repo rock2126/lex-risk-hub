@@ -87,32 +87,43 @@ public class CompanyReaderAccess {
         mode.name());
     if (scope.companyId() != null) {
       long company = scope.companyId();
-      var allowed =
+      // Serialize assignments for the company before checking its shared source quota.
+      var quota =
           jdbc.queryForList(
-              "SELECT id FROM console_company WHERE id=? AND active AND data_mode=? FOR SHARE",
+              "SELECT max_mt5_sources FROM console_company WHERE id=? AND active AND data_mode=?"
+                  + " AND JSON_CONTAINS(products, JSON_QUOTE('RG')) FOR UPDATE",
               Long.class,
               company,
               mode.name());
-      if (allowed.isEmpty()) throw invalid();
+      if (quota.isEmpty()) throw invalid();
+      long ownedMt5 = jdbc.queryForObject(
+          "SELECT COUNT(*) FROM company_owned_source o JOIN risk_source s ON s.id=o.source_id"
+              + " WHERE o.company_id=? AND s.platform='MT5'", Long.class, company);
       jdbc.update("INSERT INTO company_reader(user_id,company_id) VALUES(?,?)", id, company);
       for (long source : new TreeSet<>(scope.sourceIds())) {
-        if (jdbc.queryForList(
-                "SELECT id FROM risk_source WHERE id=? AND active AND mode=? FOR UPDATE",
-                Long.class,
+        var platforms = jdbc.queryForList(
+                "SELECT s.platform FROM risk_source s JOIN console_company c ON c.id=?"
+                    + " WHERE s.id=? AND s.active AND s.mode=?"
+                    + " AND JSON_CONTAINS(c.platforms,JSON_QUOTE(s.platform)) FOR UPDATE",
+                String.class,
+                company,
                 source,
-                mode.name())
-            .isEmpty()) throw invalid();
+                mode.name());
+        if (platforms.isEmpty()) throw invalid();
         var owner =
             jdbc.queryForList(
-                "SELECT company_id FROM company_owned_source WHERE source_id=?",
+                "SELECT company_id FROM company_owned_source WHERE source_id=? FOR UPDATE",
                 Long.class,
                 source);
-        if (owner.isEmpty())
+        if (owner.isEmpty()) {
+          if ("MT5".equals(platforms.get(0)) && ++ownedMt5 > quota.get(0))
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "Company MT5 source quota exceeded");
           jdbc.update(
               "INSERT INTO company_owned_source(source_id,company_id) VALUES(?,?)",
               source,
               company);
-        else if (owner.get(0) != company)
+        } else if (owner.get(0) != company)
           throw new ResponseStatusException(
               HttpStatus.CONFLICT, "Source belongs to another company");
         jdbc.update(

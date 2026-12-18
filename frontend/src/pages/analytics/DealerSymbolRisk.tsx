@@ -1,6 +1,7 @@
 import { dataMode } from "../../api/mode";
-import { symbolRows, shiftDay, type DealerFact } from "./liveDealer";
-import { Button } from "antd";
+import { downloadCsv } from "../../api/csv";
+import { completeTotal, symbolRows, shiftDay, type DealerFact } from "./liveDealer";
+import { Button, Modal } from "antd";
 import { useState } from "react";
 import { t } from "../../i18n/locale";
 import { useResource } from "../../api/client";
@@ -9,6 +10,7 @@ import { Failure } from "../../components/Results";
 import ReportLayout from "../../components/ReportLayout";
 import FinanceSeries from "./FinanceSeries";
 import BalanceGroups from "./BalanceGroups";
+import ExposureLimits from "./ExposureLimits";
 import { BookFilter, groupBook, type ProfileAccess } from "./dealerFilters";
 import { reportNumber } from "./reportNumbers";
 import { useDealerHistory } from "./DealerHistory";
@@ -41,7 +43,8 @@ const dollars = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const amount = (n: number) => dollars.format(n);
+const amount = (n: number | null) => n == null ? "—" : dollars.format(n);
+const combine = (a: number | null, b: number | null) => a == null || b == null ? null : a + b;
 type Scopes = Record<string, Row[]>;
 const total = (rows: Row[], key: string) =>
   rows.reduce((s, r) => s + Number(r[key] ?? 0), 0);
@@ -83,27 +86,13 @@ function scopedRows(
   });
 }
 function exportRows(rows: Row[]) {
-  const quote = (v: unknown) =>
-    '"' + String(v ?? "").replaceAll('"', '""') + '"';
-  const csv = [
-    columns.map(([, label]) => quote(t(label))).join(","),
-    ...rows.map((r) =>
-      columns
-        .map(([key]) => quote(key === "category" ? t(String(r[key])) : r[key]))
-        .join(","),
-    ),
-  ];
-  const url = URL.createObjectURL(
-    new Blob(["\ufeff" + csv.join("\r\n")], { type: "text/csv;charset=utf-8" }),
+  downloadCsv("symbol-risk", columns.map(([, label]) => t(label)),
+    rows.map((r) => columns.map(([key]) => key === "category" ? t(String(r[key] ?? "")) : r[key])),
   );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "symbol-risk.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export default function DealerSymbolRisk(access: ProfileAccess) {
+export default function DealerSymbolRisk({ editLimits, ...access }: ProfileAccess & { editLimits: boolean }) {
   const live = dataMode() === "live";
+  const [limitsOpen, setLimitsOpen] = useState(false);
   const data = useResource<Scopes>(
     live ? null : "/reports/hub-symrisk/dealer-scopes",
   );
@@ -201,16 +190,21 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
       .slice(0, 13),
   );
   const hourly = new Map(hours.map((at) => [at, [0, 0]]));
+  const missingHours = new Set<string>();
   for (const r of fills.data ?? []) {
-    const value = hourly.get(String(r.period).slice(0, 13));
+    const hour = String(r.period).slice(0, 13);
+    const value = hourly.get(hour);
     if (
       !value ||
-      r.pnlUsd == null ||
       !scope(r) ||
       (category && category !== r.category) ||
       (symbol && symbol !== r.symbol)
     )
       continue;
+    if (r.pnlUsd == null) {
+      missingHours.add(hour);
+      continue;
+    }
     value[0] += Number(r.pnlUsd) * r.fractionA;
     value[1] += Number(r.pnlUsd) * (1 - r.fractionA);
   }
@@ -232,8 +226,8 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
               : ["A Book", "B Book"]
             ).map((name, j) => ({
               name,
-              values: [...hourly.values()].map(([a, b]) =>
-                i ? a + b : j ? b : a,
+              values: [...hourly].map(([hour, [a, b]]) =>
+                missingHours.has(hour) ? null : i ? a + b : j ? b : a,
               ),
               line: true,
               color: j ? "#35d99b" : "#508bff",
@@ -242,11 +236,15 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
         ),
       }))
     : demoHistory;
-  const sum = (key: string) => total(all, key),
+  const sum = (key: string) => live ? completeTotal(all, key) : total(all, key),
     day = sum(live ? "realisedUsd" : "dayPnlUsd"),
     net = sum("netNotionalUsd"),
     realised = sum("realisedUsd"),
-    floating = sum("unrealisedUsd");
+    floating = sum("unrealisedUsd"),
+    combined = combine(realised, floating),
+    gross = combine(sum("longVolumeUsd"), sum("shortVolumeUsd"));
+  const unpriced = live && (missingHours.size > 0 ||
+    [day, net, combined, gross, sum("tradeVolumeUsd")].some((v) => v == null));
   const cards = [
     ["品种数", all.length, live ? "有持仓或当日成交" : "当前有持仓的品种", ""],
     [
@@ -258,13 +256,13 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
     ["净敞口合计 (USD)", amount(net), "Σ净名义额（多−空）", net],
     [
       "总名义额 gross (USD)",
-      amount(sum("longVolumeUsd") + sum("shortVolumeUsd")),
+      amount(gross),
       "Σ(多头+空头)名义额",
       "",
     ],
     [
       "已实现+未实现",
-      amount(realised + floating),
+      amount(combined),
       t("已实现") +
         " " +
         amount(realised) +
@@ -272,7 +270,7 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
         t("浮动") +
         " " +
         amount(floating),
-      realised + floating,
+      combined,
     ],
     [
       "今日成交额",
@@ -373,16 +371,22 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
             }}
           />
           <Button onClick={refresh}>{t("刷新")}</Button>
+          <Button onClick={() => setLimitsOpen(true)}>{t("敞口限额")}</Button>
           <Button onClick={() => exportRows(rows)} disabled={!ready}>
             ⬇ {t("导出 CSV")}
           </Button>
           <div ref={setToolbar} />
         </div>
       </section>
+      <Modal open={limitsOpen} footer={null} width={1040} destroyOnHidden
+        title={t("敞口限额")} onCancel={() => setLimitsOpen(false)}>
+        <ExposureLimits editable={editLimits} />
+      </Modal>
       <Failure
         error={options.error ?? native.error ?? fills.error ?? data.error}
         retry={refresh}
       />
+      {unpriced && <p role="status">{t("部分记录缺少美元估值，相关合计显示为 —。")}</p>}
       <ReportLayout
         name={live ? "live-symbol-risk" : "demo-hub-symrisk-overview"}
         toolbarTarget={toolbar}
@@ -431,7 +435,7 @@ export default function DealerSymbolRisk(access: ProfileAccess) {
                     name: "USD",
                     values: [...top]
                       .reverse()
-                      .map((r) => Number(r.netNotionalUsd)),
+                      .map((r) => r.netNotionalUsd == null ? null : Number(r.netNotionalUsd)),
                     color: "#508bff",
                     signed: true,
                   },

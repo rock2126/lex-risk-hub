@@ -9,12 +9,18 @@ import org.springframework.stereotype.Component;
 /** MT5 group masks can address the broker's full symbol path. Refresh the catalog with the feed. */
 @Component
 public class Mt5SymbolDirectory {
-  private volatile Map<String, String> paths = Map.of();
+  private final Mt5SnapshotDatabase database;
+  private record Directory(long revision, Map<String, String> paths) {}
+  private volatile Directory current = new Directory(-1, Map.of());
   private Instant refreshAt = Instant.EPOCH;
 
-  synchronized void refresh(Connection connection) throws SQLException {
+  public Mt5SymbolDirectory(Mt5SnapshotDatabase database) {
+    this.database = database;
+  }
+
+  synchronized void refresh(Connection connection, long revision) throws SQLException {
     Instant now = Instant.now();
-    if (now.isBefore(refreshAt)) return;
+    if (revision != database.revision() || current.revision() == revision && now.isBefore(refreshAt)) return;
     var columns =
         TradingDatabase.rows(
             connection,
@@ -29,11 +35,12 @@ public class Mt5SymbolDirectory {
         updated.put(row.get("symbol").toString(), row.get("path").toString());
       }
     }
-    paths = Map.copyOf(updated);
+    current = new Directory(revision, Map.copyOf(updated));
     refreshAt = now.plusSeconds(60);
   }
 
   public Map<String, String> paths() {
-    return paths;
+    var snapshot = current;
+    return snapshot.revision() == database.revision() ? snapshot.paths() : Map.of();
   }
 }

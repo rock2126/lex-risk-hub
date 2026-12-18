@@ -1,8 +1,8 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,6 +49,7 @@ class SnapshotSymbolCatalog {
   List<String> load(int feedId) {
     List<String> symbols;
     try {
+      snapshot.requireActive();
       symbols =
           snapshot.read(
               conn ->
@@ -90,7 +91,7 @@ class SnapshotSymbolCatalog {
   private void cache(int feedId, List<String> symbols) {
     try {
       jdbc.update(UPSERT_CACHE_SQL, feedId, mapper.writeValueAsString(symbols));
-    } catch (JsonProcessingException failure) {
+    } catch (JacksonException failure) {
       throw new IllegalStateException("Could not encode MT5 symbol cache", failure);
     }
   }
@@ -106,7 +107,7 @@ class SnapshotSymbolCatalog {
           .distinct()
           .sorted()
           .toList();
-    } catch (JsonProcessingException failure) {
+    } catch (JacksonException failure) {
       throw new IllegalStateException("MT5 symbol cache is invalid", failure);
     }
   }

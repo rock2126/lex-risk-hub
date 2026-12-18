@@ -2,8 +2,8 @@ package com.mt5.lex.risk.engine;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.SymbolCategories;
 import java.util.*;
 import java.util.stream.Stream;

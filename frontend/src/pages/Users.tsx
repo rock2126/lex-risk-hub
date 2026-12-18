@@ -1,4 +1,6 @@
 import CompanyAccess from "./admin/CompanyAccess";
+import type { Session } from "./Login";
+import { canDelegate } from "../api/access";
 import { t } from "../i18n/locale";
 import {
   App,
@@ -24,6 +26,7 @@ type RoleKey = string;
 interface RoleDetail {
   key: string;
   label: string;
+  systemRole: boolean;
   grants: string[];
   menus: string[];
 }
@@ -108,20 +111,18 @@ export function ChangePassword({
 type Editor =
   | { kind: "create" }
   | { kind: "access" | "reset"; account: Account };
-export default function Users({
-  username,
-  editable = true,
-}: {
-  username: string;
-  editable?: boolean;
-}) {
+export default function Users({ session }: { session: Session }) {
+  const editable = session.permissions.includes("USER_WRITE");
+  const username = session.name;
   const list = useResource<Account[]>("/users");
   const roleList = useResource<RoleDetail[]>("/roles");
   const permissions = useResource<PermissionOption[]>("/roles/permissions");
   const menuOptions = useResource<MenuOption[]>("/roles/menus");
+  const restricted = (role: string) => ["ADMIN", "COMPANY_READER"].includes(role);
   const roles = (roleList.data ?? []).map((r) => ({
     value: r.key,
-    label: r.label,
+    label: r.systemRole ? t(r.label) : r.label,
+    disabled: !session.editable && restricted(r.key),
   }));
   const roleMap = new Map(roleList.data?.map((r) => [r.key, r]));
   const { message } = App.useApp();
@@ -139,14 +140,16 @@ export default function Users({
     setError("");
     setEditor(e);
     if (e.kind === "create") {
-      const defaultRole = roleMap.has("GUEST")
-        ? "GUEST"
-        : (roles.find((r) => r.value !== "ADMIN")?.value ?? "ADMIN");
+      const guest = roleMap.get("GUEST");
+      const defaultRole = guest && canDelegate(session, guest) ? guest.key
+        : roleList.data?.find((r) => !restricted(r.key) && canDelegate(session, r))?.key
+          ?? roles.find((r) => !r.disabled && !restricted(r.value))?.value ?? "";
       const def = roleMap.get(defaultRole);
       setSelectedRole(defaultRole);
-      setCustomAccess(false);
-      setSelectedMenus(def?.menus ?? []);
-      setSelectedGrants(def?.grants ?? []);
+      const custom = Boolean(def && !canDelegate(session, def));
+      setCustomAccess(custom);
+      setSelectedMenus(custom ? [] : def?.menus ?? []);
+      setSelectedGrants(custom ? [] : def?.grants ?? []);
     } else if (e.kind === "access") {
       setSelectedRole(e.account.role);
       setCustomAccess(e.account.customAccess);
@@ -158,10 +161,14 @@ export default function Users({
   function handleRoleChange(nextRole: RoleKey) {
     setSelectedRole(nextRole);
     const roleDef = roleMap.get(nextRole);
-    if (nextRole === "ADMIN") {
+    if (restricted(nextRole)) {
       setCustomAccess(false);
       setSelectedMenus(roleDef?.menus ?? []);
       setSelectedGrants(roleDef?.grants ?? []);
+    } else if (roleDef && !canDelegate(session, roleDef) && !customAccess) {
+      setCustomAccess(true);
+      setSelectedMenus([]);
+      setSelectedGrants([]);
     } else if (!customAccess) {
       setSelectedMenus(roleDef?.menus ?? []);
       setSelectedGrants(roleDef?.grants ?? []);
@@ -178,7 +185,7 @@ export default function Users({
     setBusy(true);
     setError("");
     try {
-      const useCustom = customAccess && selectedRole !== "ADMIN";
+      const useCustom = customAccess && !restricted(selectedRole);
       if (editor.kind === "create") {
         await write("/users", "POST", {
           ...values,
@@ -215,7 +222,8 @@ export default function Users({
       <div className="heading">
         <h1>{t("用户管理")}</h1>
         {editable && (
-          <Button type="primary" onClick={() => edit({ kind: "create" })}>
+          <Button type="primary" disabled={!roleList.data || !menuOptions.data || !permissions.data}
+            onClick={() => edit({ kind: "create" })}>
             {t("新增用户")}
           </Button>
         )}
@@ -308,9 +316,11 @@ export default function Users({
                     render: (_: unknown, a: Account) =>
                       a.username === username ? (
                         t("当前用户")
+                      ) : !session.editable && (restricted(a.role) || !canDelegate(session, a)) ? (
+                        "—"
                       ) : (
                         <Space>
-                          {a.role === "COMPANY_READER" && (
+                          {session.editable && a.role === "COMPANY_READER" && (
                             <Button onClick={() => setScopeId(a.id)}>
                               {t("公司数据权限")}
                             </Button>
@@ -436,7 +446,7 @@ export default function Users({
                 <Input.Password autoComplete="new-password" />
               </Form.Item>
             )}
-            {editor.kind !== "reset" && selectedRole !== "ADMIN" && (
+            {editor.kind !== "reset" && !restricted(selectedRole) && (
               <>
                 <div
                   style={{
@@ -463,6 +473,7 @@ export default function Users({
                   </div>
                   <Switch
                     checked={customAccess}
+                    disabled={Boolean(roleMap.get(selectedRole) && !canDelegate(session, roleMap.get(selectedRole)!))}
                     onChange={(checked) => {
                       setCustomAccess(checked);
                       if (!checked) {
@@ -478,6 +489,7 @@ export default function Users({
                   style={{ marginBottom: 14 }}
                 >
                   <AccessMatrix
+                    session={session}
                     disabled={!customAccess}
                     maxHeight={240}
                     menuOptions={menuOptions.data ?? []}

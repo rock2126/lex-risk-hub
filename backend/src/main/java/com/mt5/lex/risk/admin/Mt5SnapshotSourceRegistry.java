@@ -103,6 +103,8 @@ public class Mt5SnapshotSourceRegistry {
 
     jdbc.queryForObject("SELECT id FROM source_registry_guard WHERE id=1 FOR UPDATE", Integer.class);
     SourceRow current = current(source);
+    if (current.revision() != update.revision())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Snapshot source has changed");
     String name = update.name().strip();
     if (Objects.requireNonNull(
             jdbc.queryForObject(
@@ -129,12 +131,15 @@ public class Mt5SnapshotSourceRegistry {
     }
 
     Stored existing = stored();
-    String password =
-        update.password() == null || update.password().isBlank()
-            ? existing == null
-                ? database.environment("risk.runtime.mt5-snapshot-password")
-                : existing.password()
-            : update.password();
+    String password = update.password();
+    if (password == null || password.isBlank()) {
+      var previous = existing == null ? environmentSettings() : existing;
+      if (!url.equals(previous.jdbcUrl()) || !user.equals(previous.username())
+          || !sslMode.equalsIgnoreCase(previous.sslMode()))
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "Enter the MySQL password when changing the connection");
+      password = previous.password();
+    }
     if (password.isBlank())
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "MySQL password is required");
 
@@ -162,8 +167,17 @@ public class Mt5SnapshotSourceRegistry {
             update.active(),
             source,
             update.revision()));
-    database.reconfigure(url, user, password, sslMode, serverZone);
+    database.reconfigure(url, user, password, sslMode, serverZone, current.revision() + 1);
     audit.record(actor.getName(), "source.update", source, "更新 MT5 快照 MySQL 连接配置");
+  }
+
+  private Stored environmentSettings() {
+    return new Stored(
+        database.environment("risk.runtime.mt5-snapshot-jdbc-url"),
+        database.environment("risk.runtime.mt5-snapshot-user"),
+        database.environment("risk.runtime.mt5-snapshot-password"),
+        database.environment("risk.runtime.mt5-snapshot-ssl-mode"),
+        database.environment("risk.runtime.mt5-server-zone"));
   }
 
   private SourceRow current(long source) {
@@ -207,16 +221,34 @@ public class Mt5SnapshotSourceRegistry {
 
   static String validateJdbcUrl(String input) {
     String url = input.strip();
-    if (!url.startsWith("jdbc:mysql://")
-        || url.contains("\n")
-        || url.contains("\r")
-        || url.matches("(?is).*([?&])(user|password)=.*")) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid MySQL JDBC URL");
+    // Keep credentials, TLS and driver behaviour under server control. A JDBC URL can
+    // otherwise override the pool configuration, including transaction handling.
+    try {
+      if (!url.startsWith("jdbc:mysql://")) throw new IllegalArgumentException();
+      var uri = java.net.URI.create(url.substring(5));
+      if (uri.getRawAuthority() == null
+          || !uri.getRawAuthority().matches("(?:[A-Za-z0-9_.-]+|\\[[0-9A-Fa-f:]+])(?::[0-9]{1,5})?")
+          || uri.getRawFragment() != null
+          || !uri.getRawPath().matches("/[A-Za-z0-9_$-]{1,64}"))
+        throw new IllegalArgumentException();
+      var authority = uri.getRawAuthority();
+      int colon = authority.lastIndexOf(':');
+      if (colon > authority.lastIndexOf(']')) {
+        int port = Integer.parseInt(authority.substring(colon + 1));
+        if (port < 1 || port > 65535) throw new IllegalArgumentException();
+      }
+      var options = uri.getRawQuery();
+      if (options != null) {
+        for (String option : options.split("&", -1)) {
+          if (!option.matches("(?i)(connectionTimeZone|serverTimezone|characterEncoding|"
+              + "rewriteBatchedStatements|useUnicode|zeroDateTimeBehavior)=[A-Za-z0-9_./+:-]+"))
+            throw new IllegalArgumentException();
+        }
+      }
+      return url;
+    } catch (IllegalArgumentException invalid) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Invalid MySQL JDBC URL or unsupported connection option");
     }
-    int authorityStart = "jdbc:mysql://".length();
-    int authorityEnd = url.indexOf('/', authorityStart);
-    if (authorityEnd < 0 || url.substring(authorityStart, authorityEnd).contains("@"))
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid MySQL JDBC URL");
-    return url;
   }
 }

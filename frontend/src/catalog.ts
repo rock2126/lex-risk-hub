@@ -27,12 +27,15 @@ export const groups = [
       ["hub-sympnl", t("品种盈亏")],
       ["hub-recent", t("近期盈亏")],
       ["hub-balance", t("余额变化")],
+      ["mt5-orders", t("当前挂单")],
+      ["mt5-deals", t("成交明细")],
     ],
   },
   {
     title: t("HUB 管理"),
     items: [
       ["hub-abadmin", t("A/B 路由管理")],
+      ["liquidity", t("流动性提供商")],
       ["accounts", t("交易账户")],
       ["products", t("产品目录")],
       ["category", t("品种分类")],
@@ -58,15 +61,8 @@ export const groups = [
   },
   { title: t("支持"), items: [["support", t("帮助")]] },
 ];
-// Local MT5 tools remain available from the account menu and their original URLs.
-export const toolsMenu = [
-  ["liquidity", t("流动性提供商")],
-  ["mt5-orders", t("当前挂单")],
-  ["mt5-deals", t("成交明细")],
-];
 export const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g.items)),
-  ...Object.fromEntries(toolsMenu),
   profile: t("个人资料"),
   support: t("帮助"),
   "group-profiles": t("账户组筛选方案"),

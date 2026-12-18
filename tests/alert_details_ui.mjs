@@ -22,6 +22,7 @@ export async function verifyAlertFilters(page, origin) {
   }
   await page.locator(".alert-results tbody tr[data-row-key]").first().waitFor();
   assert.equal(await form.locator(".alert-filter-field").count(), 10);
+  assert.equal(await form.evaluate((el) => getComputedStyle(el).display), "grid");
   assert.deepEqual(
     await form.locator("select").evaluateAll((selects) =>
       selects.map((s) => s.selectedOptions[0].textContent)),
@@ -34,6 +35,7 @@ export async function verifyAlertFilters(page, origin) {
   await rules.fill(missing);
   assert.equal((await run(tabs.getByRole("button", { name: /已查看/ }), "viewed", missing)).total, 0);
   assert.equal(await rules.inputValue(), missing);
+  assert.ok((await rules.boundingBox()).width > 60, "Rule search must remain editable after changing queues");
   await rules.fill("");
   await status.selectOption("ignored");
   const ignored = await run(search, "ignored");
@@ -108,6 +110,15 @@ export async function verifyAlertDetails(
       await detail.locator(".ant-modal-close").click();
       continue;
     }
+    // A deliberately stalled refresh must not expose the previous editable revision.
+    let release;
+    const resume = new Promise((resolve) => { release = resolve; });
+    const isList = (url) => url.pathname === "/api/alerts" &&
+      url.searchParams.get("alertId") === String(row.id);
+    await page.route(isList, async (request) => {
+      await resume;
+      await request.continue();
+    }, { times: 1 });
     for (const [i, [status, caption]] of [
       ["viewed", "标记已读"],
       ["ignored", "忽略"],
@@ -128,6 +139,13 @@ export async function verifyAlertDetails(
         .click();
       assert.equal((await responsePromise).status(), 200);
       await detail.waitFor({ state: "hidden" });
+      if (i === 0) {
+        try {
+          await eye.waitFor({ state: "hidden", timeout: 3000 });
+        } finally {
+          release();
+        }
+      }
       const current = await readRow();
       assert.equal(current.status, status);
       assert.equal(current.note, note);
@@ -151,5 +169,32 @@ export async function verifyAlertDetails(
       assert.equal(updated.note, before.note);
       assert.equal(updated.revision, before.revision + i + 1);
     }
+    // A concurrent operator edits the same item while a deep-linked dialog is open.
+    await page.goto(origin + target + "&view=detail");
+    const text = detail.getByRole("textbox", { name: "处理备注" });
+    await text.fill("Unsaved edit");
+    const prior = await readRow();
+    const csrf = await (await page.request.get(origin + "/api/session/csrf")).json();
+    const otherNote = "Concurrent decision";
+    const other = await page.request.put(origin + "/api/alerts/" + row.id + "?mode=demo", {
+      headers: { [csrf.header]: csrf.token },
+      data: { revision: prior.revision, status: "handled", note: otherNote },
+    });
+    assert.equal(other.status(), 200);
+    const refreshed = page.waitForResponse((r) => isList(new URL(r.url())));
+    await page.evaluate(() => window.dispatchEvent(new Event("risk-alert-created")));
+    assert.equal((await refreshed).status(), 200);
+    await page.locator(".alert-results").getByText(otherNote, { exact: true }).waitFor();
+    const conflict = page.waitForResponse((r) => r.request().method() === "PUT" &&
+      new URL(r.url()).pathname === "/api/alerts/" + row.id);
+    const ignore = detail.getByRole("button", { name: /忽\s*略/ });
+    await ignore.click();
+    assert.equal((await conflict).status(), 409);
+    await detail.locator("button:disabled").filter({ hasText: /忽\s*略/ }).waitFor();
+    assert.equal(await text.inputValue(), "Unsaved edit");
+    const persisted = await readRow();
+    assert.equal(persisted.note, otherNote);
+    assert.equal(persisted.revision, prior.revision + 1);
+    await detail.locator(".ant-modal-close").click();
   }
 }

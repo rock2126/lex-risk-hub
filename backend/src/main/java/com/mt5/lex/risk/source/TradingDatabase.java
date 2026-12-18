@@ -37,7 +37,7 @@ abstract class TradingDatabase {
         env.getProperty("risk.runtime." + prefix + "-ssl-mode", ""));
   }
 
-  private HikariDataSource createPool(String url, String user, String password, String sslMode) {
+  protected HikariDataSource createPool(String url, String user, String password, String sslMode) {
     var config = new HikariConfig();
     config.setJdbcUrl(url);
     config.setUsername(user);
@@ -53,28 +53,16 @@ abstract class TradingDatabase {
     config.setTransactionIsolation("TRANSACTION_REPEATABLE_READ");
     config.setConnectionInitSql("SET SESSION TRANSACTION READ ONLY");
     config.addDataSourceProperty("useLocalSessionState", "true");
-    config.addDataSourceProperty("useLocalTransactionState", "true");
+    // Streaming CSV restores net_write_timeout on close. The driver's local transaction flag
+    // can then miss the active read transaction, so always send COMMIT/ROLLBACK to MySQL.
+    config.addDataSourceProperty("useLocalTransactionState", "false");
     config.addDataSourceProperty("connectTimeout", "5000");
     config.addDataSourceProperty("socketTimeout", "30000");
     if (!sslMode.isBlank()) config.addDataSourceProperty("sslMode", sslMode);
     return new HikariDataSource(config);
   }
 
-  protected synchronized void configure(
-      String url, String user, String password, String sslMode, String serverZone, boolean verify) {
-    ZoneId nextZone = ZoneId.of(serverZone);
-    HikariDataSource nextPool = url.isBlank() ? null : createPool(url, user, password, sslMode);
-    if (verify && nextPool != null) {
-      try (var conn = nextPool.getConnection();
-          var statement = conn.createStatement();
-          var result = statement.executeQuery("SELECT 1")) {
-        if (!result.next()) throw new SQLException("Connection test returned no rows");
-      } catch (Exception failure) {
-        nextPool.close();
-        throw new org.springframework.web.server.ResponseStatusException(
-            HttpStatus.BAD_GATEWAY, label + "MySQL 连接测试失败", failure);
-      }
-    }
+  protected synchronized void installPool(HikariDataSource nextPool, ZoneId nextZone) {
     HikariDataSource previous = pool;
     pool = nextPool;
     zone = nextZone;

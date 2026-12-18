@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.engine;
 
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.JsonNodeFactory;
 import com.mt5.lex.risk.source.SnapshotSlippage.Bin;
 import java.time.LocalDate;
 import java.util.*;

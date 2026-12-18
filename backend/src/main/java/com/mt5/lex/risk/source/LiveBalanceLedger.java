@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.DataMode;
 import com.mt5.lex.risk.reports.ReportFilter;
 import com.mt5.lex.risk.reports.RoutingRules;
@@ -47,21 +47,18 @@ public class LiveBalanceLedger {
 
   private final Mt5SnapshotDatabase mt5;
   private final DataMode mode;
-  private final JdbcTemplate local;
   private final RoutingRules routing;
 
   public LiveBalanceLedger(
-      Mt5SnapshotDatabase mt5, DataMode mode, JdbcTemplate local, RoutingRules routing) {
+      Mt5SnapshotDatabase mt5, DataMode mode, RoutingRules routing) {
     this.mt5 = mt5;
     this.mode = mode;
-    this.local = local;
     this.routing = routing;
   }
 
   String server() {
     mode.requireSource(103);
-    return local.queryForObject(
-        "SELECT name FROM risk_source WHERE id=103 AND active=TRUE", String.class);
+    return mt5.requireActive();
   }
 
   public Options options(String selected) {

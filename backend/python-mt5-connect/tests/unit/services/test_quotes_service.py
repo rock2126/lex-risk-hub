@@ -10,6 +10,14 @@ import pytest
 from unittest.mock import Mock, patch, MagicMock
 
 
+def test_chart_arguments_keep_naive_utc():
+    from datetime import datetime
+    from services.quotes_service import _sdk_utc
+
+    assert _sdk_utc(0) == datetime(1970, 1, 1)
+    assert _sdk_utc(86400.5) == datetime(1970, 1, 2, 0, 0, 0, 500000)
+
+
 class TestQuotesServiceInit:
     """QuotesService 初始化测试"""
     

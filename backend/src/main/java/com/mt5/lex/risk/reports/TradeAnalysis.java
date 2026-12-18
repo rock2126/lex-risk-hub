@@ -63,6 +63,7 @@ public class TradeAnalysis {
             String.class));
   }
 
+  @Transactional(readOnly = true)
   @GetMapping("/trades")
   public Map<String, Object> trades(
       @RequestParam(defaultValue = "closed") String book,
@@ -101,15 +102,18 @@ public class TradeAnalysis {
       where += " AND event_day<=:to";
       args.put("to", to);
     }
+    // Keep both sides of the fee calculation on the same basis as PositionSummary.
+    // Open trades carry a broker USD valuation, closed trades convert before aggregation.
+    String gross = book.equals("open") ? "gross_usd" : "profit*usd_factor";
     String metrics =
         """
         COUNT(*) AS trades, ROUND(SUM(lots),4) AS lots,
         ROUND(SUM(CASE WHEN direction='Buy' THEN lots ELSE 0 END),4) AS buyLots,
         ROUND(SUM(CASE WHEN direction='Sell' THEN lots ELSE 0 END),4) AS sellLots,
-        ROUND(SUM(gross_usd),2) AS grossUsd, ROUND(SUM(commission*usd_factor),2) AS commissionUsd,
+        ROUND(SUM(%1$s),2) AS grossUsd, ROUND(SUM(commission*usd_factor),2) AS commissionUsd,
         ROUND(SUM(fee*usd_factor),2) AS feeUsd, ROUND(SUM(swap*usd_factor),2) AS swapUsd,
-        ROUND(SUM((profit+commission+fee+swap)*usd_factor),2) AS netUsd
-        """;
+        ROUND(SUM(%1$s+(commission+fee+swap)*usd_factor),2) AS netUsd
+        """.formatted(gross);
     var totals = jdbc.queryForMap("SELECT " + metrics + where, args);
     var rows =
         jdbc.queryForList(
@@ -122,7 +126,7 @@ public class TradeAnalysis {
                 + bucket
                 + (dimension.equals("day")
                     ? " ORDER BY bucket DESC"
-                    : " ORDER BY ABS(SUM(gross_usd)) DESC,bucket")
+                    : " ORDER BY ABS(SUM(" + gross + ")) DESC,bucket")
                 + " LIMIT 100 OFFSET :offset",
             args);
     return Map.of(
@@ -131,6 +135,7 @@ public class TradeAnalysis {
         "totals",
         totals,
         "total",
-        jdbc.queryForObject("SELECT COUNT(DISTINCT " + bucket + ")" + where, args, Long.class));
+        jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT 1" + where + " GROUP BY " + bucket
+            + ") buckets", args, Long.class));
   }
 }

@@ -17,6 +17,14 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
     def encode(message):
         return MessageToDict(message, preserving_proto_field_name=True)
 
+    def account_row(account):
+        record = encode(build_mt_account(account))
+        # Protobuf omits default scalars. An explicit zero floating P&L must survive
+        # even when the separate profit field is non-zero.
+        if hasattr(account, "Floating"):
+            record["floating"] = float(account.Floating)
+        return record
+
     with pool.get_connection() as connection:
         api = connection.api
         deadline = time.monotonic() + 25
@@ -55,10 +63,11 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
                 "captured_at": int(time.time() * 1000),
                 "users": [
                     {"login": str(u.Login), "group": u.Group, "name": u.Name,
+                     "country": getattr(u, "Country", "") or "",
                      "leverage": int(u.Leverage)}
                     for u in users
                 ],
-                "accounts": [encode(build_mt_account(a)) for a in accounts],
+                "accounts": [account_row(a) for a in accounts],
                 "positions": [encode(build_mt_position(p)) for p in positions],
                 "orders": [encode(build_mt_order(o)) for o in orders],
                 "deals": [encode(build_mt_deal(d)) for d in deals],

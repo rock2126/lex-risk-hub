@@ -196,7 +196,8 @@ export default function Rules({
                   actions={
                     editable && (
                       <Space wrap size="small">
-                        <Button size="small" onClick={() => change(rule)}>
+                        <Button size="small" onClick={() => change(rule)}
+                          disabled={!rule.enabled && Boolean(rule.unavailableReason)}>
                           {rule.enabled ? t("停用") : t("启用")}
                         </Button>
                         <Button size="small" onClick={() => setEditor(rule)}>

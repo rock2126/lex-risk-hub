@@ -1,8 +1,8 @@
 package com.mt5.lex.risk.reports;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.AuditLog;
 import com.mt5.lex.risk.DataMode;
 import java.security.Principal;
@@ -41,7 +41,7 @@ public class AttributionHistory {
   private ObjectNode parse(String json) {
     try {
       return (ObjectNode) mapper.readTree(json);
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException(e);
     }
   }
@@ -135,8 +135,8 @@ public class AttributionHistory {
                 "eventTime", "direction", "transferredLots", "fractionAfter", "anchorFloatingUsd")
             : List.of("securityPattern", "fractionA", "effectiveFrom", "effectiveTo"));
     changes
-        .fields()
-        .forEachRemaining(
+        .properties()
+        .forEach(
             e -> {
               require(
                   keys.contains(e.getKey())

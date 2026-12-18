@@ -26,7 +26,7 @@ import {
 import FinanceSeries from "./FinanceSeries";
 import "./dealerRisk.css";
 import { dataMode } from "../../api/mode";
-import { periodFacts, type DealerFact } from "./liveDealer";
+import { periodFacts, unpricedTrades, type DealerFact } from "./liveDealer";
 import { liveCountry, type CountrySnapshot } from "./liveCountry";
 
 type Kind = "symbol" | "recent" | "country";
@@ -185,11 +185,9 @@ function PeriodView({
       ? "/reports/dealer-capture?name=country-daily-history"
       : null,
   );
-  const raw = live
-    ? periodFacts((facts.data ?? []) as DealerFact[], query).filter(
-        (r) => r.pnlUsd != null,
-      )
-    : (facts.data ?? []);
+  const periodRows = live ? periodFacts((facts.data ?? []) as DealerFact[], query) : [];
+  const excluded = unpricedTrades(periodRows);
+  const raw = live ? periodRows.filter((r) => r.pnlUsd != null) : (facts.data ?? []);
   const snapshot = useResource<CountrySnapshot>(
     live && country && query.from && query.to
       ? "/mt5/country-analysis/facts?" + params
@@ -379,7 +377,8 @@ function PeriodView({
   } else {
     const best = rows[0],
       worst = rows.at(-1);
-    const money = (v: unknown) => dollars.format(Number(v));
+    const money = (v: unknown) =>
+      v == null || !Number.isFinite(Number(v)) ? "—" : dollars.format(Number(v));
     const metrics = country
       ? [
           [
@@ -720,6 +719,9 @@ function PeriodView({
         }
         retry={() => run(query)}
       />
+      {live && !country && excluded > 0 && (
+        <p role="status">{t("缺少美元换算的平仓笔数")} {excluded}</p>
+      )}
       {live && native && (
         <p>
           {t(

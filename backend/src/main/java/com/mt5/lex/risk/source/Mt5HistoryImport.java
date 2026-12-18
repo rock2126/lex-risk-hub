@@ -1,6 +1,6 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.engine.RiskEngine;
 import java.math.BigDecimal;
@@ -42,22 +42,23 @@ public class Mt5HistoryImport {
 
   @Scheduled(initialDelay = 15000, fixedDelay = 3000)
   public void importPage() {
-    if (!source.configured()) return;
     var baseline =
-        risk.queryForList(
+        risk.query(
             """
-            SELECT deal_cursor FROM risk_source WHERE id=103 AND active AND deal_cursor IS NOT NULL
+            SELECT deal_cursor,revision FROM risk_source WHERE id=103 AND active AND deal_cursor IS NOT NULL
             AND (EXISTS(SELECT 1 FROM live_rule_template WHERE source_id=103)
               OR EXISTS(SELECT 1 FROM risk_rule WHERE source_id=103 AND rule_type=74 AND enabled))
             """,
-            String.class);
+            (rs, row) -> new Baseline(rs.getString(1), rs.getLong(2)));
     if (baseline.isEmpty()) return;
-    var cursor = json.parse(baseline.get(0));
+    long revision = baseline.get(0).revision();
+    if (!source.readyFor(revision)) return;
+    var cursor = json.parse(baseline.get(0).cursor());
     // Only capture the high-water mark once. The live collector owns all later fills.
     var known = risk.queryForList("SELECT partition_name FROM mt5_history_cursor", String.class);
     cursor
-        .fields()
-        .forEachRemaining(
+        .properties()
+        .forEach(
             e -> {
               if (e.getKey().matches("mt5_deals_[0-9]{4}") && !known.contains(e.getKey()))
                 risk.update(
@@ -83,6 +84,9 @@ public class Mt5HistoryImport {
     var last = new BigDecimal(rows.get(rows.size() - 1).get("ticket").toString());
     tx.executeWithoutResult(
         status -> {
+          if (risk.queryForList(
+              "SELECT id FROM risk_source WHERE id=103 AND active AND revision=? FOR UPDATE",
+              Long.class, revision).isEmpty()) return;
           int claimed =
               risk.update(
                   "UPDATE mt5_history_cursor SET last_deal=?,complete=? WHERE partition_name=? AND"
@@ -94,4 +98,6 @@ public class Mt5HistoryImport {
           if (claimed == 1) engine.importHistory(103, events);
         });
   }
+
+  private record Baseline(String cursor, long revision) {}
 }

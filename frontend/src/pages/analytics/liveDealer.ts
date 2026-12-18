@@ -16,6 +16,25 @@ export interface DealerFact extends Row {
 export function totals(rows: Row[], field: string) {
   return rows.reduce((n, r) => n + Number(r[field] ?? 0), 0);
 }
+
+// A missing key belongs to a different fact (e.g. a deposit on a trade row).
+// An explicit null is an unvalued contribution, so no complete total exists.
+export function completeTotal(rows: Row[], field: string): number | null {
+  let sum = 0;
+  let present = false;
+  for (const row of rows) {
+    if (!Object.hasOwn(row, field)) continue;
+    const value = row[field];
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return null;
+    present = true;
+    sum += Number(value);
+  }
+  return present || !rows.length ? sum : null;
+}
+
+export function unpricedTrades(rows: Row[]) {
+  return rows.reduce((count, row) => count + (row.pnlUsd == null ? Number(row.trades ?? 0) : 0), 0);
+}
 export function buckets(rows: Row[], key: string) {
   const map = new Map<string, Row[]>();
   for (const r of rows) {
@@ -29,10 +48,7 @@ export function buckets(rows: Row[], key: string) {
 export function summaries(rows: Row[], key: string, fields: string[]) {
   return Array.from(buckets(rows, key), ([value, items]) => {
     const row: Row = { [key]: value };
-    for (const field of fields)
-      row[field] = items.some((r) => r[field] != null)
-        ? totals(items, field)
-        : null;
+    for (const field of fields) row[field] = completeTotal(items, field);
     return row;
   });
 }
@@ -107,9 +123,21 @@ export function symbolRows(positions: DealerFact[], fills: DealerFact[]) {
           ? null
           : Number(r.notionalUsd) * (r.side === "buy" ? 1 : -1),
       unrealisedUsd: r.floatingUsd == null ? null : -Number(r.floatingUsd),
+      realisedUsd: 0,
+      tradeVolumeUsd: 0,
+      volumeAUsd: 0,
+      volumeBUsd: 0,
     })),
     ...fills.map((r) => ({
       ...r,
+      longLots: 0,
+      shortLots: 0,
+      netLots: 0,
+      positionCount: 0,
+      netNotionalUsd: 0,
+      longVolumeUsd: 0,
+      shortVolumeUsd: 0,
+      unrealisedUsd: 0,
       realisedUsd: r.pnlUsd,
       volumeAUsd:
         r.tradeVolumeUsd == null
@@ -164,17 +192,18 @@ export function grouped(rows: Row[], dimensions: string[], fields: string[]) {
 export function currencyLegs(positions: Row[]) {
   const legs: Row[] = [];
   for (const p of positions) {
-    const units = Number(p.netUnits),
-      price = Number(p.priceCurrent),
+    const units = p.netUnits == null ? null : Number(p.netUnits),
+      price = Number(p.priceCurrent) > 0 ? Number(p.priceCurrent) : null,
+      quoteAmount = units == null || price == null ? null : -units * price,
       usd =
-        p.quoteUsdRate == null ? null : units * price * Number(p.quoteUsdRate);
+        quoteAmount == null || !(Number(p.quoteUsdRate) > 0) ? null : -quoteAmount * Number(p.quoteUsdRate);
     if (p.baseCurrency)
       legs.push({ ...p, asset: p.baseCurrency, netUnits: units, netUsd: usd });
     if (p.quoteCurrency)
       legs.push({
         ...p,
         asset: p.quoteCurrency,
-        netUnits: -units * price,
+        netUnits: quoteAmount,
         netUsd: usd == null ? null : -usd,
       });
   }

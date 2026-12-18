@@ -7,10 +7,6 @@
 """
 import os
 import sys
-from unittest.mock import MagicMock
-
-# http_utils 模块级依赖 fastapi，单测环境无需真实安装
-sys.modules.setdefault('fastapi', MagicMock())
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'server'))
 

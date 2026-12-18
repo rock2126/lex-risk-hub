@@ -1,9 +1,10 @@
 package com.mt5.lex.risk.engine;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.ObjectNode;
 import com.mt5.lex.risk.JsonValues;
 import com.mt5.lex.risk.SymbolCategories;
+import com.mt5.lex.risk.rules.SourceRequirements;
 import com.mt5.lex.risk.source.Mt5DailyPositions;
 import com.mt5.lex.risk.source.Mt5SymbolDirectory;
 import com.mt5.lex.risk.source.NativeQuotes;
@@ -432,7 +433,7 @@ AND (NOT EXISTS(SELECT 1 FROM mt5_history_cursor) OR EXISTS(SELECT 1 FROM mt5_hi
         new HashSet<>(
             jdbc.queryForList(
                 "SELECT partition_name FROM mt5_history_cursor WHERE complete", String.class));
-    for (var fields = cursor.fieldNames(); fields.hasNext(); ) {
+    for (var fields = cursor.propertyNames().iterator(); fields.hasNext(); ) {
       String name = fields.next();
       if (name.startsWith("mt5_deals_") && !complete.contains(name)) return false;
     }
@@ -506,17 +507,19 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
 
   private List<Config> rules(long source) {
     return jdbc.query(
-        "SELECT id,revision,rule_type,name,priority,config FROM risk_rule WHERE source_id=? AND"
-            + " enabled=true ORDER BY id",
+        "SELECT r.id,r.revision,r.rule_type,r.name,r.priority,r.config,s.intake"
+            + " FROM risk_rule r JOIN risk_source s ON s.id=r.source_id"
+            + " WHERE r.source_id=? AND r.enabled=true ORDER BY r.id",
         (rs, i) ->
-            new Config(
+            SourceRequirements.missing(source, rs.getString(7)).containsKey(rs.getInt(3))
+            ? null : new Config(
                 rs.getLong(1),
                 rs.getLong(2),
                 rs.getInt(3),
                 rs.getString(4),
                 rs.getString(5),
                 (ObjectNode) json.parse(rs.getString(6))),
-        source);
+        source).stream().filter(Objects::nonNull).toList();
   }
 
   private MarketEvent normalize(long source, ObjectNode input) {
@@ -967,7 +970,7 @@ ON DUPLICATE KEY UPDATE sent_at=VALUES(sent_at),sent_count=VALUES(sent_count),me
     if (input.isObject()) {
       var sorted = mapper.createObjectNode();
       var keys = new TreeSet<String>();
-      input.fieldNames().forEachRemaining(keys::add);
+      input.propertyNames().forEach(keys::add);
       keys.forEach(k -> sorted.set(k, canonical(input.get(k))));
       return sorted;
     }

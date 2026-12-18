@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import com.mt5.lex.risk.admin.AlertDeliveryTransport.Delivery;
 import com.mt5.lex.risk.admin.AlertDeliveryTransport.Destination;
 import java.io.*;

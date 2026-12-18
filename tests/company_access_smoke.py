@@ -34,6 +34,10 @@ def run(base):
             dict(username=name, password=password, role="COMPANY_READER"),
         )
         user = next(u for u in admin.request("/users") if u["username"] == name)
+        assert set(user["grants"]) == {"RULE_READ", "ALERT_READ"}
+        admin.request(f"/users/{user['id']}/access", "PUT",
+                      dict(role=user["role"], enabled=True, customAccess=True,
+                           menus=["hub-risk"], revision=user["revision"]), expected=400)
         endpoint = f"/users/{user['id']}/company-access"
         client = Browser(base)
         client.login(name, password)
@@ -79,7 +83,20 @@ def run(base):
     assert two.request("/alerts?source=2")["total"] == 0
     fresh = admin.request(url)
     admin.request(url, "PUT", dict(fresh, sourceIds=[2]), expected=409)
+    third = admin.request("/admin/sources", "POST", dict(name="Over quota", platform="MT5"))["id"]
+    other = admin.request("/admin/sources", "POST", dict(name="Wrong platform", platform="FIX"))["id"]
+    admin.request(url, "PUT", dict(fresh, sourceIds=[third]), expected=409)
+    admin.request(url, "PUT", dict(fresh, sourceIds=[other]), expected=400)
     assert admin.request(url) == fresh
+    company = next(c for c in admin.request("/admin/companies") if c["id"] == fresh["companyId"])
+    company_path = f"/admin/companies/{company['id']}"
+    admin.request(company_path, "PUT", dict(company, products=["HUB"]))
+    assert two.request("/rules") == []
+    admin.request(url, "PUT", fresh, expected=400)
+    admin.request(company_path, "PUT", dict(company, revision=company["revision"] + 1))
+    assert {r["dataSourceId"] for r in two.request("/rules")} == {second}
+    admin.request(url, "PUT", fresh)  # Reusing an owned source must not consume another slot.
+    fresh = admin.request(url)
     admin.request(url, "PUT", dict(fresh, sourceIds=[]))
     two.request("/session", expected=401)
     print(

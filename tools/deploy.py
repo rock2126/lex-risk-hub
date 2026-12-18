@@ -34,8 +34,10 @@ def dotenv(name, value):
 def ensure_credentials(path):
     # Write the complete file atomically. A power loss cannot leave a partial set of DB credentials.
     previous = path.read_text() if path.exists() else ""
-    names = {
-        line.split("=", 1)[0].strip() for line in previous.splitlines() if "=" in line
+    lines = previous.splitlines(keepends=True)
+    locations = {
+        line.split("=", 1)[0].strip(): index
+        for index, line in enumerate(lines) if "=" in line
     }
     defaults = {name: secrets.token_urlsafe(32) for name in PASSWORDS}
     defaults.update(
@@ -45,14 +47,24 @@ def ensure_credentials(path):
     )
     additions = ""
     for name, default in defaults.items():
-        if name not in names:
-            value = os.environ.get(name, default)
+        secret = name in PASSWORDS or name == "LEX_SECRET_KEY"
+        value = os.environ.get(name, default)
+        if secret and not value.strip():
+            value = default
+        if name not in locations:
             additions += dotenv(name, value)
-    if additions:
+        elif secret:
+            index = locations[name]
+            # .env.example deliberately leaves required credentials blank.
+            # Preserve configured secrets and intentionally empty optional settings.
+            if lines[index].split("=", 1)[1].strip() in ("", "''", '""'):
+                lines[index] = dotenv(name, value)
+    updated = "".join(lines)
+    if additions or updated != previous:
         with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
             try:
                 temp.write(
-                    previous.rstrip("\n") + "\n" + additions if previous else additions
+                    updated.rstrip("\n") + "\n" + additions if updated else additions
                 )
                 temp.flush()
                 os.fsync(temp.fileno())

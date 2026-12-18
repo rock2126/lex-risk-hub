@@ -19,48 +19,7 @@ def records(path):
             yield json.loads(mt5_labels(line))
 
 
-def run(base):
-    api = Browser(base)
-    api.login(setting("ADMIN_USER", "admin"), setting("ADMIN_PASSWORD"))
-    original_schemas = json.loads((ROOT / "reference/live-audit/api.json").read_text())[
-        "/api/rule/schemas"
-    ]
-    # Five original help texts contain platform-specific engine caveats that do not apply to MT5.
-    for schema in original_schemas:
-        for field in schema["fields"]:
-            for key in ("helpEn", "helpZh"):
-                value = field.get(key)
-                if value and "MT4" in value:
-                    value = value.replace(" (always the case on MT4)", "").replace("（MT4 上总是如此）", "")
-                    field[key] = re.split(r" NOTE on MT4| On MT4,| An MT4 data source|注意：MT4|MT4 上，|MT4 数据源", value)[0]
-    assert api.request("/rules/schemas") == original_schemas
-    assert all(
-        s["meaningTemplateEn"] and s["meaningTemplateZh"] for s in original_schemas
-    )
-    print(
-        f"Matched {len(original_schemas)} original rule schemas, including both languages and all parameter help"
-    )
-    account_capture = json.loads((ROOT / "reference/local-contracts.json").read_text())
-    account_rows = account_capture["/api/account/page?pageNum=1&pageSize=200"]["rows"]
-    for source in {r["dataSourceId"] for r in account_rows if r["dataSourceId"] != 1}:
-        original = [r for r in account_rows if r["dataSourceId"] == source]
-        current = api.request(f"/reports/trading-accounts?size=200&source={source}")
-        assert [r["login"] for r in current["rows"]] == [str(r["login"]) for r in original]
-        assert current["alerts"] == sum(r["alertCount"] for r in original)
-    account_count = 0
-    for path, detail in account_capture.items():
-        if not path.startswith("/api/account/") or "recentAlerts" not in detail:
-            continue
-        account = detail["account"]
-        if account["dataSourceId"] == 1:
-            continue
-        history = api.request(f"/alerts/accounts/{account['dataSourceId']}/{account['login']}")
-        assert history["snapshot"] and history["queues"]["pending"] == detail["pendingAlerts"]
-        assert [r["id"] for r in history["rows"]] == [r["id"] for r in detail["recentAlerts"]]
-        account_count += 1
-    assert account_count == 61
-    print(f"Matched recent alert IDs, order and pending counts for {account_count} captured accounts")
-    fixture = ROOT / "data/risk-fixtures"
+def check_bundle(api, fixture):
     trades = [
         r["row"]
         for kind, r in records(fixture / "demo.ndjson.gz")
@@ -118,6 +77,11 @@ def run(base):
         if r["section"] == "totals-scoped"
     ]
     assert len({r["scopeKey"] for r in scope_rows}) == len(scope_rows)
+    options = api.request("/reports/scope-options")
+    assert all(set(row) == {"server", "group", "scopeBook"} for row in options)
+    assert {(r["server"] or "", r["group"] or "", r["scopeBook"] or "") for r in options} == {
+        tuple(json.loads(row["scopeKey"])) for row in scope_rows
+    }
     for expected in scope_rows:
         scope = urlencode({"scope": expected["scopeKey"]})
         result = api.request("/reports/hub-risk/totals-scoped?" + scope)
@@ -159,6 +123,77 @@ def run(base):
         and all(abs(a["value"]) >= abs(b["value"]) for a, b in zip(charts, charts[1:]))
     )
     assert "client-risk" in api.request("/reports/hub-account/details/sections")
+    details = list(records(fixture / "demo-details.ndjson.gz"))
+    history = next(
+        d["data"]
+        for d in details
+        if d["section"] == "ab-pnl-history" and d["query"] == {}
+    )
+    usd = [p for p in history if p["coreSymbol"] == "EURUSD"]
+    points = api.request("/reports/hub-symrisk/history/books?symbol=EURUSD.m")
+    assert [(r["at"], r["aBook"], r["bBook"]) for r in points] == [
+        (r["ts"], r["aBook"], r["bBook"]) for r in sorted(usd, key=lambda x: x["ts"])
+    ]
+    assert not api.request(
+        "/reports/hub-symrisk/history/books?book=hybrid&server=MT5-Live-02"
+    )
+    servers = api.request("/reports/hub-symrisk/history/servers?server=MT5-Live-01")
+    assert servers and {p["server"] for p in servers} == {"MT5-Live-01"}
+    for dataset in ("hub-open", "hub-report"):
+        basepath = "/reports/" + dataset + "/positions"
+        totals = api.request(basepath + "/metrics?symbol=EURUSD")
+        breakdown = api.request(basepath + "/breakdown?dimension=day&symbol=EURUSD")
+        assert sum(r["trades"] for r in breakdown) == totals["trades"]
+        assert (
+            abs(sum(r["pnlUsd"] for r in breakdown) - totals["pnlUsd"])
+            < len(breakdown) * 0.011
+        )
+    return scope_rows
+
+
+def run(base):
+    api = Browser(base)
+    api.login(setting("ADMIN_USER", "admin"), setting("ADMIN_PASSWORD"))
+    original_schemas = json.loads((ROOT / "reference/live-audit/api.json").read_text())[
+        "/api/rule/schemas"
+    ]
+    # Five original help texts contain platform-specific engine caveats that do not apply to MT5.
+    for schema in original_schemas:
+        for field in schema["fields"]:
+            for key in ("helpEn", "helpZh"):
+                value = field.get(key)
+                if value and "MT4" in value:
+                    value = value.replace(" (always the case on MT4)", "").replace("（MT4 上总是如此）", "")
+                    field[key] = re.split(r" NOTE on MT4| On MT4,| An MT4 data source|注意：MT4|MT4 上，|MT4 数据源", value)[0]
+    assert api.request("/rules/schemas") == original_schemas
+    assert all(
+        s["meaningTemplateEn"] and s["meaningTemplateZh"] for s in original_schemas
+    )
+    print(
+        f"Matched {len(original_schemas)} original rule schemas, including both languages and all parameter help"
+    )
+    account_capture = json.loads((ROOT / "reference/local-contracts.json").read_text())
+    account_rows = account_capture["/api/account/page?pageNum=1&pageSize=200"]["rows"]
+    for source in {r["dataSourceId"] for r in account_rows if r["dataSourceId"] != 1}:
+        original = [r for r in account_rows if r["dataSourceId"] == source]
+        current = api.request(f"/reports/trading-accounts?size=200&source={source}")
+        assert [r["login"] for r in current["rows"]] == [str(r["login"]) for r in original]
+        assert current["alerts"] == sum(r["alertCount"] for r in original)
+    account_count = 0
+    for path, detail in account_capture.items():
+        if not path.startswith("/api/account/") or "recentAlerts" not in detail:
+            continue
+        account = detail["account"]
+        if account["dataSourceId"] == 1:
+            continue
+        history = api.request(f"/alerts/accounts/{account['dataSourceId']}/{account['login']}")
+        assert history["snapshot"] and history["queues"]["pending"] == detail["pendingAlerts"]
+        assert [r["id"] for r in history["rows"]] == [r["id"] for r in detail["recentAlerts"]]
+        account_count += 1
+    assert account_count == 61
+    print(f"Matched recent alert IDs, order and pending counts for {account_count} captured accounts")
+    fixture = ROOT / "data/risk-fixtures"
+    scope_rows = check_bundle(api, fixture)
     clients = json.loads((ROOT / "reference/client-data.json").read_text())["responses"]
     people = {p["idNumber"]: p for response in clients.values() for p in response["groups"]}
     person = next(p for p in people.values() if len(p["accounts"]) > 1)
@@ -373,31 +408,6 @@ def run(base):
         assert len(api.request(url + "&search=absentuser")) == 1
         api.request(url + "&mode=live", expected=404)
     assert api.request("/reports/hub-nop/overview.csv") == golden("nop.csv")
-    details = list(records(fixture / "demo-details.ndjson.gz"))
-    history = next(
-        d["data"]
-        for d in details
-        if d["section"] == "ab-pnl-history" and d["query"] == {}
-    )
-    usd = [p for p in history if p["coreSymbol"] == "EURUSD"]
-    points = api.request("/reports/hub-symrisk/history/books?symbol=EURUSD.m")
-    assert [(r["at"], r["aBook"], r["bBook"]) for r in points] == [
-        (r["ts"], r["aBook"], r["bBook"]) for r in sorted(usd, key=lambda x: x["ts"])
-    ]
-    assert not api.request(
-        "/reports/hub-symrisk/history/books?book=hybrid&server=MT5-Live-02"
-    )
-    servers = api.request("/reports/hub-symrisk/history/servers?server=MT5-Live-01")
-    assert servers and {p["server"] for p in servers} == {"MT5-Live-01"}
-    for dataset in ("hub-open", "hub-report"):
-        basepath = "/reports/" + dataset + "/positions"
-        totals = api.request(basepath + "/metrics?symbol=EURUSD")
-        breakdown = api.request(basepath + "/breakdown?dimension=day&symbol=EURUSD")
-        assert sum(r["trades"] for r in breakdown) == totals["trades"]
-        assert (
-            abs(sum(r["pnlUsd"] for r in breakdown) - totals["pnlUsd"])
-            < len(breakdown) * 0.011
-        )
     risk_csv = "/reports/hub-risk/exposure.csv"
     with api.http.open(base + "/api" + risk_csv) as download:
         assert (
@@ -444,4 +454,12 @@ def run(base):
 
 
 if __name__ == "__main__":
-    run(sys.argv[1].rstrip("/"))
+    base = sys.argv[1].rstrip("/")
+    if "--portable" in sys.argv[2:]:
+        browser = Browser(base)
+        browser.login(setting("ADMIN_USER", "admin"), setting("ADMIN_PASSWORD"))
+        scopes = check_bundle(browser, ROOT / "fixtures/bundle")
+        assert scopes
+        print(f"Passed: distributed positions, holding times, CSV sorting, all book totals, {len(scopes)} scopes and history")
+    else:
+        run(base)

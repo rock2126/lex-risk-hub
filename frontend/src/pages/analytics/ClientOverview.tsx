@@ -1,5 +1,5 @@
 import { dataMode } from "../../api/mode";
-import { clientSummaries, type DealerFact } from "./liveDealer";
+import { clientSummaries, unpricedTrades, type DealerFact } from "./liveDealer";
 import { groupBook } from "./dealerFilters";
 import { Button, Select } from "antd";
 import { useEffect, useState } from "react";
@@ -85,6 +85,7 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
       (!live || !symbols.length || symbols.includes(r.symbol)),
   );
   const filtered = live ? clientSummaries(selected) : selected;
+  const excluded = live ? unpricedTrades(selected) : 0;
   const rankingPnl = (row: ClientRow) =>
     live ? row.pnlUsd : (row.todayPnlUsd ?? 0);
   const descending = [...filtered].sort(
@@ -267,6 +268,7 @@ function ClientPeriodView({ scopes, ...access }: { scopes: Scope } & Access) {
         </p>
       </div>
       <Failure error={data.error} retry={reload} />
+      {excluded > 0 && <p role="status">{t("缺少美元换算的平仓笔数")} {excluded}</p>}
       {!available && <p role="status">{t("所选日期或产品暂无完整快照")}</p>}
       <ReportLayout
         name="demo-client-overview"

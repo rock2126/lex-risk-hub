@@ -106,7 +106,7 @@ export default function RuleEditor({
   const currencies: string[] =
     Form.useWatch("scopeCurrencies", form) ?? rule.scopeCurrencies ?? [];
   const directory = useResource<ScopeDirectory>(
-    source ? "/rules/scope-options?source=" + source : null,
+    source && rule.sourceActive !== false ? "/rules/scope-options?source=" + source : null,
   );
   const includes = currencies.filter((value) => !value.startsWith("!"));
   const groups =
@@ -172,6 +172,7 @@ export default function RuleEditor({
       cancelText={t("取消")}
     >
       <Failure error={error || requirements.error} />
+      {rule.sourceActive === false && <p role="status">{t("关联数据源已停用")}</p>}
       <Form
         form={form}
         layout="vertical"
@@ -198,7 +199,9 @@ export default function RuleEditor({
           >
             <Select
               disabled={Boolean(rule.id)}
-              options={sources.map((s) => ({
+              options={rule.sourceActive === false
+                ? [{ label: rule.dataSourceName ?? String(rule.dataSourceId), value: rule.dataSourceId }]
+                : sources.map((s) => ({
                 label: s.name + " · " + s.platform,
                 value: s.id,
               }))}

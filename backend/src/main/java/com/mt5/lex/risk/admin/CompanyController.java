@@ -1,7 +1,7 @@
 package com.mt5.lex.risk.admin;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.mt5.lex.risk.AuditLog;
 import com.mt5.lex.risk.DataMode;
 import com.mt5.lex.risk.rules.RuleController;
@@ -60,7 +60,7 @@ public class CompanyController {
   private List<String> strings(String value) {
     try {
       return json.readValue(value, new TypeReference<List<String>>() {});
-    } catch (java.io.IOException e) {
+    } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException("Invalid stored company options", e);
     }
   }
@@ -86,11 +86,11 @@ public class CompanyController {
         || c.name().length() > 150
         || c.products() == null
         || c.products().isEmpty()
-        || !Set.of("HUB", "RG").containsAll(c.products())
+        || c.products().stream().anyMatch(p -> p == null || !Set.of("HUB", "RG").contains(p))
         || c.platforms() == null
-        || c.maxMt5Sources() < 0)
+        || c.maxMt5Sources() < 0 || c.maxMt5Sources() > 9_007_199_254_740_991L)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid company");
-    String products = json.writeValueAsString(c.products()),
+    String products = json.writeValueAsString(c.products().stream().distinct().toList()),
         platforms =
             json.writeValueAsString(
                 c.platforms().stream().map(PlatformCode::normalize).distinct().toList());

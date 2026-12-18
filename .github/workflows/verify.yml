@@ -18,9 +18,22 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/python-mt5-connect/requirements.txt
+      - run: python3 -m pip install -r backend/python-mt5-connect/requirements.txt pytest==9.2.0 httpx2==2.18.1
+      - run: python3 -m pytest -q -o addopts= tests/unit
+        working-directory: backend/python-mt5-connect
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: python3 tests/mt5_snapshot_smoke.py
+      - run: python3 tests/mt5_snapshot_smoke.py --reader --ui --api-observations "$RUNNER_TEMP/snapshot.json"
       - run: python3 tests/deploy_smoke.py
-      - run: python3 tools/verify.py --portable
+      - run: python3 tools/verify.py --portable --api-observations "$RUNNER_TEMP/console.json"
+      - run: >-
+          python3 tests/api_coverage.py
+          --fixture "$RUNNER_TEMP/snapshot.json"
+          --isolated "$RUNNER_TEMP/console.json"
+          --out "$RUNNER_TEMP/api-coverage.json"

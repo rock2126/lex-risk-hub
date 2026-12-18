@@ -93,8 +93,8 @@ export default function FinanceSeries({
             confine: true,
             renderMode: "richText",
             valueFormatter: dollars
-              ? (v: number) =>
-                  v.toLocaleString("en-US", {
+              ? (v: number | null) =>
+                  v == null || !Number.isFinite(v) ? "—" : v.toLocaleString("en-US", {
                     style: "currency",
                     currency: "USD",
                   })

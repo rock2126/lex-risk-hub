@@ -1,0 +1,15 @@
+*
+!requirements.txt
+!requirements-optional.txt
+!proto/
+!proto/*.proto
+!server/
+!server/*.py
+!server/http_routers/
+!server/http_routers/*.py
+!server/services/
+!server/services/*.py
+**/__pycache__
+**/*.pyc
+**/.env*
+server/pb2/

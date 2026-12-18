@@ -16,7 +16,7 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
   @GetMapping("/options")
   public Map<String, Object> options() {
     mode.require("LIVE");
-    mode.requireSource(103);
+    ledger.server();
     return db.directory(
         List.of("country-options", LocalDate.now(db.zone())),
         conn -> {
@@ -100,8 +100,8 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
           var sql = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(conn, true));
           var trades = new ArrayList<Map<String, Object>>();
           var cash = new ArrayList<Map<String, Object>>();
-          String fx = "CASE g.Currency WHEN 'USD' THEN 1 WHEN 'USC' THEN 0.01 END";
-          String lots = "IF(t.Entry=2,t.VolumeClosedExt,t.VolumeExt)/100000000";
+          String fx = Mt5Tables.USD_RATE;
+          String lots = Mt5Tables.CLOSED_LOTS;
           String net = "(t.Profit+t.Commission+t.Storage+t.Fee)";
           var parts = Mt5SnapshotDatabase.partitions(conn, "deals");
           if (parts.isEmpty()) throw new SQLException("Missing deal history");
@@ -126,16 +126,9 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
                         + "*"
                         + fx
                         + ") pnlUsd,"
-                        + " SUM(IF("
-                        + fx
-                        + " IS NULL,1,0)) unpriced,SUM("
-                        + net
-                        + ">0) wins,"
-                        + " SUM("
-                        + lots
-                        + "*t.ContractSize*t.Price*NULLIF(t.RateProfit,0)*"
-                        + fx
-                        + ") tradeVolumeUsd"
+                        + " COUNT(*)-COUNT(" + net + "*" + fx + ") unpriced,"
+                        + Mt5Tables.completeSum(net + ">0") + " wins,"
+                        + Mt5Tables.completeSum(lots + "*" + Mt5Tables.USD_PER_LOT) + " tradeVolumeUsd"
                         + base
                         + product
                         + " AND t.Action IN (0,1) AND t.Entry IN (1,2,3) GROUP BY 1,2,3",
@@ -163,9 +156,9 @@ public record LiveCountryReport(Mt5SnapshotDatabase db, DataMode mode, LiveBalan
                   "SELECT "
                       + COUNTRY
                       + " country,t.Symbol symbol,SUM(IF(t.Action=0,1,-1)*CAST(t.VolumeExt AS"
-                      + " DECIMAL(24)))/100000000 netLots,-SUM((t.Profit+t.Storage)*"
-                      + fx
-                      + ") floatingUsd FROM mt5_positions t "
+                      + " DECIMAL(24)))/100000000 netLots,"
+                      + Mt5Tables.completeSum("-(t.Profit+t.Storage)*" + fx)
+                      + " floatingUsd FROM mt5_positions t "
                       + Mt5Tables.GROUPS
                       + " WHERE t.Action IN (0,1) "
                       + scope

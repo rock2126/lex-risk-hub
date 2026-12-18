@@ -1,4 +1,4 @@
-import { grouped } from "./liveDealer";
+import { completeTotal, grouped } from "./liveDealer";
 import { dailyPanels } from "./dailyPanels";
 import { panel, series } from "./liveLedgerPanels";
 import {
@@ -19,18 +19,19 @@ export function currencySection({
 }): LedgerSection {
   const { currencies, symbolExposure } = data;
   const { table, kpi } = view;
+  const net = completeTotal(currencies, "netUsd");
   return [
     kpi("汇总", [
       ["货币数", currencies.length],
       [
         "净敞口 USD",
-        currencies.reduce((sum, r) => sum + Number(r.netUsd ?? 0), 0),
+        net,
       ],
       [
         "总敞口 USD",
-        currencies.reduce((sum, r) => sum + Math.abs(Number(r.netUsd ?? 0)), 0),
+        net == null ? null : currencies.reduce((sum, r) => sum + Math.abs(Number(r.netUsd)), 0),
       ],
-      ["最大敞口币种", view.ranked(currencies, "netUsd")[0]?.asset ?? "—"],
+      ["最大敞口币种", net == null ? "—" : view.ranked(currencies, "netUsd")[0]?.asset ?? "—"],
     ]),
     panel(
       "chart",
@@ -55,6 +56,7 @@ export function dailySection({ data }: LedgerSectionProps): LedgerSection {
     [...data.days].reverse(),
     !data.ready.fills && !data.ready.cash,
     data.ready.fills && data.ready.cash,
+    "realised",
   );
 }
 export function eodSection({ data, view }: LedgerSectionProps): LedgerSection {

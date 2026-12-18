@@ -1,15 +1,15 @@
 package com.mt5.lex.risk.source;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 final class ManagerApiAdapter implements SourceAdapter {
-  record Config(long id, String endpoint, String token, String server, ZoneId zone) {}
+  record Config(long id, String endpoint, String token, String server, ZoneId zone, long revision) {}
 
   private final Config config;
   private final ManagerApiClient client;
@@ -27,6 +27,8 @@ final class ManagerApiAdapter implements SourceAdapter {
 
   public boolean configured() { return true; }
 
+  public boolean readyFor(long revision) { return config.revision() == revision; }
+
   public Snapshot read(Instant through, Instant previous) {
     String path = "/api/v1/query/source-snapshot";
     Instant end = through;
@@ -38,12 +40,16 @@ final class ManagerApiAdapter implements SourceAdapter {
             ? Instant.parse(cursor.path("managerDealThrough").asText()) : previous;
         end = through.isBefore(boundary.plus(Duration.ofHours(12))) ? through : boundary.plus(Duration.ofHours(12));
         path += "?from_time=" + wallSeconds(boundary.minusSeconds(2)) + "&to_time=" + wallSeconds(end);
-      } catch (java.io.IOException invalid) {
+      } catch (tools.jackson.core.JacksonException invalid) {
         throw new IllegalStateException("Invalid Manager collection cursor", invalid);
       }
     }
     var result = client.get(config.endpoint(), config.token(), path).required("result");
     var snapshot = snapshot(result);
+    // A stale cached baseline must not advance the deal window or overwrite newer holdings.
+    if (snapshot.asOf().isBefore(through.minusSeconds(60))
+        || snapshot.asOf().isAfter(Instant.now().plusSeconds(60)))
+      throw new IllegalStateException("Manager snapshot clock out of range");
     snapshot.cursor().put("managerDealThrough", end.toString());
     return new Snapshot(snapshot.items(), snapshot.events(), snapshot.cursor(), snapshot.asOf(),
         end.isBefore(through), true);
@@ -60,11 +66,20 @@ final class ManagerApiAdapter implements SourceAdapter {
     var groups = index(result.path("groups"), "group");
     var users = index(result.path("users"), "login");
     var symbols = index(result.path("symbols"), "symbol");
+    var accounts = index(result.path("accounts"), "login");
+    index(result.path("positions"), "position");
+    index(result.path("orders"), "order");
+    index(result.path("deals"), "deal");
+    if (!users.keySet().equals(accounts.keySet()))
+      throw new IllegalArgumentException("Incomplete Manager account collection");
     var items = new ArrayList<Item>();
     var events = new ArrayList<ObjectNode>();
     for (var account : result.path("accounts")) {
       String login = id(account, "login");
       var e = base(users, groups, login, "account", "account:" + login, at);
+      var user = users.get(login);
+      if (user.path("country").isTextual()) e.put("country", user.path("country").asText());
+      if (account.hasNonNull("floating")) e.put("floating", number(account, "floating"));
       for (var field : Map.of("balance", "balance", "equity", "equity", "credit", "credit",
           "profit", "profit", "margin", "margin", "margin_level", "marginLevel").entrySet())
         e.put(field.getValue(), number(account, field.getKey()));
@@ -83,6 +98,9 @@ final class ManagerApiAdapter implements SourceAdapter {
           .put("priceSL", number(position, "price_sl")).put("priceTP", number(position, "price_tp"));
       long opened = position.path("time_create_msc").asLong(position.path("time_create").asLong() * 1000);
       if (opened > 0) e.put("openTimeUtc", utc(opened).toString());
+      if (e.path("lots").decimalValue().signum() <= 0)
+        throw new IllegalArgumentException("Invalid position volume");
+      Mt5Amounts.position(e);
       items.add(new Item("position", login + ":" + ticket, login, e.path("symbol").asText(), e));
     }
     for (var order : result.path("orders")) {
@@ -100,7 +118,8 @@ final class ManagerApiAdapter implements SourceAdapter {
       items.add(new Item("pending", ticket, login, e.path("symbol").asText(), e));
     }
     for (var deal : result.path("deals")) {
-      int action = Integer.parseInt(deal.path("action").asText("0"));
+      int action = Integer.parseInt(deal.path("action").asText());
+      if (action < 0) throw new IllegalArgumentException("Invalid deal action");
       if (action > 2) continue;
       String login = id(deal, "login"), ticket = id(deal, "deal");
       long time = deal.path("time_msc").asLong(deal.path("time").asLong() * 1000);
@@ -110,14 +129,20 @@ final class ManagerApiAdapter implements SourceAdapter {
             .put("amount", number(deal, "profit")));
         continue;
       }
-      int entry = Integer.parseInt(deal.path("entry").asText("0"));
+      int entry = Integer.parseInt(deal.path("entry").asText());
       if (entry < 0 || entry > 3) throw new IllegalArgumentException("Invalid deal entry");
       BigDecimal volume = number(deal, "volume_lots");
       if (volume.signum() == 0) volume = number(deal, "volume_ext").movePointLeft(8);
+      BigDecimal closed = number(deal, "volume_closed_lots");
+      if (closed.signum() == 0) closed = number(deal, "volume_closed_ext").movePointLeft(8);
+      if (volume.signum() <= 0 || entry == 2 && (closed.signum() <= 0 || closed.compareTo(volume) > 0))
+        throw new IllegalArgumentException("Invalid deal volume");
       var e = trade(deal, users, groups, symbols, login, entry == 0 ? "open" : "close", ticket, utc(time))
           .put("eventId", "deal:" + ticket).put("positionId", id(deal, "position_id"))
           .put("side", (action == 0) == (entry == 0) ? "buy" : "sell")
-          .put("lots", entry == 2 ? number(deal, "volume_closed_lots") : volume)
+          .put("executionSide", action == 0 ? "buy" : "sell")
+          .put("priceSL", number(deal, "price_sl")).put("priceTP", number(deal, "price_tp"))
+          .put("lots", entry == 2 ? closed : volume)
           .put("profit", number(deal, "profit")).put("commission", number(deal, "commission"))
           .put("swap", number(deal, "storage")).put("fee", number(deal, "fee"));
       e.put(entry == 0 ? "priceOpen" : "priceClose", number(deal, "price"));
@@ -129,13 +154,15 @@ final class ManagerApiAdapter implements SourceAdapter {
         case 6 -> "StopOut";
         default -> deal.path("reason").asText();
       });
-      if (e.path("lots").decimalValue().signum() > 0) events.add(e);
-      if (entry == 2 && volume.compareTo(number(deal, "volume_closed_lots")) > 0) {
+      Mt5Amounts.notional(e, entry == 0 ? "priceOpen" : "priceClose");
+      events.add(e);
+      if (entry == 2 && volume.compareTo(closed) > 0) {
         var opening = e.deepCopy().put("eventId", "deal:" + ticket + ":in").put("kind", "open")
             .put("side", action == 0 ? "buy" : "sell")
-            .put("lots", volume.subtract(number(deal, "volume_closed_lots")))
+            .put("lots", volume.subtract(closed))
             .put("priceOpen", number(deal, "price"));
         opening.remove(List.of("profit", "commission", "swap", "fee", "priceClose"));
+        Mt5Amounts.notional(opening, "priceOpen");
         events.add(opening);
       }
     }
@@ -190,7 +217,7 @@ final class ManagerApiAdapter implements SourceAdapter {
   private static Map<String, JsonNode> index(JsonNode rows, String field) {
     var result = new LinkedHashMap<String, JsonNode>();
     for (var row : rows) {
-      String key = row.path(field).asText();
+      String key = row.path(field).asText("");
       if (key.isBlank() || result.put(key, row) != null)
         throw new IllegalArgumentException("Invalid or duplicate Manager identity");
     }
@@ -213,6 +240,7 @@ final class ManagerApiAdapter implements SourceAdapter {
 
   private static BigDecimal lots(JsonNode row, String extended, String standard) {
     var raw = number(row, extended);
+    if (raw.signum() < 0) throw new IllegalArgumentException("Invalid extended volume");
     return raw.signum() > 0 ? raw.movePointLeft(8) : number(row, standard).movePointLeft(4);
   }
 

@@ -5,7 +5,9 @@ import { t } from "../i18n/locale";
 import { positionFields } from "./analytics/reportNumbers";
 import { eodColumns } from "./analytics/endOfDayCells";
 import SectionView from "../components/ReportSection";
-import { Empty, Tag } from "antd";
+import { Button, Empty, Modal, Space, Tag } from "antd";
+import { useState } from "react";
+import TradeAnalysis from "./TradeAnalysis";
 import { useResource } from "../api/client";
 import type { Section } from "../api/types";
 import { Failure } from "../components/Results";
@@ -48,6 +50,7 @@ export default function Reports({
   editRouting: boolean;
 }) {
   const catalog = useResource<Section[]>("/reports");
+  const [showAnalysis, setShowAnalysis] = useState(false);
   const list = (catalog.data || []).filter((s) => s.dataset === dataset);
   const section =
     dataset === "hub-abadmin"
@@ -78,8 +81,24 @@ export default function Reports({
     <>
       <div className="heading">
         <TradingPageTitle route={dataset} />
-        <Tag>{t("Demo 快照")}</Tag>
+        <Space wrap>
+          <Tag>{t("Demo 快照")}</Tag>
+          {section === "positions" && (
+            <Button onClick={() => setShowAnalysis(true)}>{t("交易统计")}</Button>
+          )}
+        </Space>
       </div>
+      {showAnalysis && (
+        <Modal
+          open
+          width={1120}
+          title={t("交易统计")}
+          footer={null}
+          onCancel={() => setShowAnalysis(false)}
+        >
+          <TradeAnalysis open={dataset === "hub-open"} />
+        </Modal>
+      )}
       <Failure error={catalog.error} retry={catalog.reload} />
       {active ? (
         <div className={dataset === "hub-eodpos" ? "eod-workspace" : "panel"}>

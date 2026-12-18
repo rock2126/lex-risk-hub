@@ -6,7 +6,6 @@ import type { Overview, RuleSchema } from "../api/types";
 import { queues } from "../catalog";
 import { Failure } from "../components/Results";
 import { t } from "../i18n/locale";
-import "./dashboard.css";
 
 const Chart = lazy(() => import("./DashboardCharts"));
 const statusColors: Record<string, string> = {
@@ -48,10 +47,10 @@ export default function Dashboard({
   useEffect(() => {
     if (!policy?.refreshSec) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) resource.reload();
+      if (!document.hidden) resource.refreshIfIdle();
     }, policy.refreshSec * 1000);
     return () => clearInterval(timer);
-  }, [policy?.refreshSec, resource.reload]);
+  }, [policy?.refreshSec, resource.refreshIfIdle]);
   const schema = useResource<RuleSchema[]>("/rules/schemas");
   const data = resource.data;
   const dates = draft ?? data?.period ?? { from: "", to: "" };

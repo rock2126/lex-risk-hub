@@ -72,7 +72,11 @@ export default function Alerts({
     !linkClosed && link.get("view") === "detail"
       ? list.data?.rows.find((row) => String(row.id) === link.get("alertId"))
       : undefined;
-  const selected = picked ?? linked;
+  // Editing a deep link must keep the version originally seen by the reviewer.
+  useEffect(() => {
+    if (linked && !picked) setPicked(linked);
+  }, [linked, picked]);
+  const selected = picked;
   function closeDetails() {
     setPicked(undefined);
     setLinkClosed(true);
@@ -91,10 +95,10 @@ export default function Alerts({
     try {
       await saveAlertDecision(row, decision);
       message.success(queues[decision]);
-      list.reload();
+      list.invalidate();
     } catch (error) {
       message.error(messageOf(error));
-      list.reload();
+      list.invalidate();
     } finally {
       setSaving((current) => {
         const next = { ...current };
@@ -170,7 +174,7 @@ export default function Alerts({
                     );
                     message.success(t("已标记 ") + r.updated + t(" 条"));
                     setPage(1);
-                    list.reload();
+                    list.invalidate();
                   } catch (e) {
                     message.error(messageOf(e));
                   }
@@ -348,9 +352,10 @@ export default function Alerts({
           editable={editable}
           schema={orderedSchemas?.find((s) => s.type === selected.ruleType)}
           close={closeDetails}
+          conflict={list.invalidate}
           saved={() => {
             closeDetails();
-            list.reload();
+            list.invalidate();
           }}
         />
       )}

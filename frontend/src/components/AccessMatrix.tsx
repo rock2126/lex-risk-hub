@@ -1,5 +1,6 @@
 import { Button, Checkbox, Space, Tag } from "antd";
 import { t } from "../i18n/locale";
+import type { Session } from "../pages/Login";
 
 export interface MenuOption {
   key: string;
@@ -15,14 +16,16 @@ export interface PermissionOption {
 }
 
 export default function AccessMatrix({
-  menuOptions,
-  permissionOptions,
+  session,
+  menuOptions: allMenus,
+  permissionOptions: allPermissions,
   menus,
   grants,
   disabled,
   maxHeight = 280,
   onChange,
 }: {
+  session: Session;
   menuOptions: MenuOption[];
   permissionOptions: PermissionOption[];
   menus: string[];
@@ -31,6 +34,10 @@ export default function AccessMatrix({
   maxHeight?: number;
   onChange: (next: { menus: string[]; grants: string[] }) => void;
 }) {
+  const permissionOptions = allPermissions.filter((p) => session.permissions.includes(p.key));
+  const menuOptions = allMenus
+    .filter((m) => session.editable || session.menus?.includes(m.key))
+    .map((m) => ({ ...m, writePermissions: m.writePermissions.filter((p) => session.permissions.includes(p)) }));
   const menuSet = new Set(menus);
   const grantSet = new Set(grants);
 

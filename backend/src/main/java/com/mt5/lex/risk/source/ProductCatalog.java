@@ -19,7 +19,7 @@ public class ProductCatalog {
   private final Mt5SnapshotDatabase mt5;
   private final Mt5SymbolDirectory paths;
 
-  private record CachedProducts(Optional<List<Product>> products, Instant expires) {}
+  private record CachedProducts(Optional<List<Product>> products, long revision, Instant expires) {}
 
   private final Map<Long, CachedProducts> categoryCache = new ConcurrentHashMap<>();
 
@@ -44,6 +44,7 @@ public class ProductCatalog {
   @GetMapping("/api/reports/products/{source}/directory")
   public Catalog read(@PathVariable long source) {
     mode.requireSource(source);
+    if (source == 103) mt5.catalogRevision();
     String intake =
         jdbc.queryForObject("SELECT intake FROM risk_source WHERE id=?", String.class, source);
     return read(source, mode.name(), intake);
@@ -53,10 +54,11 @@ public class ProductCatalog {
   // refresh native paths during intake, so engine batches never open an external catalog
   // connection.
   public Optional<List<Product>> categoryProducts(
-      long source, String workspace, String intake, boolean engine) {
-    boolean nativeCatalog = source == 103 && mt5.configured();
+      long source, String workspace, String intake, long revision, boolean engine) {
+    boolean nativeCatalog = source == 103 && mt5.readyFor(revision);
     CachedProducts cached = categoryCache.get(source);
-    if (cached != null && Instant.now().isBefore(cached.expires()) && (engine || nativeCatalog))
+    if (cached != null && cached.revision() == revision && Instant.now().isBefore(cached.expires())
+        && (engine || nativeCatalog))
       return cached.products();
     if (nativeCatalog && engine) {
       var directory = paths.paths();
@@ -75,7 +77,7 @@ public class ProductCatalog {
       // A disconnected broker must not hide the reachable product directories in this workspace.
       available = Optional.empty();
     }
-    categoryCache.put(source, new CachedProducts(available, Instant.now().plusSeconds(30)));
+    categoryCache.put(source, new CachedProducts(available, revision, Instant.now().plusSeconds(30)));
     return available;
   }
 
@@ -102,12 +104,13 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                       rs.getBigDecimal(5),
                       rs.getString(6)),
               String.valueOf(source)));
-    if (source == 103 && mt5.configured())
+    if (source == 103 && mt5.configured()) {
+      long revision = mt5.revision();
       return new Catalog(
           "catalog",
           mt5.read(
               conn -> {
-                paths.refresh(conn);
+                paths.refresh(conn, revision);
                 var directory = paths.paths();
                 return TradingDatabase.rows(
                         conn,
@@ -123,6 +126,10 @@ FROM report_row WHERE dataset='products' AND section_name=? ORDER BY id
                         })
                     .toList();
               }));
+    }
+    if ("mt5-quotes".equals(intake)
+        && source != NativeQuotes.SOURCE && source != NativeQuotes.REFERENCE)
+      return new Catalog("native", List.of());
     if ("mt5-quotes".equals(intake))
       return new Catalog(
           "native",

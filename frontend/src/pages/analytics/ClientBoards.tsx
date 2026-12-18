@@ -1,5 +1,6 @@
 import { Button } from "antd";
 import { dataMode } from "../../api/mode";
+import { downloadCsv } from "../../api/csv";
 import { t } from "../../i18n/locale";
 import { reportNumber } from "./reportNumbers";
 import type { ReportPanel } from "../../components/ReportLayout";
@@ -41,28 +42,11 @@ function columnLabel(key: keyof ClientRow, label: string) {
 }
 
 export function exportClients(rows: ClientRow[], filename: string) {
-  const quote = (v: string | number | null) =>
-    '"' + String(v ?? "").replaceAll('"', '""') + '"';
-  const lines = [
-    ["#", ...columns.map(([key, label]) => columnLabel(key, label))]
-      .map(quote)
-      .join(","),
-  ];
-  rows.forEach((row, index) =>
-    lines.push(
-      [index + 1, ...columns.map(([key]) => row[key])].map(quote).join(","),
-    ),
+  downloadCsv(
+    filename,
+    ["#", ...columns.map(([key, label]) => columnLabel(key, label))],
+    rows.map((row, index) => [index + 1, ...columns.map(([key]) => row[key])]),
   );
-  const url = URL.createObjectURL(
-    new Blob(["\ufeff" + lines.join("\r\n")], {
-      type: "text/csv;charset=utf-8",
-    }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename + ".csv";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function clientBoard(

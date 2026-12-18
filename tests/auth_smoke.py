@@ -40,10 +40,12 @@ def run(base):
 
     viewer.request("/dashboard?mode=live", expected=401)
     admin.request(
-        "/users", "POST", dict(username=username, password=first, role="VIEWER")
+        "/users", "POST", dict(username=username, password=first, role="GUEST")
     )
     record = account()
-    assert set(record) == {"id", "username", "role", "enabled", "revision"}
+    assert set(record) == {"id", "username", "role", "enabled", "revision", "customAccess", "grants", "menus"}
+    assert not record["customAccess"] and "dashboard" in record["menus"]
+    assert all(g.endswith("_READ") for g in record["grants"])
     viewer.login(username, first)
     viewer.request("/dashboard?mode=live")
     viewer.request("/users?mode=demo", expected=403)
@@ -84,7 +86,7 @@ def run(base):
         assert b"event:alert" not in stream.read()
     viewer.request("/dashboard?mode=live", expected=401)
     reject_login(second)
-    set_access("VIEWER", True)
+    set_access("GUEST", True)
     viewer.login(username, second)
     user = account()
     admin.request(
@@ -97,7 +99,7 @@ def run(base):
     viewer.login(username, third)
     viewer.request("/session/logout", "POST", expected=200)
     viewer.request("/session", expected=401)
-    set_access("VIEWER", False)
+    set_access("GUEST", False)
     role_key = "AUDITOR_" + secrets.token_hex(4).upper()
     role = dict(key=role_key, label="Audit reviewer", grants=["AUDIT_READ"])
     admin.request("/roles", "POST", dict(role, grants=["RULE_WRITE"]), expected=400)
@@ -130,9 +132,35 @@ def run(base):
     viewer.request("/audit", expected=403)
     viewer.request("/rules", "POST", {}, expected=403)
     admin.request(url, "PUT", dict(role, revision=1), expected=409)
-    set_access("VIEWER", False)
+    set_access("GUEST", False)
     admin.request(url + "?revision=2", "DELETE")
     assert all(r["key"] != role_key for r in admin.request("/roles"))
+    for reserved in ("READ", "WRITE", "VIEWER"):
+        admin.request("/roles", "POST", dict(role, key=reserved), expected=400)
+    # Delegation is limited by both existing privileges and the proposed replacement.
+    delegated = dict(role, grants=["USER_READ", "USER_WRITE", "ROLE_READ", "ROLE_WRITE"])
+    admin.request("/roles", "POST", delegated)
+    set_access(role_key, True)
+    viewer.request("/session", expected=401)
+    viewer.login(username, third)
+    viewer.request(url, "PUT", dict(role, revision=1), expected=403)
+    viewer.request("/roles", "POST", dict(role, key=role_key + "_NEW"), expected=403)
+    child = dict(username=username + "-child", password=first, role="GUEST")
+    viewer.request("/users", "POST", child, expected=403)
+    viewer.request("/users", "POST", dict(child, customAccess=True, menus=["audit"]), expected=403)
+    viewer.request("/users", "POST", dict(child, customAccess=True, menus=["users"]))
+    child_user = next(u for u in viewer.request("/users") if u["username"] == child["username"])
+    assert child_user["grants"] == ["USER_READ"] and child_user["menus"] == ["users"]
+    child_path = f"/users/{child_user['id']}"
+    viewer.request(child_path + "/company-access", expected=403)
+    admin.request(child_path + "/access", "PUT", dict(enabled=True, role="GUEST",
+                  revision=child_user["revision"]))
+    viewer.request(child_path + "/password", "PUT", dict(password=second,
+                   revision=child_user["revision"] + 1), expected=403)
+    viewer.request(child_path + "/access", "PUT", dict(enabled=False, role=role_key,
+                   revision=child_user["revision"] + 1), expected=403)
+    set_access("GUEST", False)
+    admin.request(url + "?revision=1", "DELETE")
     print(
         "Passed: custom role grants, direct API and SSE denial, role revocation, profile edit, optimistic locking"
     )
