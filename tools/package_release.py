@@ -10,6 +10,7 @@ INCLUDE = (
     "Makefile",
     "docker-compose.yaml",
     "README.md",
+    "LICENSE",
     "docs/screenshots/alerts.png",
     "docs/screenshots/ab-reconciliation.png",
     ".env.example",
