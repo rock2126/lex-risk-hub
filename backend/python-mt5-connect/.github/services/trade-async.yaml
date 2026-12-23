@@ -1,6 +1,3 @@
-# mt5-trade-async - 批量平仓，跟随开平仓
-# 直连模式，5-10连接池
-
 replicaCount: 2
 
 grpcRoute:

@@ -8,8 +8,8 @@ on:
         default: 'microservices'
         type: choice
         options:
-          - microservices  # Deploy all microservices
-          - single         # Deploy a single microservice
+          - microservices
+          - single
       service:
         description: 'Service to deploy (only for single mode)'
         required: false
@@ -47,7 +47,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ========== 准备阶段：确定要部署的服务列表 ==========
   prepare:
     name: Prepare Deployment
     runs-on: decodeex-action-runner
@@ -69,7 +68,6 @@ jobs:
             echo 'services=["trade","balance","common","cache","notice","notice-config","quotes-kline","trade-async","admin","monitoring","config","reports"]' >> $GITHUB_OUTPUT
           fi
 
-  # ========== 构建阶段：Docker 镜像构建 ==========
   build:
     name: Build Image
     runs-on: decodeex-action-runner
@@ -92,7 +90,6 @@ jobs:
           CONTEXT_PATH: .
           NO_CACHE: ${{ github.event.inputs.no_cache == 'true' }}
 
-  # ========== 部署阶段：微服务并行部署 ==========
   deploy:
     name: Deploy ${{ matrix.service }}
     runs-on: decodeex-action-runner
@@ -132,7 +129,6 @@ jobs:
             echo "  Branch config : $config_file"
             echo "  Service config: $service_config"
 
-            # 非 main 环境：强制单副本 + 清空 tolerations / affinity / resources
             dev_args=()
             if [[ "$GITHUB_REF_NAME" != "main" ]]; then
               dev_args=(

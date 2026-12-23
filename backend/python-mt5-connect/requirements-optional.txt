@@ -1,24 +1,5 @@
-# MT5 Manager Server - 可选依赖
-
-# ==================== WebSocket 推送 ====================
-# 启用 WebSocket 实时推送功能
 websockets>=16.0
 
-# ==================== 消息队列推送 ====================
-# RabbitMQ 支持
 pika>=1.3.0
 
-# Kafka 支持  
 kafka-python>=2.0.2
-
-# ==================== 说明 ====================
-# 核心依赖（必须）已在主 requirements.txt 中
-# 此文件仅包含可选功能的依赖
-
-# 安装方法:
-# pip install -r requirements-optional.txt
-
-# 或按需安装:
-# pip install websockets  # WebSocket 推送
-# pip install pika        # RabbitMQ 推送
-# pip install kafka-python  # Kafka 推送

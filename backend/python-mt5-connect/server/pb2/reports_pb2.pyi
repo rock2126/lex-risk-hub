@@ -15,18 +15,22 @@ class GetAccountSummaryRequest(_message.Message):
 class GetAccountSummaryResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("total_accounts", "total_balance", "total_equity", "total_profit", "active_positions")
+        __slots__ = ("total_accounts", "total_balance", "total_equity", "total_profit", "active_positions", "total_margin", "total_free_margin")
         TOTAL_ACCOUNTS_FIELD_NUMBER: _ClassVar[int]
         TOTAL_BALANCE_FIELD_NUMBER: _ClassVar[int]
         TOTAL_EQUITY_FIELD_NUMBER: _ClassVar[int]
         TOTAL_PROFIT_FIELD_NUMBER: _ClassVar[int]
         ACTIVE_POSITIONS_FIELD_NUMBER: _ClassVar[int]
+        TOTAL_MARGIN_FIELD_NUMBER: _ClassVar[int]
+        TOTAL_FREE_MARGIN_FIELD_NUMBER: _ClassVar[int]
         total_accounts: int
         total_balance: float
         total_equity: float
         total_profit: float
         active_positions: int
-        def __init__(self, total_accounts: _Optional[int] = ..., total_balance: _Optional[float] = ..., total_equity: _Optional[float] = ..., total_profit: _Optional[float] = ..., active_positions: _Optional[int] = ...) -> None: ...
+        total_margin: float
+        total_free_margin: float
+        def __init__(self, total_accounts: _Optional[int] = ..., total_balance: _Optional[float] = ..., total_equity: _Optional[float] = ..., total_profit: _Optional[float] = ..., active_positions: _Optional[int] = ..., total_margin: _Optional[float] = ..., total_free_margin: _Optional[float] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -78,20 +82,24 @@ class GetDailyReportRequest(_message.Message):
 class GetDailyReportResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("date", "total_deposit", "total_withdrawal", "total_profit", "total_orders", "total_deals")
+        __slots__ = ("date", "total_deposit", "total_withdrawal", "total_profit", "total_orders", "total_deals", "new_accounts", "total_volume")
         DATE_FIELD_NUMBER: _ClassVar[int]
         TOTAL_DEPOSIT_FIELD_NUMBER: _ClassVar[int]
         TOTAL_WITHDRAWAL_FIELD_NUMBER: _ClassVar[int]
         TOTAL_PROFIT_FIELD_NUMBER: _ClassVar[int]
         TOTAL_ORDERS_FIELD_NUMBER: _ClassVar[int]
         TOTAL_DEALS_FIELD_NUMBER: _ClassVar[int]
+        NEW_ACCOUNTS_FIELD_NUMBER: _ClassVar[int]
+        TOTAL_VOLUME_FIELD_NUMBER: _ClassVar[int]
         date: int
         total_deposit: float
         total_withdrawal: float
         total_profit: float
         total_orders: int
         total_deals: int
-        def __init__(self, date: _Optional[int] = ..., total_deposit: _Optional[float] = ..., total_withdrawal: _Optional[float] = ..., total_profit: _Optional[float] = ..., total_orders: _Optional[int] = ..., total_deals: _Optional[int] = ...) -> None: ...
+        new_accounts: int
+        total_volume: float
+        def __init__(self, date: _Optional[int] = ..., total_deposit: _Optional[float] = ..., total_withdrawal: _Optional[float] = ..., total_profit: _Optional[float] = ..., total_orders: _Optional[int] = ..., total_deals: _Optional[int] = ..., new_accounts: _Optional[int] = ..., total_volume: _Optional[float] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]

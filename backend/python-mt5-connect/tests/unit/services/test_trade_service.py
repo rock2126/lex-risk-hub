@@ -1,14 +1,4 @@
 # -*- coding: utf-8 -*-
-"""TradeService 单元测试
-
-测试交易服务的功能:
-- DealerSink 异步回调处理
-- SendOrder 下单
-- ClosePosition 平仓
-- DeleteOrder 删除订单
-- RequestConfirm 确认请求
-- RequestSend 发送请求
-"""
 import os
 import sys
 import pytest
@@ -16,15 +6,12 @@ import threading
 import time
 from unittest.mock import Mock, MagicMock, patch, PropertyMock
 
-# 添加 server 目录到路径
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../..', 'server'))
 
 
 class TestDealerSink:
-    """DealerSink 异步回调处理器测试"""
     
     def test_dealer_sink_init(self):
-        """测试 DealerSink 初始化"""
         with patch('services.trade_service.MT5ConnectionPool'):
             from services.trade_service import DealerSink
             
@@ -39,7 +26,6 @@ class TestDealerSink:
             assert isinstance(sink._internal, threading.Event)
     
     def test_on_dealer_result_success(self):
-        """测试成功的 Dealer 结果回调"""
         from services.trade_service import DealerSink, GOOD_RET_CODES
         
         sink = DealerSink()
@@ -56,14 +42,13 @@ class TestDealerSink:
         assert sink.exception is None
     
     def test_on_dealer_result_failure(self):
-        """测试失败的 Dealer 结果回调"""
         with patch('services.trade_service.get_mt5_retcode_desc', return_value="Trade rejected"):
             from services.trade_service import DealerSink, GOOD_RET_CODES
             
             sink = DealerSink()
             
             mock_result = Mock()
-            mock_result.Retcode = 10006  # 失败的返回码
+            mock_result.Retcode = 10006
             mock_result.Price = 0.0
             
             sink.OnDealerResult(mock_result)
@@ -74,11 +59,10 @@ class TestDealerSink:
             assert "10006" in str(sink.exception)
     
     def test_on_dealer_answer(self):
-        """测试 Dealer 回答回调"""
         from services.trade_service import DealerSink
         
         sink = DealerSink()
-        sink._internal.set()  # 模拟 OnDealerResult 已完成
+        sink._internal.set()
         
         mock_request = Mock()
         mock_request.Order = 12345
@@ -91,12 +75,10 @@ class TestDealerSink:
         assert sink.event.is_set()
     
     def test_on_dealer_answer_timeout(self):
-        """测试 Dealer 回答内部超时"""
         from services.trade_service import DealerSink
         
-        # 使用较短的超时进行测试
         sink = DealerSink()
-        sink.INTERNAL_TIMEOUT = 0.1  # 100ms
+        sink.INTERNAL_TIMEOUT = 0.1
         
         mock_request = Mock()
         mock_request.Order = 12345
@@ -108,7 +90,6 @@ class TestDealerSink:
         assert "Internal timeout" in str(sink.exception)
     
     def test_wait_success(self):
-        """测试等待成功"""
         from services.trade_service import DealerSink
         
         sink = DealerSink()
@@ -119,7 +100,6 @@ class TestDealerSink:
         assert result is True
     
     def test_wait_timeout(self):
-        """测试等待超时"""
         from services.trade_service import DealerSink
         
         sink = DealerSink()
@@ -130,10 +110,8 @@ class TestDealerSink:
 
 
 class TestTradeServiceInit:
-    """TradeService 初始化测试"""
     
     def test_init_with_pool(self):
-        """测试使用连接池初始化"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.BaseService.__init__'):
                 from services.trade_service import TradeService
@@ -157,15 +135,12 @@ class TestTradeServiceInit:
 
 
 class TestTradeServiceErrorResponses:
-    """TradeService 错误响应测试"""
     
     def setup_method(self):
-        """测试前设置"""
         self.mock_pool = Mock()
         self.mock_pool.stats.return_value = {}
     
     def test_timeout_error_response_send_order(self):
-        """测试 SendOrder 超时错误响应"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService
@@ -173,12 +148,10 @@ class TestTradeServiceErrorResponses:
                 service = TradeService(self.mock_pool)
                 response = service._timeout_error_response("SendOrder", "Pool timeout")
                 
-                # ERROR_TIMEOUT = 9
                 assert response.ret_code == 9
                 assert "连接池超时" in response.ret_msg
     
     def test_timeout_error_response_close_position(self):
-        """测试 ClosePosition 超时错误响应"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService
@@ -186,11 +159,9 @@ class TestTradeServiceErrorResponses:
                 service = TradeService(self.mock_pool)
                 response = service._timeout_error_response("ClosePosition", "Pool timeout")
                 
-                # ERROR_TIMEOUT = 9
                 assert response.ret_code == 9
     
     def test_unknown_error_response_send_order(self):
-        """测试 SendOrder 未知错误响应"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService
@@ -199,7 +170,6 @@ class TestTradeServiceErrorResponses:
                 service = TradeService(self.mock_pool)
                 response = service._unknown_error_response("SendOrder", "System error")
                 
-                # 验证使用 ERROR_GENERIC 值 (2)
                 assert response.ret_code == ERROR_GENERIC
                 assert "系统异常" in response.ret_msg
 
@@ -232,20 +202,16 @@ def test_trade_volume_does_not_truncate_float(operation, lots, expected):
 
 
 class TestSendOrder:
-    """SendOrder 方法测试"""
     
     def setup_method(self):
-        """测试前设置"""
         self.mock_pool = Mock()
         self.mock_pool.stats.return_value = {}
     
     def test_send_order_invalid_params_no_login(self):
-        """测试缺少 login 参数"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService, ERROR_INVALID_PARAM
                 
-                # Mock connection pool context manager
                 mock_conn = Mock()
                 self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 self.mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
@@ -264,12 +230,10 @@ class TestSendOrder:
                 assert "Login" in response.ret_msg or "login" in response.ret_msg.lower()
     
     def test_send_order_invalid_params_no_symbol(self):
-        """测试缺少 symbol 参数"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService, ERROR_INVALID_PARAM
                 
-                # Mock connection pool context manager
                 mock_conn = Mock()
                 self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 self.mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
@@ -288,12 +252,10 @@ class TestSendOrder:
                 assert "Symbol" in response.ret_msg
     
     def test_send_order_invalid_params_zero_volume(self):
-        """测试 volume 为零"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService, ERROR_INVALID_PARAM
                 
-                # Mock connection pool context manager
                 mock_conn = Mock()
                 self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 self.mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
@@ -312,13 +274,11 @@ class TestSendOrder:
                 assert "Volume" in response.ret_msg
     
     def test_send_order_invalid_order_type(self):
-        """测试无效的订单类型"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 with patch('services.trade_service.resolve_order_type', side_effect=ValueError("Unknown order type")):
                     from services.trade_service import TradeService, ERROR_INVALID_PARAM
                     
-                    # Mock connection pool context manager
                     mock_conn = Mock()
                     self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                     self.mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
@@ -344,10 +304,8 @@ class TestSendOrder:
 
 
 class TestClosePosition:
-    """ClosePosition 方法测试"""
     
     def test_close_position_invalid_params(self):
-        """测试无效参数"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService, ERROR_INVALID_PARAM
@@ -355,7 +313,6 @@ class TestClosePosition:
                 mock_pool = Mock()
                 mock_pool.stats.return_value = {}
                 
-                # Mock connection pool context manager
                 mock_conn = Mock()
                 mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
@@ -374,10 +331,8 @@ class TestClosePosition:
 
 
 class TestDeleteOrder:
-    """DeleteOrder 方法测试"""
     
     def test_delete_order_invalid_params(self):
-        """测试无效参数"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService
@@ -393,19 +348,16 @@ class TestDeleteOrder:
                 
                 request = Mock()
                 request.login = 0
-                request.order_id = 0  # Invalid order_id (should be > 0)
+                request.order_id = 0
                 
                 response = service.DeleteOrder(request, Mock())
                 
-                # ERROR_INVALID_PARAM = 3
                 assert response.ret_code == 3
 
 
 class TestRequestConfirm:
-    """RequestConfirm 方法测试"""
     
     def test_request_confirm_invalid_params(self):
-        """测试无效参数"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService, ERROR_INVALID_PARAM
@@ -413,7 +365,6 @@ class TestRequestConfirm:
                 mock_pool = Mock()
                 mock_pool.stats.return_value = {}
                 
-                # Mock connection pool context manager
                 mock_conn = Mock()
                 mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
@@ -431,10 +382,8 @@ class TestRequestConfirm:
 
 
 class TestRequestSend:
-    """RequestSend 方法测试"""
     
     def test_request_send_invalid_params(self):
-        """测试无效参数"""
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 from services.trade_service import TradeService, ERROR_INVALID_PARAM
@@ -442,7 +391,6 @@ class TestRequestSend:
                 mock_pool = Mock()
                 mock_pool.stats.return_value = {}
                 
-                # Mock connection pool context manager
                 mock_conn = Mock()
                 mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)

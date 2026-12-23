@@ -1,5 +1,4 @@
 #!/bin/bash
-# Run the full connector in the foreground, keeping SDK data outside the checkout.
 set -eu
 umask 077
 root="$(cd "$(dirname "$0")" && pwd -P)"
@@ -26,6 +25,7 @@ export MT5_WS_AUTH_TOKEN="$AUTH_INTERNAL_TOKEN"
 export HTTP_HOST=127.0.0.1 GRPC_HOST=127.0.0.1 PROMETHEUS_METRICS_ENABLED=false
 export HTTP_PORT="${HTTP_PORT:-18183}" GRPC_PORT="${GRPC_PORT:-19001}"
 export MT5_POOL_MIN_CONNECTIONS="${MT5_POOL_MIN_CONNECTIONS:-1}" MT5_POOL_MAX_CONNECTIONS="${MT5_POOL_MAX_CONNECTIONS:-2}"
+export MT5_POOL_SYNC_SYMBOLS="${MT5_POOL_SYNC_SYMBOLS:-1}"
 export MT5_PUMPING_ENABLED=true MT5_PUMPING_MODE="${MT5_PUMPING_MODE:-orders}"
 export MT5_WATCH_SYMBOLS="${MT5_WATCH_SYMBOLS-}"
 exec "$wine" "$PWD/py/python.exe" -B -u "Z:$root/server/server.py"

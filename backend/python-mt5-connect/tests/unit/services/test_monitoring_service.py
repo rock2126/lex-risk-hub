@@ -1,4 +1,3 @@
-"""MonitoringService 单元测试"""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 
@@ -8,10 +7,8 @@ import time
 
 
 class TestMonitoringServiceInit:
-    """MonitoringService 初始化测试"""
     
     def test_init_with_pool_only(self):
-        """测试仅使用连接池初始化"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             from services.monitoring_service import MonitoringService
             
@@ -25,7 +22,6 @@ class TestMonitoringServiceInit:
             assert service.notification_service is None
 
     def test_init_with_all_services(self):
-        """测试使用所有服务初始化"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             from services.monitoring_service import MonitoringService
             
@@ -51,7 +47,6 @@ class TestMonitoringServiceInit:
             assert service.async_trade_service is mock_async_trade
 
     def test_methods_list(self):
-        """测试 METHODS 列表定义"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             from services.monitoring_service import MonitoringService
             
@@ -68,7 +63,6 @@ class TestMonitoringServiceInit:
             assert MonitoringService.METHODS == expected_methods
 
     def test_metrics_initialized(self):
-        """测试指标初始化"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             from services.monitoring_service import MonitoringService
             
@@ -85,10 +79,8 @@ class TestMonitoringServiceInit:
 
 
 class TestHealthCheck:
-    """HealthCheck 方法测试"""
     
     def test_health_check_success(self):
-        """测试健康检查成功"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             with patch('services.monitoring_service.get_current_timestamp', return_value=1704067200):
                 from services.monitoring_service import MonitoringService, SUCCESS
@@ -108,10 +100,8 @@ class TestHealthCheck:
 
 
 class TestGetConnectionPoolStats:
-    """GetConnectionPoolStats 方法测试"""
     
     def test_get_pool_stats_success(self):
-        """测试获取连接池统计成功"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             with patch('services.monitoring_service.get_current_timestamp', return_value=1704067200):
                 from services.monitoring_service import MonitoringService, SUCCESS
@@ -127,7 +117,6 @@ class TestGetConnectionPoolStats:
                 mock_pool.min_connections = 5
                 mock_pool.max_connections = 20
                 
-                # 创建正确的 context manager mock
                 mock_conn = Mock()
                 mock_context = MagicMock()
                 mock_context.__enter__ = Mock(return_value=mock_conn)
@@ -143,10 +132,8 @@ class TestGetConnectionPoolStats:
 
 
 class TestGetSystemMetrics:
-    """GetSystemMetrics 方法测试"""
     
     def test_get_system_metrics_success(self):
-        """测试获取系统指标成功"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             with patch('services.monitoring_service.get_current_timestamp', return_value=1704067200):
                 from services.monitoring_service import MonitoringService, SUCCESS
@@ -165,10 +152,8 @@ class TestGetSystemMetrics:
 
 
 class TestErrorResponses:
-    """错误响应测试"""
     
     def test_timeout_error_response(self):
-        """测试超时错误响应"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             from services.monitoring_service import MonitoringService
             
@@ -177,14 +162,12 @@ class TestErrorResponses:
             
             service = MonitoringService(mock_pool)
             
-            # 测试各方法的超时错误响应
             for method in ["GetOnlineUsers", "GetSystemMetrics", "GetConnectionPoolStats", "HealthCheck"]:
                 response = service._timeout_error_response(method, "Timeout error")
                 assert response is not None
                 assert "超时" in response.ret_msg
 
     def test_unknown_error_response(self):
-        """测试未知错误响应"""
         with patch('services.monitoring_service.MT5ConnectionPool'):
             from services.monitoring_service import MonitoringService
             
@@ -193,7 +176,6 @@ class TestErrorResponses:
             
             service = MonitoringService(mock_pool)
             
-            # 测试各方法的未知错误响应
             for method in ["GetOnlineUsers", "GetSystemMetrics", "GetConnectionPoolStats", "HealthCheck"]:
                 response = service._unknown_error_response(method, "Unknown error")
                 assert response is not None

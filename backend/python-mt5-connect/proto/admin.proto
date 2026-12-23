@@ -6,8 +6,6 @@ option go_package = ".;pb";
 
 import "common.proto";
 
-// ==================== Admin Service ====================
-// User management operations
 
 service AdminService {
     rpc AddUser (AddUserRequest) returns (AddUserResponse);
@@ -16,15 +14,12 @@ service AdminService {
     rpc GetUsersFromGroup (GetUsersFromGroupRequest) returns (GetUsersFromGroupResponse);
     rpc GetUsersTotal (GetUsersTotalRequest) returns (GetUsersTotalResponse);
     
-    // Group management
     rpc GetAllGroups (GetAllGroupsRequest) returns (GetAllGroupsResponse);
     
-    // Symbol management (写操作，GetSymbol/GetAllSymbols 已移至 QueryService)
     rpc CreateOrUpdateSymbol (CreateOrUpdateSymbolRequest) returns (CreateOrUpdateSymbolResponse);
     rpc DeleteSymbol (DeleteSymbolRequest) returns (DeleteSymbolResponse);
 }
 
-// ==================== User Requests ====================
 
 message AddUserRequest {
     int64 login = 1;
@@ -122,7 +117,6 @@ message GetUsersTotalResponse {
     }
 }
 
-// ==================== Group Requests ====================
 
 message GetAllGroupsRequest {
 }
@@ -155,8 +149,6 @@ message MTConGroupSymbol {
     int32 spread_diff_balance = 3;
 }
 
-// ==================== Symbol Requests (写操作) ====================
-// 注意: GetSymbolRequest/GetAllSymbolsRequest 已移至 query.proto
 
 message CreateOrUpdateSymbolRequest {
     MTConSymbol symbol = 1;

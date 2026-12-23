@@ -1,16 +1,3 @@
-"""Lark/飞书报警通知
-
-支持发送告警到 Lark/飞书机器人:
-1. 简单文本消息
-2. 富文本消息 (Post)
-3. 卡片消息 (Interactive Card)
-
-环境变量:
-    LARK_WEBHOOK_URL: Lark Bot Webhook URL
-    LARK_ENABLED: 是否启用 (default: true if webhook configured)
-    LARK_SERVICE_NAME: 服务名称 (default: mt5-manager)
-    LARK_ENV: 环境标识 (default: dev)
-"""
 import json
 import logging
 import os
@@ -27,7 +14,6 @@ logger = logging.getLogger(__name__)
 
 
 class AlertLevel(str, Enum):
-    """告警级别"""
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
@@ -35,7 +21,6 @@ class AlertLevel(str, Enum):
 
 
 class CardColor(str, Enum):
-    """卡片颜色"""
     BLUE = "blue"
     GREEN = "green"
     YELLOW = "yellow"
@@ -45,7 +30,6 @@ class CardColor(str, Enum):
     GREY = "grey"
 
 
-# 级别到颜色的映射
 LEVEL_COLORS = {
     AlertLevel.INFO: CardColor.BLUE,
     AlertLevel.WARNING: CardColor.YELLOW,
@@ -53,7 +37,6 @@ LEVEL_COLORS = {
     AlertLevel.CRITICAL: CardColor.RED,
 }
 
-# 级别到 emoji 的映射
 LEVEL_EMOJIS = {
     AlertLevel.INFO: "ℹ️",
     AlertLevel.WARNING: "⚠️",
@@ -64,7 +47,6 @@ LEVEL_EMOJIS = {
 
 @dataclass
 class LarkMessage:
-    """Lark 消息"""
     title: str
     content: str
     level: AlertLevel = AlertLevel.INFO
@@ -77,7 +59,6 @@ class LarkMessage:
 
 
 class LarkNotifier:
-    """Lark 通知器"""
     
     def __init__(
         self,
@@ -88,16 +69,6 @@ class LarkNotifier:
         timeout: float = 10.0,
         async_send: bool = True,
     ):
-        """初始化通知器
-        
-        Args:
-            webhook_url: Lark Bot Webhook URL
-            enabled: 是否启用
-            service_name: 服务名称
-            environment: 环境标识
-            timeout: HTTP 请求超时
-            async_send: 是否异步发送
-        """
         self.webhook_url = webhook_url
         self.enabled = enabled and bool(webhook_url)
         self.service_name = service_name
@@ -117,7 +88,6 @@ class LarkNotifier:
     
     @classmethod
     def from_env(cls) -> "LarkNotifier":
-        """从环境变量创建"""
         webhook_url = os.environ.get("LARK_WEBHOOK_URL")
         return cls(
             webhook_url=webhook_url,
@@ -129,7 +99,6 @@ class LarkNotifier:
         )
     
     def send(self, message: LarkMessage):
-        """发送消息"""
         if not self.enabled:
             logger.debug("Lark notification skipped (disabled)")
             return
@@ -141,7 +110,6 @@ class LarkNotifier:
             self._send_sync(message)
     
     def _send_sync(self, message: LarkMessage):
-        """同步发送消息"""
         try:
             payload = self._build_card_message(message)
             self._post(payload)
@@ -150,14 +118,11 @@ class LarkNotifier:
             logger.error("Failed to send Lark notification: %s", e)
     
     def _build_card_message(self, message: LarkMessage) -> dict:
-        """构建卡片消息"""
         color = LEVEL_COLORS.get(message.level, CardColor.BLUE)
         emoji = LEVEL_EMOJIS.get(message.level, "📢")
         
-        # 构建字段
         fields = []
         
-        # 基础字段
         fields.append({
             "is_short": True,
             "text": {
@@ -194,7 +159,6 @@ class LarkNotifier:
             }
         })
         
-        # 自定义字段
         for key, value in message.fields.items():
             fields.append({
                 "is_short": True,
@@ -204,7 +168,6 @@ class LarkNotifier:
                 }
             })
         
-        # TraceId
         if message.trace_id:
             fields.append({
                 "is_short": False,
@@ -214,7 +177,6 @@ class LarkNotifier:
                 }
             })
         
-        # 构建元素
         elements = [
             {"tag": "div", "fields": fields},
             {"tag": "hr"},
@@ -227,7 +189,6 @@ class LarkNotifier:
             }
         ]
         
-        # 错误信息
         if message.error:
             elements.append({
                 "tag": "div",
@@ -237,7 +198,6 @@ class LarkNotifier:
                 }
             })
         
-        # 堆栈信息 (截断)
         if message.stack_trace:
             stack = message.stack_trace[:1000]
             if len(message.stack_trace) > 1000:
@@ -250,7 +210,6 @@ class LarkNotifier:
                 }
             })
         
-        # 操作按钮
         if message.action_url:
             elements.append({
                 "tag": "action",
@@ -265,7 +224,6 @@ class LarkNotifier:
                 }]
             })
         
-        # 构建卡片
         card = {
             "config": {"wide_screen_mode": True},
             "header": {
@@ -284,14 +242,12 @@ class LarkNotifier:
         }
     
     def _build_text_message(self, text: str) -> dict:
-        """构建简单文本消息"""
         return {
             "msg_type": "text",
             "content": {"text": text}
         }
     
     def _post(self, payload: dict):
-        """发送 HTTP POST 请求"""
         data = json.dumps(payload).encode("utf-8")
         req = Request(
             self.webhook_url,
@@ -309,10 +265,8 @@ class LarkNotifier:
             logger.error("Lark request failed: %s", e)
             raise
     
-    # ============== 便捷方法 ==============
     
     def info(self, title: str, content: str, **kwargs):
-        """发送信息通知"""
         self.send(LarkMessage(
             title=title,
             content=content,
@@ -321,7 +275,6 @@ class LarkNotifier:
         ))
     
     def warning(self, title: str, content: str, **kwargs):
-        """发送警告通知"""
         self.send(LarkMessage(
             title=title,
             content=content,
@@ -330,7 +283,6 @@ class LarkNotifier:
         ))
     
     def error(self, title: str, content: str, error: Optional[str] = None, **kwargs):
-        """发送错误通知"""
         self.send(LarkMessage(
             title=title,
             content=content,
@@ -340,7 +292,6 @@ class LarkNotifier:
         ))
     
     def critical(self, title: str, content: str, error: Optional[str] = None, **kwargs):
-        """发送严重告警"""
         self.send(LarkMessage(
             title=title,
             content=content,
@@ -356,7 +307,6 @@ class LarkNotifier:
         content: Optional[str] = None,
         trace_id: Optional[str] = None,
     ):
-        """发送异常通知"""
         import traceback
         
         self.send(LarkMessage(
@@ -369,7 +319,6 @@ class LarkNotifier:
         ))
     
     def service_start(self):
-        """服务启动通知"""
         self.info(
             title=f"{self.service_name} 服务启动",
             content=f"服务已在 **{self.environment}** 环境启动",
@@ -380,14 +329,12 @@ class LarkNotifier:
         )
     
     def service_stop(self, reason: str = "正常关闭"):
-        """服务停止通知"""
         self.warning(
             title=f"{self.service_name} 服务停止",
             content=f"服务已停止: {reason}",
         )
     
     def connection_error(self, target: str, error: str):
-        """连接错误通知"""
         self.error(
             title=f"{self.service_name} 连接失败",
             content=f"无法连接到 **{target}**",
@@ -396,7 +343,6 @@ class LarkNotifier:
         )
     
     def pool_exhausted(self, pool_name: str, stats: dict):
-        """连接池耗尽告警"""
         self.critical(
             title=f"{self.service_name} 连接池耗尽",
             content=f"连接池 **{pool_name}** 已耗尽，请检查连接使用情况",
@@ -408,18 +354,14 @@ class LarkNotifier:
         )
 
 
-# ============== 全局实例 ==============
-
 _notifier: Optional[LarkNotifier] = None
 
 
 def get_notifier() -> Optional[LarkNotifier]:
-    """获取全局通知器"""
     return _notifier
 
 
 def init_notifier() -> LarkNotifier:
-    """初始化全局通知器"""
     global _notifier
     if _notifier is None:
         _notifier = LarkNotifier.from_env()
@@ -427,35 +369,26 @@ def init_notifier() -> LarkNotifier:
 
 
 def notify_error(title: str, content: str, **kwargs):
-    """快捷方法：发送错误通知"""
     notifier = get_notifier()
     if notifier:
         notifier.error(title, content, **kwargs)
 
 
 def notify_exception(title: str, exception: Exception, **kwargs):
-    """快捷方法：发送异常通知"""
     notifier = get_notifier()
     if notifier:
         notifier.exception(title, exception, **kwargs)
 
 
-# ============== 日志处理器 ==============
-
 class LarkLogHandler(logging.Handler):
-    """Lark 日志处理器
     
-    将 ERROR 及以上级别的日志发送到 Lark
-    """
-    
-    # 最多保留多少个 key (避免内存泄漏)
     MAX_CACHE_SIZE = 1000
     
     def __init__(
         self, 
         notifier: Optional[LarkNotifier] = None,
         min_level: int = logging.ERROR,
-        rate_limit: float = 60.0,  # 同一消息最小间隔秒数
+        rate_limit: float = 60.0,
     ):
         super().__init__(level=min_level)
         self.notifier = notifier
@@ -467,7 +400,6 @@ class LarkLogHandler(logging.Handler):
         if not self.notifier or not self.notifier.enabled:
             return
         
-        # 速率限制
         key = f"{record.name}:{record.lineno}:{record.msg[:50]}"
         with self._lock:
             now = time.time()
@@ -475,19 +407,15 @@ class LarkLogHandler(logging.Handler):
                 return
             self._last_sent[key] = now
             
-            # 防止内存泄漏：清理过期的 key
             if len(self._last_sent) > self.MAX_CACHE_SIZE:
-                # 删除过期的 key (超过 rate_limit 时间的)
                 expired_keys = [k for k, v in self._last_sent.items() if now - v > self.rate_limit]
                 for k in expired_keys:
                     del self._last_sent[k]
-                # 如果还是太多，删除最老的一半
                 if len(self._last_sent) > self.MAX_CACHE_SIZE:
                     sorted_keys = sorted(self._last_sent.items(), key=lambda x: x[1])
                     for k, _ in sorted_keys[:len(sorted_keys) // 2]:
                         del self._last_sent[k]
         
-        # 确定级别
         level = AlertLevel.ERROR
         if record.levelno >= logging.CRITICAL:
             level = AlertLevel.CRITICAL
@@ -496,8 +424,6 @@ class LarkLogHandler(logging.Handler):
         elif record.levelno >= logging.WARNING:
             level = AlertLevel.WARNING
         
-        # 发送
-        # 格式化异常堆栈（使用 logging.Formatter 的方法）
         stack_trace = None
         if record.exc_info:
             import traceback

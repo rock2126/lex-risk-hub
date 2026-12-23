@@ -1,12 +1,9 @@
 #!/bin/bash
 
-# 生成所有 proto 文件的 gRPC 代码
 echo "开始生成 gRPC 代码..."
 
-# 确保输出目录存在
 mkdir -p ./server/pb2
 
-# 编译所有 proto 文件（按依赖顺序）
 PROTO_FILES=(
   "proto/common.proto"
   "proto/admin.proto"

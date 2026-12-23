@@ -1,19 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Locust 压力测试配置 - HTTP REST API
-
-对 MT5 Manager HTTP REST API (server/http_routers/*.py) 进行压力测试:
-- 覆盖 admin / monitoring / config / quotes / trade / reports / query 全部 54 个 HTTP 端点
-- 与 tests/stress/locustfile.py (gRPC) 在同一 Locust 进程内并行运行
-
-运行方式:
-    uv run locust -f tests/stress/locustfile.py,tests/stress/http_locustfile.py \
-           --users 50 --spawn-rate 10 --run-time 3m --headless
-
-注意:
-    本文件使用 Locust 原生 HttpUser，每个 User 类显式设置 host="http://127.0.0.1:9001"，
-    不依赖全局 --host（该参数在联合运行时会被设为 gRPC 目标，无 scheme）。
-    gevent.monkey.patch_all() 已由同进程加载的 locustfile.py 在导入时执行，此处不重复调用。
-"""
 import os
 import random
 import time
@@ -23,17 +8,14 @@ from locust import HttpUser, task, between
 import pytest
 pytestmark = [pytest.mark.stress]
 
-# 必须是 dev MT5 上真实存在的账户 (demo\TEST\COPY\DEV\USD 组)
 TEST_LOGIN = int(os.environ.get("TEST_LOGIN", "90994021"))
-# 压测专用账户 (comment "stress_test_19")
 STRESS_LOGIN = int(os.environ.get("STRESS_LOGIN", "9527"))
 
-ORDER_SYMBOL = os.environ.get("ORDER_SYMBOL", "BTCUSD")  # 7x24 交易，周末也能开平仓
+ORDER_SYMBOL = os.environ.get("ORDER_SYMBOL", "BTCUSD")
 SYMBOLS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSD", "ETHUSD"]
 
 HOST = os.environ.get("STRESS_HTTP_HOST", "http://127.0.0.1:9001")
 
-# AddUser 新账户 login 段：与 gRPC locustfile.py (99600000-99699999) 不重叠
 NEW_USER_LOGIN_START = 99700000
 NEW_USER_LOGIN_END = 99799999
 
@@ -43,7 +25,6 @@ def _random_symbol():
 
 
 class QueryHttpUser(HttpUser):
-    """查询用户 - 纯只读 GET 请求，高频"""
 
     host = HOST
     wait_time = between(0.1, 0.5)
@@ -100,12 +81,10 @@ class QueryHttpUser(HttpUser):
 
     @task(1)
     def get_all_symbols(self):
-        """真实调用频率远低于 GetUser/GetAccount，压测权重相应调低"""
         self.client.get("/api/v1/query/symbols")
 
     @task(1)
     def get_symbol(self):
-        """真实调用频率远低于 GetUser/GetAccount，压测权重相应调低"""
         symbol = _random_symbol()
         self.client.get(f"/api/v1/query/symbols/{symbol}", name="/query/symbols/[symbol]")
 
@@ -127,7 +106,6 @@ class QueryHttpUser(HttpUser):
 
 
 class QuotesHttpUser(HttpUser):
-    """行情用户 - K 线 / Tick / 最新报价查询"""
 
     host = HOST
     wait_time = between(0.05, 0.2)
@@ -135,7 +113,6 @@ class QuotesHttpUser(HttpUser):
 
     @task(3)
     def get_klines(self):
-        """真实调用频率远低于 latest 类接口，压测权重相应调低"""
         symbol = _random_symbol()
         self.client.get(
             f"/api/v1/quotes/klines?symbol={symbol}&interval=M1&limit=5",
@@ -144,7 +121,6 @@ class QuotesHttpUser(HttpUser):
 
     @task(1)
     def get_history_klines(self):
-        """低频操作，压测权重相应调低"""
         self.client.get(
             "/api/v1/quotes/klines/history?symbol=EURUSD&interval=1m"
             "&from_timestamp=1700000000&to_timestamp=1700003600",
@@ -175,7 +151,6 @@ class QuotesHttpUser(HttpUser):
 
 
 class MonitoringHttpUser(HttpUser):
-    """监控用户 - 系统健康 / 指标查询"""
 
     host = HOST
     wait_time = between(2.0, 5.0)
@@ -207,7 +182,6 @@ class MonitoringHttpUser(HttpUser):
 
 
 class ConfigHttpUser(HttpUser):
-    """配置用户 - 读多写少，写操作作用于共享 dev 配置，低频"""
 
     host = HOST
     wait_time = between(3.0, 10.0)
@@ -231,7 +205,6 @@ class ConfigHttpUser(HttpUser):
 
     @task(1)
     def update_server_config(self):
-        # 与 test_all_http.py 完全一致的请求体（已验证对 dev 共享配置安全）
         self.client.put(
             "/api/v1/config/server-config",
             json={"config_json": "{}"},
@@ -239,7 +212,6 @@ class ConfigHttpUser(HttpUser):
 
     @task(1)
     def add_then_delete_holiday(self):
-        # SDK 目前不支持真正创建假期，预期返回结构化业务错误（PROBE），非 HTTP 层失败
         name = f"__stress_holiday_{random.randint(0, 999999)}__"
         with self.client.post(
             "/api/v1/config/holidays",
@@ -267,7 +239,6 @@ class ConfigHttpUser(HttpUser):
 
 
 class ReportsHttpUser(HttpUser):
-    """报表用户 - 聚合类只读查询，低频"""
 
     host = HOST
     wait_time = between(5.0, 15.0)
@@ -307,7 +278,6 @@ class ReportsHttpUser(HttpUser):
 
 
 class TradeHttpUser(HttpUser):
-    """交易用户 - 真实下单/平仓 + 交易队列探活，低频高风险操作"""
 
     host = HOST
     wait_time = between(1.0, 3.0)
@@ -343,8 +313,6 @@ class TradeHttpUser(HttpUser):
 
     @task(2)
     def open_then_close_position(self):
-        """市价开仓 -> 查询持仓 -> 平仓，与 test_all_http.py 的真实下单生命周期一致"""
-        # 保证金充值，确保有足够余量开仓
         self.client.post(
             "/api/v1/balance/deposit",
             json={"login": TEST_LOGIN, "amount": 1000, "comment": "margin funding"},
@@ -388,7 +356,6 @@ class TradeHttpUser(HttpUser):
 
     @task(1)
     def update_order_probe(self):
-        # 无效订单 ID，预期结构化业务错误
         with self.client.put(
             "/api/v1/trade/orders/0",
             json={"login": TEST_LOGIN, "sl": 0.0, "tp": 0.0},
@@ -495,7 +462,6 @@ class TradeHttpUser(HttpUser):
 
 
 class AdminHttpUser(HttpUser):
-    """管理员用户 - 账户/品种/点差管理，最低频、最高风险"""
 
     host = HOST
     wait_time = between(5.0, 15.0)
@@ -508,7 +474,6 @@ class AdminHttpUser(HttpUser):
 
     @task(1)
     def add_user(self):
-        """AddUser 会创建一个真实永久账户，无删除接口，故权重最低、间隔最长"""
         new_login = random.randint(NEW_USER_LOGIN_START, NEW_USER_LOGIN_END)
         self.client.post(
             "/api/v1/admin/users",
@@ -558,7 +523,6 @@ class AdminHttpUser(HttpUser):
 
     @task(1)
     def update_spread_probe(self):
-        # 无效品种，预期结构化业务错误
         with self.client.put(
             "/api/v1/admin/spread",
             json={"symbol": "__NONEXISTENT_SYMBOL__", "spread": 100},

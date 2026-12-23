@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-"""测试 MT5 GetAllGroups API"""
 import grpc
 import sys
 sys.path.insert(0, 'server')
@@ -15,7 +14,6 @@ print('Connected!')
 
 stub = mt5_service_pb2_grpc.MT5ManagerStub(channel)
 
-# 测试 GetUsersTotal 确认服务正常
 print('\nTesting GetUsersTotal:')
 try:
     resp = stub.GetUsersTotal(pb2.GetUsersTotalRequest(), timeout=10)
@@ -23,7 +21,6 @@ try:
 except Exception as e:
     print(f'  ERROR: {e}')
 
-# 测试 GetAllSymbols
 print('\nTesting GetAllSymbols:')
 try:
     resp = stub.GetAllSymbols(pb2.GetAllSymbolsRequest(), timeout=30)
@@ -36,7 +33,6 @@ try:
 except Exception as e:
     print(f'  ERROR: {e}')
 
-# 测试通过 GetUsersFromGroup 间接获取 group 信息（先运行以获取 group 名称）
 print('\nTesting GetUsersFromGroup to find group names:')
 found_groups = []
 test_groups = ['real\\*', 'demo\\*', '*']
@@ -44,9 +40,8 @@ for g in test_groups:
     try:
         resp = stub.GetUsersFromGroup(pb2.GetUsersFromGroupRequest(group=g), timeout=10)
         print(f'  Group "{g}": ret_code={resp.ret_code}, users={len(resp.result.data) if resp.result else 0}')
-        # 收集用户的 Group 属性（如果有的话）
         if resp.result and resp.result.data:
-            for u in resp.result.data[:10]:  # 只取前10个
+            for u in resp.result.data[:10]:
                 if hasattr(u, 'group') and u.group and u.group not in found_groups:
                     found_groups.append(u.group)
     except Exception as e:
@@ -54,7 +49,6 @@ for g in test_groups:
 
 print(f'\n  Found group names from users: {found_groups}')
 
-# 测试 GetAllGroups
 print('\nTesting GetAllGroups:')
 try:
     req = pb2.GetAllGroupsRequest()

@@ -1,11 +1,3 @@
-"""MT5 资金操作路由 — /api/v1/balance/*
-
-路由列表:
-  POST   /api/v1/balance/deposit                   入金 (Deposit)
-  POST   /api/v1/balance/withdraw                  出金 (Withdraw)
-  POST   /api/v1/balance/credit-deposit            信用增加 (CreditDeposit)
-  POST   /api/v1/balance/credit-withdraw           信用减少 (CreditWithdraw)
-"""
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
@@ -14,10 +6,6 @@ from services.balance_service import BalanceService
 
 router = APIRouter()
 
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 
 class FundReq(BaseModel):
     login: int = Field(..., description="账户 login")
@@ -31,10 +19,6 @@ class BaseResp(BaseModel):
     ret_msg: str
     time_now: int
 
-
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
 
 def _svc(req: Request) -> BalanceService:
     svc = getattr(req.app.state, "balance_service", None)

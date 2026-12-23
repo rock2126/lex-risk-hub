@@ -33,15 +33,10 @@ on:
 
 env:
   PYTHON_VERSION: '3.13'
-  # 服务无公网端点（旧 ELB 已注销）。GitHub 托管 runner 在 VPC 外连不到集群，
-  # e2e/fuzz/stress 会因 127.0.0.1:9001 连接被拒而按既有逻辑整体 skip；
-  # 本地跑这些用例前先起隧道: tsh proxy app dev-mt-manager-api --port 9001。
-  # 真实容量压测走集群内 workflow: .github/workflows/stress-test.yml
   MT5_HOST: 127.0.0.1
   MT5_PORT: '9001'
 
 jobs:
-  # ========== 单元测试 ==========
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
@@ -68,7 +63,6 @@ jobs:
           uv venv .venv --python 3.13
           source .venv/bin/activate
           uv pip install -r requirements-test.txt
-          # 安装服务器依赖用于导入
           uv pip install grpcio grpcio-tools redis pika lark-oapi opentelemetry-api
           uv pip install pytest-timeout
       
@@ -110,7 +104,6 @@ jobs:
             tests/reports/
             tests/coverage.xml
 
-  # ========== 集成测试（需要 Redis）==========
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest
@@ -175,11 +168,9 @@ jobs:
           name: integration-test-results
           path: tests/reports/
 
-  # ========== E2E 测试（需要远程 MT5 服务）==========
   e2e-tests:
     name: E2E Tests
     runs-on: ubuntu-latest
-    # 所有分支都运行 E2E 测试
     if: |
       github.event_name != 'workflow_dispatch' || 
       github.event.inputs.test_type == 'all' || 
@@ -233,11 +224,9 @@ jobs:
           name: e2e-test-results
           path: tests/reports/
 
-  # ========== 模糊测试 ==========
   fuzz-tests:
     name: Fuzz Tests
     runs-on: ubuntu-latest
-    # 所有分支都运行 Fuzz 测试
     if: |
       github.event_name != 'workflow_dispatch' || 
       github.event.inputs.test_type == 'all' || 
@@ -289,11 +278,9 @@ jobs:
           name: fuzz-test-results
           path: tests/reports/
 
-  # ========== 压力测试（仅手动触发）==========
   stress-tests:
     name: Stress Tests
     runs-on: ubuntu-latest
-    # 仅手动触发时运行
     if: |
       github.event_name == 'workflow_dispatch' && 
       github.event.inputs.test_type == 'stress'
@@ -360,7 +347,6 @@ jobs:
           name: stress-test-results
           path: tests/reports/
 
-  # ========== 测试结果汇总 ==========
   test-summary:
     name: Test Summary
     runs-on: ubuntu-latest
@@ -377,7 +363,6 @@ jobs:
           echo "## Test Results Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # Unit tests
           if [ "${{ needs.unit-tests.result }}" == "success" ]; then
             echo "✅ **Unit Tests**: Passed" >> $GITHUB_STEP_SUMMARY
           elif [ "${{ needs.unit-tests.result }}" == "failure" ]; then
@@ -386,7 +371,6 @@ jobs:
             echo "⏭️ **Unit Tests**: Skipped" >> $GITHUB_STEP_SUMMARY
           fi
           
-          # Integration tests
           if [ "${{ needs.integration-tests.result }}" == "success" ]; then
             echo "✅ **Integration Tests**: Passed" >> $GITHUB_STEP_SUMMARY
           elif [ "${{ needs.integration-tests.result }}" == "failure" ]; then

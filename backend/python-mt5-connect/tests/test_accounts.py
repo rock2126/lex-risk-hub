@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-"""查询 MT5 服务器上实际存在的账户"""
 import grpc
 import sys
 sys.path.insert(0, 'server')
@@ -15,7 +14,6 @@ print('Connected!')
 
 stub = mt5_service_pb2_grpc.MT5ManagerStub(channel)
 
-# 测试几个常见的账户范围
 test_logins = [1000, 1001, 91000000, 91000001, 91000002]
 print('\nTesting individual logins:')
 for login in test_logins:
@@ -26,7 +24,6 @@ for login in test_logins:
     except Exception as e:
         print(f'  {login}: ERROR - {e}')
 
-# 获取用户总数
 print('\nGetting total users:')
 try:
     req = pb2.GetUsersTotalRequest()

@@ -1,26 +1,18 @@
-"""MT5 异步批量交易路由 — /api/v1/trade-async/*
-
-路由列表:
-  POST   /api/v1/trade-async/positions/batch-close   批量平仓 (BatchClosePositions)
-  POST   /api/v1/trade-async/copy-trade              跟单交易 (CopyTrade)
-  POST   /api/v1/trade-async/copy-close              跟随平仓 (CopyClose)
-  POST   /api/v1/trade-async/orders/batch            批量下单 (BatchSendOrders)
-  DELETE /api/v1/trade-async/orders/batch            批量删除挂单 (BatchDeleteOrders)
-"""
+from collections import defaultdict
 from typing import Any, Dict, List
+
+import pb2 as pb
+from google.protobuf.json_format import MessageToDict
 
 from fastapi import APIRouter, Body, Depends, Request
 from pydantic import BaseModel, Field
 
 from http_utils import _Ctx, _R, require_auth
+from mt5_utils import ERROR_GENERIC, ERROR_INVALID_PARAM, SUCCESS
 from services.async_trade_service import AsyncTradeService
 
 router = APIRouter()
 
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 
 class BaseResp(BaseModel):
     ret_code: int
@@ -40,7 +32,7 @@ class BatchDeleteOrdersReq(BaseModel):
 class BatchCloseItem(BaseModel):
     login: int = Field(..., description="账户 login")
     position: int = Field(..., description="持仓 ticket")
-    volume: float = Field(0.0, description="平仓手数 (0=全部平仓)")
+    volume: float = Field(0.0, ge=0, allow_inf_nan=False, description="平仓手数 (0=全部平仓)")
 
 
 class BatchCloseReq(BaseModel):
@@ -80,10 +72,6 @@ class BatchSendOrdersReq(BaseModel):
     orders: List[BatchSendOrderItem] = Field(..., description="批量下单列表")
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
 def _svc(req: Request) -> AsyncTradeService:
     svc = getattr(req.app.state, "async_trade_service", None)
     if svc is None:
@@ -94,18 +82,35 @@ def _svc(req: Request) -> AsyncTradeService:
 
 def _batch_resp(r) -> BatchCloseResp:
     inner = getattr(getattr(r, "result", None), "results", []) or []
-    try:
-        from google.protobuf.json_format import MessageToDict
-        results = [MessageToDict(x, preserving_proto_field_name=True) for x in inner]
-    except Exception:
-        results = []
+    results = [MessageToDict(x, preserving_proto_field_name=True,
+                             always_print_fields_with_no_presence=True) for x in inner]
     return BatchCloseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, results=results)
 
 
 @router.post("/positions/batch-close", response_model=BatchCloseResp, summary="批量平仓 (BatchClosePositions)")
-async def batch_close_positions(body: BatchCloseReq, request: Request, _=Depends(require_auth)):
-    positions = [item.model_dump() for item in body.positions]
-    return _batch_resp(_svc(request).BatchClosePositions(_R(positions=positions), _Ctx()))
+def batch_close_positions(body: BatchCloseReq, request: Request, _=Depends(require_auth)):
+    groups = defaultdict(list)
+    seen = set()
+    for item in body.positions:
+        if item.position in seen or item.login <= 0 or item.position <= 0:
+            return BatchCloseResp(ret_code=ERROR_INVALID_PARAM, ret_msg="无效账号、持仓编号或重复持仓")
+        seen.add(item.position)
+        groups[item.login, item.volume].append(item.position)
+    if not groups:
+        return BatchCloseResp(ret_code=ERROR_INVALID_PARAM, ret_msg="positions 列表为空")
+    svc = _svc(request)
+    results = {}
+    for (login, volume), tickets in groups.items():
+        req = pb.BatchClosePositionsRequest(login=login, positions=tickets, volume=volume)
+        reply = _batch_resp(svc.BatchClosePositions(req, _Ctx()))
+        for result in reply.results:
+            results[int(result["position"])] = result
+        for ticket in tickets:
+            results.setdefault(ticket, dict(position=str(ticket), success=False, error=reply.ret_msg))
+    ordered = [results[item.position] for item in body.positions]
+    succeeded = sum(row["success"] for row in ordered)
+    return BatchCloseResp(ret_code=SUCCESS if succeeded else ERROR_GENERIC, time_now=reply.time_now,
+                          ret_msg=f"批量平仓完成，成功{succeeded}，失败{len(ordered)-succeeded}", results=ordered)
 
 
 @router.post("/copy-trade", response_model=BatchCloseResp, summary="跟单交易 (CopyTrade)")
@@ -119,9 +124,9 @@ async def copy_close(body: CopyCloseReq, request: Request, _=Depends(require_aut
 
 
 @router.post("/orders/batch", response_model=BatchCloseResp, summary="批量下单 (BatchSendOrders)")
-async def batch_send_orders(body: BatchSendOrdersReq, request: Request, _=Depends(require_auth)):
-    orders = [item.model_dump() for item in body.orders]
-    return _batch_resp(_svc(request).BatchSendOrders(_R(orders=orders), _Ctx()))
+def batch_send_orders(body: BatchSendOrdersReq, request: Request, _=Depends(require_auth)):
+    orders = [pb.SendOrderRequest(**item.model_dump()) for item in body.orders]
+    return _batch_resp(_svc(request).BatchSendOrders(pb.BatchSendOrdersRequest(orders=orders), _Ctx()))
 
 
 @router.delete("/orders/batch", response_model=BatchCloseResp, summary="批量删除挂单 (BatchDeleteOrders)")

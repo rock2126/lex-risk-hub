@@ -1,10 +1,3 @@
-"""MT5 配置管理服务
-
-提供服务器配置、假期、路由等管理功能。
-
-Holiday/Route/Common 配置均为 AdminAPI 能力，且 MT5 限制 Admin 账号
-单并发连接，因此复用 AdminService 的单例连接（构造时注入）。
-"""
 import json
 import logging
 from datetime import datetime, timezone
@@ -26,18 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 class ConfigService(BaseService, rpc.MT5ManagerServicer):
-    """MT5 配置管理服务
-
-    包含的方法:
-    - GetServerConfig: 获取服务器配置
-    - UpdateServerConfig: 更新服务器配置
-    - GetHolidays: 获取假期列表
-    - AddHoliday: 添加假期
-    - DeleteHoliday: 删除假期
-    - GetRoutes: 获取路由配置
-    - UpdateRoute: 更新路由配置
-    - GetDataSources: 获取数据源配置
-    """
 
     METHODS = [
         "GetServerConfig",
@@ -54,17 +35,15 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         super().__init__(pool)
         self._admin_service = admin_service
         self._cache = cache
-        # Admin 会话单并发+锁，假期枚举是 N+1，并发冷失必须合并
+        # Admin 会话只支持单并发，假期枚举需合并并发请求。
         self._singleflight = Singleflight()
 
     def _admin(self):
-        """获取共享 AdminAPI 连接上下文（复用 AdminService 单例 + 锁）"""
         if self._admin_service is None:
             raise RuntimeError("AdminAPI 未配置：ConfigService 需要注入 admin_service")
         return self._admin_service._get_admin_connection()
 
     def _list_holidays(self, admin_api):
-        """枚举全部假期，返回 [(pos, holiday)]"""
         holidays = []
         total = mt5_call_with_timeout(
             lambda: admin_api.HolidayTotal(),
@@ -81,15 +60,12 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                 holidays.append((pos, h))
         return holidays
 
-    # MTConCommon 中允许通过 UpdateServerConfig 修改的字段白名单。
-    # 其余字段（License/Limit/Total 等）由 MT5 服务器/license 决定，只读。
     COMMON_WRITABLE = {
         "AccountURL", "AccountDepositURL", "AccountWithdrawalURL",
         "LiveUpdateMode", "Owner", "OwnerID", "OwnerHost", "OwnerEmail",
     }
 
     def GetServerConfig(self, request, context):
-        """获取服务器配置（AdminAPI CommonGet 实时读取）"""
         try:
             logger.info("Getting server configuration")
             with self._admin() as admin_api:
@@ -129,7 +105,6 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             )
 
     def UpdateServerConfig(self, request, context):
-        """更新服务器配置（CommonGet → 应用白名单字段 → CommonSet）"""
         try:
             cfg = json.loads(request.config_json or "{}")
             if not isinstance(cfg, dict) or not cfg:
@@ -190,12 +165,6 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             )
     
     def GetHolidays(self, request, context):
-        """获取假期列表（AdminAPI HolidayTotal/HolidayNext 实时枚举）
-
-        枚举是 N+1 远程调用且走带锁的共享 Admin 会话（并发请求整体串行，
-        压测 P95 6s+）；假期极少变化，Redis 缓存 + singleflight 收敛。
-        DeleteHoliday 主动失效；桌面客户端新增的假期最多 TTL 后可见。
-        """
         year_filter = int(getattr(request, 'year', 0) or 0)
         cache_key = CacheKeys.holidays(year_filter)
         cached = self._cache.get(cache_key) if self._cache and self._cache.enabled else None
@@ -251,42 +220,37 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             )
 
     def AddHoliday(self, request, context):
-        """添加假期 —— 当前 SDK 不支持，仅做参数校验后返回明确的不支持错误
-
-        新建假期需要一个有效的 IMTConHoliday 对象，官方 C++/.NET API 通过
-        IMTAdminAPI::HolidayCreate() 工厂方法获取（COM 风格接口，无公开构造函数）。
-        已确认当前安装的 Python SDK（含最新官方 PyPI 包）未绑定 HolidayCreate，
-        AdminAPI 实例上完全没有这个方法（AttributeError），Python 侧无法创建新的
-        holiday 配置对象，也没有其它可用的替代创建路径。这是 SDK 语言绑定层面的
-        缺失，不是本仓库代码的 bug，无法在 Python 侧绕过。
-
-        与 Group（交易分组）建组能力缺失是同一类问题：新建假期需要通过官方
-        MetaTrader 5 Administrator 桌面客户端手动操作。GetHolidays（读）/
-        DeleteHoliday（删，只需 pos，不需要新建对象）不受此限制，仍可用。
-        """
-        logger.info("AddHoliday called but not supported by current SDK: %s - %s to %s",
-                   request.name, request.start_date, request.end_date)
-        if not request.name or not request.start_date:
-            return pb.AddHolidayResponse(
-                ret_code=-1,
-                ret_msg="name 与 start_date 必须提供",
-                time_now=get_current_timestamp(),
-            )
-        return pb.AddHolidayResponse(
-            ret_code=-1,
-            ret_msg="AddHoliday 当前不支持：Python SDK 未绑定 IMTAdminAPI::HolidayCreate "
-                    "工厂方法，无法创建新的假期配置对象。请通过 MetaTrader 5 Administrator "
-                    "桌面客户端手动添加假期。",
-            time_now=get_current_timestamp(),
-        )
+        name = request.name.strip()
+        if not name or not request.start_date or name.isdigit():
+            return pb.AddHolidayResponse(ret_code=-1, ret_msg="必须提供非数字名称和日期")
+        try:
+            day = datetime.strptime(request.start_date, "%Y-%m-%d").date()
+            if (request.end_date and request.end_date != request.start_date) or not request.full_day:
+                raise ValueError("不支持多日或非全天假期，请按单日全天提交")
+            with self._admin() as api:
+                for _, row in self._list_holidays(api):
+                    if row.Description == name or (row.Year, row.Month, row.Day) in (
+                        (day.year, day.month, day.day), (0, day.month, day.day)
+                    ):
+                        raise ValueError("假期名称或日期冲突")
+                holiday = mt5manager.MTConHoliday(api)
+                holiday.Year, holiday.Month, holiday.Day = day.year, day.month, day.day
+                holiday.Description = name
+                holiday.Mode = mt5manager.MTConHoliday.EnHolidayMode.HOLIDAY_ENABLED
+                holiday.WorkFrom = holiday.WorkTo = 0
+                if not mt5_call_with_timeout(lambda: api.HolidayUpdate(holiday), timeout=10, operation="HolidayUpdate"):
+                    raise RuntimeError(f"HolidayUpdate failed: {mt5manager.LastError()}")
+                if self._cache and self._cache.enabled:
+                    self._cache.delete_pattern("holidays:*")
+                if not any(row.Description == name and (row.Year, row.Month, row.Day) ==
+                           (day.year, day.month, day.day) for _, row in self._list_holidays(api)):
+                    raise RuntimeError("假期保存后未能回读")
+            return pb.AddHolidayResponse(ret_msg="OK", time_now=get_current_timestamp())
+        except Exception as e:
+            return pb.AddHolidayResponse(ret_code=-1, ret_msg=f"Add holiday failed: {e}",
+                                         time_now=get_current_timestamp())
 
     def DeleteHoliday(self, request, context):
-        """删除假期
-
-        holiday_id 支持两种形式：
-        - 纯数字：按枚举位置 HolidayDelete(pos)
-        - 字符串：匹配 Description（假期名），删除全部同名条目
-        """
         holiday_id = str(getattr(request, 'holiday_id', '')).strip()
         logger.info("Deleting holiday: %s", holiday_id)
         try:
@@ -312,7 +276,6 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                         )
 
                 deleted = 0
-                # 倒序删除，避免删除后位置前移导致错删
                 for pos in sorted(positions, reverse=True):
                     ok = mt5_call_with_timeout(
                         lambda p=pos: admin_api.HolidayDelete(p),
@@ -347,11 +310,6 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             )
     
     def GetRoutes(self, request, context):
-        """获取路由配置（AdminAPI RouteTotal/RouteNext 实时枚举）
-
-        proto Route.symbol 字段承载路由规则名（Name），作为 UpdateRoute
-        的 route_id；gateway 承载 Action/Type 描述。
-        """
         try:
             logger.info("Getting routes configuration")
             pb_routes = []
@@ -393,12 +351,6 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             )
 
     def UpdateRoute(self, request, context):
-        """更新路由配置（RouteGet 按名定位 → 改 Mode → RouteUpdate）
-
-        当前支持启用/禁用切换（enabled）。symbol/gateway 涉及
-        MT5 路由条件/网关结构重建，属危险变更，不在本接口支持范围，
-        传入非空值将显式拒绝而非静默忽略。
-        """
         route_id = str(getattr(request, 'route_id', '')).strip()
         logger.info("Updating route: %s (enabled=%s)", route_id, request.enabled)
         try:
@@ -453,29 +405,22 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             )
     
     def GetDataSources(self, request, context):
-        """获取数据源配置"""
-        conn = None
         try:
-            conn = self._pool.acquire()
-            
-            logger.info("Getting data sources")
-            
-            # MT5 数据源配置
-            # 使用 Gateway 或 DataSource API
-            data_sources = []
-            
-            return pb.DataSourcesResponse(
-                ret_code=0,
-                ret_msg="Data sources retrieved successfully",
-                data_sources=data_sources
-            )
-            
+            sources = []
+            with self._admin() as api:
+                total = mt5_call_with_timeout(api.FeederTotal, timeout=10, operation="FeederTotal")
+                if type(total) is not int or total < 0:
+                    raise RuntimeError("FeederTotal failed")
+                for pos in range(total):
+                    feeder = mt5_call_with_timeout(lambda i=pos: api.FeederNext(i), timeout=10,
+                                                   operation="FeederNext")
+                    if not feeder:
+                        raise RuntimeError("FeederNext failed")
+                    sources.append(pb.GetDataSourcesResponse.DataSource(
+                        name=feeder.Name, type=feeder.Module, connected=bool(feeder.StateConnected),
+                        address=(feeder.FeedServer or "").split("?")[0].rsplit("@", 1)[-1]))
+            return pb.GetDataSourcesResponse(ret_msg="OK", time_now=get_current_timestamp(),
+                                              result=pb.GetDataSourcesResponse.Result(sources=sources))
         except Exception as e:
-            logger.error("Get data sources failed: %s", e, exc_info=True)
-            return pb.DataSourcesResponse(
-                ret_code=-1,
-                ret_msg=f"Get data sources failed: {str(e)}"
-            )
-        finally:
-            if conn:
-                self._pool.release(conn)
+            return pb.GetDataSourcesResponse(ret_code=-1, ret_msg=f"Get data sources failed: {e}",
+                                             time_now=get_current_timestamp())

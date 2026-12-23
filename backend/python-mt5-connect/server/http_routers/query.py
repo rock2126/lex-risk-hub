@@ -1,23 +1,3 @@
-"""MT5 查询路由 — /api/v1/query/*
-
-路由列表:
-  GET  /api/v1/query/users/{login}             用户信息 (GetUser)
-  GET  /api/v1/query/users                     按组查询用户 (GetUsersFromGroup)
-  GET  /api/v1/query/users/total               用户总数 (GetUsersTotal)
-  GET  /api/v1/query/accounts/{login}          账户资金信息 (GetAccount)
-  GET  /api/v1/query/accounts                  所有账户 (GetAllAccounts)
-  GET  /api/v1/query/positions/{login}         账户持仓 (GetPositions)
-  GET  /api/v1/query/deals/{login}             交易历史 (GetDeals)
-  GET  /api/v1/query/orders/{login}            所有挂单 (GetAllOrders)
-  GET  /api/v1/query/orders/single/{order_id}  单订单详情 (GetOrder)
-  GET  /api/v1/query/orders/history            按 ticket 查询历史订单 (GetHistoryOrdersByTickets)
-  GET  /api/v1/query/symbols                   所有品种 (GetAllSymbols)
-  GET  /api/v1/query/symbols/{symbol}          单品种信息 (GetSymbol)
-  GET  /api/v1/query/groups                    所有账户组 (GetAllGroups)
-  GET  /api/v1/query/requests                  所有 Dealer 请求 (GetAllRequests)
-  GET  /api/v1/query/requests/total            请求总数 (TotalRequest)
-  GET  /api/v1/query/requests/{request_id}     单请求详情 (GetRequest)
-"""
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -30,10 +10,6 @@ from services.query_service import QueryService
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-
-# ---------------------------------------------------------------------------
-# Response helpers
-# ---------------------------------------------------------------------------
 
 def _proto_to_dict(msg) -> Dict[str, Any]:
     if msg is None:
@@ -114,10 +90,6 @@ class RequestResp(BaseResp):
     result: Optional[Dict[str, Any]] = None
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
 @router.get("/source-snapshot", response_model=SourceSnapshotResp, summary="风控批量实时快照")
 def get_source_snapshot(
     request: Request,
@@ -140,8 +112,6 @@ def get_source_snapshot(
                                   time_now=get_current_timestamp())
 
 def _svc(req: Request) -> QueryService:
-    # 惰性单例：服务对请求无状态（池/缓存注入），每请求 new 一个会带来
-    # 每请求 2 行 init 日志 + 池统计锁争抢 + 对象churn（压测实测日志刷屏）
     svc = getattr(req.app.state, "query_service", None)
     if svc is None:
         svc = QueryService(req.app.state.pool, req.app.state.cache)

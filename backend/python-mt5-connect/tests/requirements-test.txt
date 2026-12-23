@@ -1,7 +1,3 @@
-# MT5 Manager 测试依赖
-# pip install -r requirements-test.txt
-
-# 测试框架
 pytest>=9.0.2
 pytest-cov>=7.0.0
 pytest-html>=4.1.1
@@ -9,24 +5,18 @@ pytest-xdist>=3.8.0
 pytest-asyncio>=1.3.0
 pytest-timeout>=2.4.0
 
-# Mock和Fake
 fakeredis>=2.33.0
 grpcio-testing>=1.76.0
 
-# 模糊测试
 hypothesis>=6.150.2
 
-# 压力测试
 locust>=2.43.1
 
-# 可选依赖 (用于完整测试)
 pika>=1.3.2
 kafka-python>=2.3.0
 websockets>=15.0.1
 PyJWT>=2.10.1
 
-# 覆盖率
 coverage>=7.0.0
 
-# 报告
 allure-pytest>=2.15.3

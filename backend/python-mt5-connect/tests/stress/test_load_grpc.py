@@ -1,14 +1,4 @@
 # -*- coding: utf-8 -*-
-"""gRPC 负载测试
-
-使用 pytest 进行简单的负载测试:
-- 并发请求测试
-- 响应时间测试
-- 吞吐量测试
-
-运行方式:
-    RUN_STRESS=1 pytest tests/stress/test_load_grpc.py -v
-"""
 import pytest
 import time
 import threading
@@ -19,7 +9,6 @@ from unittest.mock import Mock, patch
 from dataclasses import dataclass
 from typing import List, Dict, Any
 
-# 标记为压力测试
 pytestmark = [
     pytest.mark.stress
 ]
@@ -27,26 +16,22 @@ pytestmark = [
 
 @dataclass
 class RequestResult:
-    """请求结果"""
     success: bool
     response_time_ms: float
     error: str = None
 
 
 class LoadTestMetrics:
-    """负载测试指标收集器"""
     
     def __init__(self):
         self.results: List[RequestResult] = []
         self.lock = threading.Lock()
     
     def add_result(self, result: RequestResult):
-        """添加结果"""
         with self.lock:
             self.results.append(result)
     
     def summary(self) -> Dict[str, Any]:
-        """生成统计摘要"""
         if not self.results:
             return {}
         
@@ -71,11 +56,9 @@ class LoadTestMetrics:
 
 
 class TestConcurrentRequests:
-    """并发请求测试"""
     
     @pytest.fixture
     def grpc_channel(self):
-        """创建 gRPC 通道"""
         import os
         
         host = os.environ.get('MT5_HOST', '127.0.0.1')
@@ -94,14 +77,12 @@ class TestConcurrentRequests:
     
     @pytest.fixture
     def stub(self, grpc_channel):
-        """创建 gRPC stub"""
         
         from pb2 import mt5_service_pb2_grpc
         
         return mt5_service_pb2_grpc.MT5ManagerStub(grpc_channel)
     
     def test_concurrent_get_user(self, stub):
-        """测试并发 GetUser 请求"""
         
         import pb2
         
@@ -126,7 +107,7 @@ class TestConcurrentRequests:
         with ThreadPoolExecutor(max_workers=num_workers) as executor:
             futures = [executor.submit(make_request, login) for login in logins]
             for future in as_completed(futures):
-                pass  # 等待所有请求完成
+                pass
         total_time = time.time() - start_time
         
         summary = metrics.summary()
@@ -141,12 +122,10 @@ class TestConcurrentRequests:
         print(f"P99 response time: {summary['p99_response_time_ms']:.2f}ms")
         print(f"Throughput: {num_requests / total_time:.2f} req/s")
         
-        # 断言
         assert summary['success_rate'] >= 95, f"Success rate too low: {summary['success_rate']}"
         assert summary['p95_response_time_ms'] < 1000, f"P95 too slow: {summary['p95_response_time_ms']}ms"
     
     def test_concurrent_get_account(self, stub):
-        """测试并发 GetAccount 请求"""
         
         import pb2
         
@@ -183,11 +162,9 @@ class TestConcurrentRequests:
 
 
 class TestTimeoutAPIs:
-    """测试容易超时的 API（GetPositions, GetAllOrders, GetAllGroups）"""
     
     @pytest.fixture
     def grpc_channel(self):
-        """创建 gRPC 通道"""
         import os
         
         host = os.environ.get('MT5_HOST', 'localhost')
@@ -206,21 +183,19 @@ class TestTimeoutAPIs:
     
     @pytest.fixture
     def stub(self, grpc_channel):
-        """创建 gRPC stub"""
         
         from pb2 import mt5_service_pb2_grpc
         
         return mt5_service_pb2_grpc.MT5ManagerStub(grpc_channel)
     
     def test_get_positions_stress(self, stub):
-        """压测 GetPositions - PositionRequest"""
         
         import pb2
         
         metrics = LoadTestMetrics()
         num_requests = 100
         num_workers = 20
-        test_logins = [92047346, 90271041, 110002]  # 测试账户
+        test_logins = [92047346, 90271041, 110002]
         
         def make_request(login):
             start = time.time()
@@ -268,17 +243,15 @@ class TestTimeoutAPIs:
         print(f"Total time: {total_time:.2f}s")
         print(f"Throughput: {num_requests / total_time:.2f} req/s")
         
-        # 打印失败详情
         failed_results = [r for r in metrics.results if not r.success]
         if failed_results:
             print(f"\n--- Failed Requests ({len(failed_results)}) ---")
-            for r in failed_results[:5]:  # 只打印前5个
+            for r in failed_results[:5]:
                 print(f"  Error: {r.error}, Time: {r.response_time_ms:.2f}ms")
         
         assert summary['success_rate'] >= 80, f"Success rate too low: {summary['success_rate']}"
     
     def test_get_all_orders_stress(self, stub):
-        """压测 GetAllOrders - OrderRequestOpen"""
         
         import pb2
         
@@ -341,7 +314,6 @@ class TestTimeoutAPIs:
         assert summary['success_rate'] >= 80, f"Success rate too low: {summary['success_rate']}"
     
     def test_get_all_groups_stress(self, stub):
-        """压测 GetAllGroups - GroupRequestArray"""
         
         import pb2
         
@@ -401,7 +373,6 @@ class TestTimeoutAPIs:
         assert summary['success_rate'] >= 80, f"Success rate too low: {summary['success_rate']}"
     
     def test_mixed_timeout_apis(self, stub):
-        """混合压测所有容易超时的 API"""
         
         import pb2
         import random
@@ -487,11 +458,9 @@ class TestTimeoutAPIs:
 
 
 class TestThroughput:
-    """吞吐量测试"""
     
     @pytest.fixture
     def grpc_channel(self):
-        """创建 gRPC 通道"""
         import os
         
         host = os.environ.get('MT5_HOST', '127.0.0.1')
@@ -510,24 +479,19 @@ class TestThroughput:
     
     @pytest.fixture
     def stub(self, grpc_channel):
-        """创建 gRPC stub"""
         
         from pb2 import mt5_service_pb2_grpc
         
         return mt5_service_pb2_grpc.MT5ManagerStub(grpc_channel)
     
     def test_sustained_throughput(self, stub):
-        """测试持续吞吐量（并发版本）
-        
-        使用多线程并发请求，测试服务在持续负载下的吞吐能力
-        """
         
         import pb2
         from concurrent.futures import ThreadPoolExecutor
         
         duration_seconds = 10
-        target_rps = 40  # 并发模式下目标 RPS
-        num_workers = 10  # 并发线程数
+        target_rps = 40
+        num_workers = 10
         
         request_count = 0
         error_count = 0
@@ -583,13 +547,10 @@ class TestThroughput:
 
 
 class TestMemoryUsage:
-    """内存使用测试"""
     
     def test_no_memory_leak_in_repeated_requests(self):
-        """测试重复请求不会导致内存泄漏"""
         import gc
         
-        # 获取初始内存使用（如果有 psutil）
         try:
             import psutil
             process = psutil.Process()
@@ -597,48 +558,38 @@ class TestMemoryUsage:
         except ImportError:
             pytest.skip("psutil not available for memory testing")
         
-        # 执行大量请求
         
-        
-        # 模拟请求（不需要真实连接）
         for i in range(1000):
             mock_request = Mock()
             mock_request.login = i
             mock_response = Mock()
             mock_response.ret_code = 0
             
-            # 模拟处理
             _ = mock_request.login
             _ = mock_response.ret_code
         
-        # 强制垃圾回收
         gc.collect()
         
-        # 检查内存使用
         final_memory = process.memory_info().rss
-        memory_increase = (final_memory - initial_memory) / 1024 / 1024  # MB
+        memory_increase = (final_memory - initial_memory) / 1024 / 1024
         
         print(f"\n=== Memory Usage Test ===")
         print(f"Initial memory: {initial_memory / 1024 / 1024:.2f}MB")
         print(f"Final memory: {final_memory / 1024 / 1024:.2f}MB")
         print(f"Memory increase: {memory_increase:.2f}MB")
         
-        # 允许最多 100MB 增长
         assert memory_increase < 100, f"Memory leak detected: {memory_increase}MB increase"
 
 
 class TestConnectionPool:
-    """连接池压力测试"""
     
     @pytest.mark.skip(reason="连接池 mock 测试需要真实 MT5 环境")
     def test_connection_pool_exhaustion(self):
-        """测试连接池耗尽情况"""
         
         
         with patch('connection_pool.mt5manager') as mock_mt5:
             from connection_pool import MT5ConnectionPool
             
-            # 创建小容量连接池
             mock_api = Mock()
             mock_api.Connect.return_value = True
             mock_mt5.ManagerAPI.return_value = mock_api
@@ -650,31 +601,26 @@ class TestConnectionPool:
                 password="OyKnV-F4",
                 min_connections=2,
                 max_connections=5,
-                acquire_timeout=1.0,  # 短超时
+                acquire_timeout=1.0,
             )
             
-            # 占用所有连接
             connections = []
             try:
                 for i in range(5):
                     conn = pool.get_connection().__enter__()
                     connections.append(conn)
                 
-                # 尝试获取第 6 个连接，应该超时
                 with pytest.raises(TimeoutError):
                     pool.get_connection().__enter__()
                     
             finally:
-                # 释放连接
                 for conn in connections:
                     pool.release(conn)
 
 
 class TestGracefulDegradation:
-    """优雅降级测试"""
     
     def test_service_under_load(self):
-        """测试服务在高负载下的行为"""
         
         
         with patch('services.query_service.MT5ConnectionPool'):
@@ -682,20 +628,18 @@ class TestGracefulDegradation:
                 from services.query_service import QueryService
                 
                 mock_pool = Mock()
-                mock_pool.stats.return_value = {'total': 5, 'available': 0}  # 池已满
-                mock_pool.max_connections = 10  # QueryService.__init__ 需要用它算并发限制器大小
+                mock_pool.stats.return_value = {'total': 5, 'available': 0}
+                mock_pool.max_connections = 10
 
                 service = QueryService(mock_pool)
                 service.simulate_timeout = False
                 
-                # 模拟连接池超时
                 mock_pool.get_connection.side_effect = TimeoutError("Pool exhausted")
                 
                 request = Mock()
                 request.login = 12345
                 
-                # 应该返回错误响应而不是崩溃
                 response = service.GetUser(request, Mock())
                 
                 assert response is not None
-                assert response.ret_code != 0  # 应返回错误
+                assert response.ret_code != 0

@@ -1,6 +1,3 @@
-# mt5-notice - 订单通知
-# pumping 模式，1连接
-
 replicaCount: 2
 
 grpcRoute:
@@ -49,34 +46,13 @@ environments:
   value: "orders"
 - name: MT5_PUMPING_QUEUE_SIZE
   value: "1024"
-# MT5_WATCH_SYMBOLS 继承自 develop.yaml / main.yaml 的共享配置
 - name: REDIS_CACHE_ENABLED
   value: "false"
-# Kafka MQ 暂时禁用（生产者功能待凭证就绪后启用）
-# - name: MQ_TYPE
-#   value: "kafka"
-# - name: MQ_KAFKA_TLS_ENABLED
-#   value: "true"
-# - name: MQ_KAFKA_SASL_MECHANISM
-#   value: "SCRAM-SHA-512"
-# - name: MQ_KAFKA_SASL_USERNAME
-#   valueFrom:
-#     secretKeyRef:
-#       name: mt5-manager-secret
-#       key: kafka-sasl-username
-#       optional: true
-# - name: MQ_KAFKA_SASL_PASSWORD
-#   valueFrom:
-#     secretKeyRef:
-#       name: mt5-manager-secret
-#       key: kafka-sasl-password
-#       optional: true
 - name: LARK_SERVICE_NAME
   value: "mt5-notice"
 - name: MT5_METHODS_SUBSET
   value: "SubscribeOrderNotifications,SubscribeDealNotifications,SubscribePositionNotifications,SubscribeMarginCallNotifications,StreamEvents"
 
-# 流式方法(SubscribeQuotes/事件流/ws)会被网关默认 15s 请求超时掐断, 挂长超时策略
 backendTrafficPolicy:
   enabled: true
   targetHTTPRoute: true

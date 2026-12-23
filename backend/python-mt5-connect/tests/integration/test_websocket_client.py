@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""WebSocket 客户端测试脚本
-
-这是一个手动测试脚本，用于连接到 MT5 WebSocket 服务器并接收实时通知。
-不是自动化测试，需要手动运行：python test_websocket_client.py
-
-注意：此文件不会被 pytest 自动收集，因为 async 函数不是测试。
-"""
 
 import asyncio
 import json
@@ -20,13 +13,6 @@ except ImportError:
 
 
 async def websocket_client_demo(uri="ws://localhost:8765", user_id=0, topics=None):
-    """测试 WebSocket 客户端
-    
-    Args:
-        uri: WebSocket 服务器地址
-        user_id: 用户ID（0表示接收所有用户的通知）
-        topics: 订阅的主题列表 (orders, quotes, configs等)
-    """
     if topics is None:
         topics = ["orders", "quotes", "configs"]
     
@@ -38,11 +24,9 @@ async def websocket_client_demo(uri="ws://localhost:8765", user_id=0, topics=Non
     
     try:
         async with websockets.connect(uri, ping_interval=20, ping_timeout=10) as websocket:
-            # 1. 接收欢迎消息
             welcome = await websocket.recv()
             print(f"[欢迎消息] {welcome}\n")
             
-            # 2. 发送订阅请求
             subscribe_msg = {
                 "action": "subscribe",
                 "topics": topics,
@@ -51,13 +35,11 @@ async def websocket_client_demo(uri="ws://localhost:8765", user_id=0, topics=Non
             await websocket.send(json.dumps(subscribe_msg))
             print(f"[发送] 订阅请求: {subscribe_msg}")
             
-            # 3. 接收订阅确认
             confirmation = await websocket.recv()
             print(f"[接收] {confirmation}\n")
             
             print("开始接收实时通知（按 Ctrl+C 停止）...\n")
             
-            # 4. 接收实时通知
             message_count = 0
             async for message in websocket:
                 try:
@@ -69,7 +51,6 @@ async def websocket_client_demo(uri="ws://localhost:8765", user_id=0, topics=Non
                     dt = datetime.fromtimestamp(timestamp / 1000) if timestamp else datetime.now()
                     
                     if msg_type == "notification":
-                        # 业务通知
                         topic = data.get("topic", "")
                         notification_data = data.get("data", {})
                         
@@ -80,11 +61,9 @@ async def websocket_client_demo(uri="ws://localhost:8765", user_id=0, topics=Non
                         print(f"{'='*60}\n")
                     
                     elif msg_type == "pong":
-                        # 心跳响应
                         print(f"[心跳] {dt.strftime('%H:%M:%S')}")
                     
                     else:
-                        # 其他消息
                         print(f"[{msg_type}] {message}")
                 
                 except json.JSONDecodeError:
@@ -103,7 +82,6 @@ async def websocket_client_demo(uri="ws://localhost:8765", user_id=0, topics=Non
 
 
 def main():
-    """主函数"""
     import argparse
     
     parser = argparse.ArgumentParser(description="MT5 WebSocket 客户端测试")
@@ -116,7 +94,6 @@ def main():
     
     args = parser.parse_args()
     
-    # 运行异步客户端
     asyncio.run(websocket_client_demo(
         uri=args.uri,
         user_id=args.user_id,

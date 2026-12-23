@@ -1,16 +1,8 @@
-# python-mt5-connect Makefile for macOS
-
-# Usage:
-# make api     -> compile proto files
-# make run     -> run the server
-# make clean   -> remove generated files
-
 PROTO_DIR=proto
 SERVER_DIR=server
 PB2_DIR=$(SERVER_DIR)/pb2
 GRPCUI_PORT ?= 8080
 
-# Proto files (split by service)
 PROTO_FILES = \
 	$(PROTO_DIR)/common.proto \
 	$(PROTO_DIR)/admin.proto \
@@ -77,8 +69,6 @@ clean:
 	rm -rf $(PB2_DIR)/*.py $(PB2_DIR)/*.pyi
 	@touch $(PB2_DIR)/__init__.py
 	@echo "Clean complete."
-
-# ==================== Docker ====================
 
 DOCKER_BUILD_PROXY := http://host.docker.internal:7890
 IMAGE_NAME ?= python-mt5-connect

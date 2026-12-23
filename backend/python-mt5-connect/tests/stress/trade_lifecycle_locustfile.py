@@ -1,20 +1,3 @@
-"""交易生命周期定向压测(自清理)
-
-与 locustfile.py 的 TraderUser 的区别：
-- 只打 TEST_LOGIN(默认 90994021) + ORDER_SYMBOL(默认 BTCUSD)——
-  TraderUser 的 _random_login 会把真实成交喷到随机账户且市价开仓
-  后不平仓，违反 tests/README 的"不要留残仓"要求
-- 每个任务自清理：市价开→平；挂单→改→撤
-- 结束时兜底清扫：平掉全部残余持仓、撤掉全部残余挂单
-
-用法(隧道口径,先起 tsh proxy)：
-    .venv/bin/python -m locust -f stress/trade_lifecycle_locustfile.py \
-        --host=127.0.0.1:9002 --headless -u 6 -r 2 -t 90s --only-summary
-
-指标名：
-    Trade/SendOrder(market) / Trade/ClosePosition
-    Trade/SendOrder(pending) / Trade/UpdateOrder / Trade/DeleteOrder
-"""
 import os
 import sys
 import time
@@ -25,7 +8,6 @@ _server_dir = os.path.join(_project_root, 'server')
 if _server_dir not in sys.path:
     sys.path.insert(0, _server_dir)
 
-# gRPC + gevent 兼容(顺序不能变,同 locustfile.py)
 import gevent.monkey
 gevent.monkey.patch_all()
 
@@ -57,7 +39,6 @@ class TradeLifecycleUser(User):
 
     def on_start(self):
         self._channel, self.stub = _mk_stub(self.environment.host)
-        # 市价参考(挂单价基于此偏移),失败用保守常数
         self._ref_price = 60000.0
         try:
             r = self.stub.GetLatestQuote(pb2.GetLatestQuoteRequest(symbol=ORDER_SYMBOL), timeout=10)
@@ -95,21 +76,19 @@ class TradeLifecycleUser(User):
 
     @task(3)
     def market_open_then_close(self):
-        """市价开仓 → 平仓(此 dev 服务器 position id == 开仓 order id,残留由 sweep 兜底)"""
         r = self._call("Trade/SendOrder(market)", self.stub.SendOrder,
                        pb2.SendOrderRequest(login=TEST_LOGIN, symbol=ORDER_SYMBOL,
                                             volume=VOLUME, type="BUY", price=0))
         oid = int(getattr(getattr(r, "result", None), "order_id", 0) or 0) if r else 0
         if not oid:
             return
-        time.sleep(0.5)  # 等成交落库
+        time.sleep(0.5)
         self._call("Trade/ClosePosition", self.stub.ClosePosition,
                    pb2.ClosePositionRequest(login=TEST_LOGIN, position=oid, volume=VOLUME))
 
     @task(2)
     def pending_update_delete(self):
-        """挂单 → 改价/SL/TP → 撤单"""
-        px = round(self._ref_price * random.uniform(0.70, 0.85), 1)  # 远低于市价,不会成交
+        px = round(self._ref_price * random.uniform(0.70, 0.85), 1)
         r = self._call("Trade/SendOrder(pending)", self.stub.SendOrder,
                        pb2.SendOrderRequest(login=TEST_LOGIN, symbol=ORDER_SYMBOL,
                                             volume=VOLUME, type="buylimit", price=px))
@@ -128,7 +107,6 @@ class TradeLifecycleUser(User):
 
 @events.quitting.add_listener
 def _sweep_cleanup(environment, **kwargs):
-    """压测结束兜底清扫:平掉全部残余持仓、撤掉全部残余挂单(不留残仓)"""
     try:
         channel, stub = _mk_stub(environment.host)
     except Exception as e:
@@ -139,7 +117,7 @@ def _sweep_cleanup(environment, **kwargs):
         r = stub.GetPositions(pb2.GetPositionsRequest(login=TEST_LOGIN, force_refresh=True), timeout=15)
         for p in getattr(getattr(r, "result", None), "data", []) or []:
             pos_id = int(getattr(p, "expert_position_id", 0) or 0)
-            vol = float(getattr(p, "volume", 0) or 0) / 10000.0  # volume 为 0.01lot=100 的整数表示
+            vol = float(getattr(p, "volume", 0) or 0) / 10000.0
             if pos_id:
                 try:
                     cr = stub.ClosePosition(pb2.ClosePositionRequest(
@@ -149,9 +127,6 @@ def _sweep_cleanup(environment, **kwargs):
                     pass
         ro = stub.GetAllOrders(pb2.GetAllOrdersRequest(login=TEST_LOGIN, force_refresh=True), timeout=15)
         for o in getattr(getattr(ro, "result", None), "data", []) or []:
-            # GetAllOrders 默认返回含历史成交(ORDER_STATE_FILLED)的记录,
-            # 只撤真正的挂单。注意:实测 DeleteOrder 对 FILLED 订单会返回
-            # ret_code=0 但实际无操作(应报错,已知服务端正确性问题)。
             state = str(getattr(o, "state", ""))
             if "FILLED" in state or "CANCELED" in state or "REJECTED" in state:
                 continue

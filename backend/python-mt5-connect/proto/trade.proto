@@ -6,8 +6,6 @@ option go_package = ".;pb";
 
 import "common.proto";
 
-// ==================== Trade Service ====================
-// Core trading operations
 
 service TradeService {
     rpc SendOrder (SendOrderRequest) returns (SendOrderResponse);
@@ -15,31 +13,28 @@ service TradeService {
     rpc DeleteOrder (DeleteOrderRequest) returns (DeleteOrderResponse);
     rpc ClosePosition (ClosePositionRequest) returns (ClosePositionResponse);
     
-    // Balance operations
     rpc Deposit (DepositRequest) returns (DepositResponse);
     rpc Withdraw (WithdrawRequest) returns (WithdrawResponse);
     rpc CreditDeposit (CreditDepositRequest) returns (CreditDepositResponse);
     rpc CreditWithdraw (CreditWithdrawRequest) returns (CreditWithdrawResponse);
     
-    // Request queue operations
     rpc RequestFirst (RequestFirstRequest) returns (RequestFirstResponse);
     rpc RequestLock (RequestLockRequest) returns (RequestLockResponse);
     rpc RequestConfirm (RequestConfirmRequest) returns (RequestConfirmResponse);
     rpc RequestSend (RequestSendRequest) returns (RequestSendResponse);
 }
 
-// ==================== Order Requests ====================
 
 message SendOrderRequest {
     int64 login = 1;
     string symbol = 2;
     double volume = 3;
-    string type = 4; // BUY / SELL / buyLimit / sellLimit / buyStop / sellStop / buyStopLimit / sellStopLimit
+    string type = 4;
     double price = 5;
     double sl = 6;
     double tp = 7;
     string comment = 8;
-    string expiration = 9; // 挂单过期时间 (ISO 8601格式，可选)
+    string expiration = 9;
 }
 
 message SendOrderResponse {
@@ -65,7 +60,7 @@ message UpdateOrderResponse {
 
 message DeleteOrderRequest {
     int64 order_id = 1;
-    int64 login = 2; // 用于缓存失效
+    int64 login = 2;
 }
 
 message DeleteOrderResponse {
@@ -74,12 +69,11 @@ message DeleteOrderResponse {
     int64 time_now = 3;
 }
 
-// ==================== Position Requests ====================
 
 message ClosePositionRequest {
     int64 login = 1;
     int64 position = 2;
-    double volume = 3; // Volume to close, 0 = close all
+    double volume = 3;
 }
 
 message ClosePositionResponse {
@@ -95,14 +89,13 @@ message ClosePositionResponse {
     }
 }
 
-// ==================== Balance Requests ====================
 
 message DepositRequest {
     int64 login = 1;
     double amount = 2;
     string currency = 3;
     string comment = 4;
-    bool enable_trading = 5; // 入金后是否启用交易权限 (首次入金时设为 true)
+    bool enable_trading = 5;
 }
 
 message DepositResponse {
@@ -152,7 +145,6 @@ message CreditWithdrawResponse {
     AccountDetail result = 4;
 }
 
-// ==================== Request Queue ====================
 
 message RequestFirstRequest {
 }

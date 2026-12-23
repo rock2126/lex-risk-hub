@@ -1,9 +1,3 @@
-# mt5-cache-api - 查询服务 (Redis 缓存 + 连接池直连)
-# Pumping 模式 (trades = PUMP_MODE_ORDERS | PUMP_MODE_POSITIONS | PUMP_MODE_USERS)
-# GetPositions 走本地 PositionGet，GetAllOrders 的持仓部分也走本地 PositionGet
-# GetUser 走本地 UserGet（需 USERS 泵；本地 miss 时 fallback UserRequest）
-# 注意: USERS 泵在连接建立时全量同步用户库，重连会重新同步——灰度时关注 MT5 负载
-
 replicaCount: 2
 
 grpcRoute:

@@ -1,10 +1,3 @@
-"""消息队列推送管理器
-
-支持将 MT5 事件发布到消息队列系统:
-- Redis Pub/Sub
-- RabbitMQ
-- Kafka
-"""
 import logging
 import json
 import threading
@@ -16,39 +9,28 @@ logger = logging.getLogger(__name__)
 
 
 class MQType(Enum):
-    """消息队列类型"""
     REDIS = "redis"
     RABBITMQ = "rabbitmq"
     KAFKA = "kafka"
 
 
 class MQPublisher:
-    """消息队列发布器基类"""
     
     def publish(self, topic: str, message: Dict[str, Any]):
-        """发布消息到主题"""
         raise NotImplementedError
     
     def close(self):
-        """关闭连接"""
         pass
 
 
 class RedisMQPublisher(MQPublisher):
-    """Redis Pub/Sub 发布器"""
     
     def __init__(self, redis_client):
-        """初始化 Redis 发布器
-        
-        Args:
-            redis_client: Redis 客户端实例
-        """
         self.redis = redis_client
         self._messages_sent = 0
         logger.info("RedisMQPublisher initialized")
     
     def publish(self, topic: str, message: Dict[str, Any]):
-        """发布消息到 Redis"""
         try:
             channel = f"mt5:{topic}"
             payload = json.dumps(message)
@@ -59,7 +41,6 @@ class RedisMQPublisher(MQPublisher):
             logger.error("Redis publish error: %s", e, exc_info=True)
     
     def get_stats(self) -> Dict[str, Any]:
-        """获取统计信息"""
         return {
             "type": "redis",
             "messages_sent": self._messages_sent,
@@ -67,14 +48,8 @@ class RedisMQPublisher(MQPublisher):
 
 
 class RabbitMQPublisher(MQPublisher):
-    """RabbitMQ 发布器"""
     
     def __init__(self, connection_params: Dict[str, Any]):
-        """初始化 RabbitMQ 发布器
-        
-        Args:
-            connection_params: 连接参数 (host, port, username, password, vhost)
-        """
         try:
             import pika
             self.pika = pika
@@ -91,7 +66,6 @@ class RabbitMQPublisher(MQPublisher):
         logger.info("RabbitMQPublisher initialized")
     
     def _connect(self):
-        """建立 RabbitMQ 连接"""
         try:
             credentials = self.pika.PlainCredentials(
                 self.connection_params.get("username", "guest"),
@@ -106,7 +80,6 @@ class RabbitMQPublisher(MQPublisher):
             self.connection = self.pika.BlockingConnection(parameters)
             self.channel = self.connection.channel()
             
-            # 声明 exchange
             self.channel.exchange_declare(
                 exchange="mt5_events",
                 exchange_type="topic",
@@ -118,7 +91,6 @@ class RabbitMQPublisher(MQPublisher):
             raise
     
     def publish(self, topic: str, message: Dict[str, Any]):
-        """发布消息到 RabbitMQ"""
         try:
             if not self.channel or self.connection.is_closed:
                 self._connect()
@@ -131,7 +103,7 @@ class RabbitMQPublisher(MQPublisher):
                 routing_key=routing_key,
                 body=payload,
                 properties=self.pika.BasicProperties(
-                    delivery_mode=2,  # 持久化
+                    delivery_mode=2,
                     content_type="application/json",
                     timestamp=int(datetime.now().timestamp()),
                 ),
@@ -140,20 +112,17 @@ class RabbitMQPublisher(MQPublisher):
             logger.debug("Published to RabbitMQ routing_key '%s': %d bytes", routing_key, len(payload))
         except Exception as e:
             logger.error("RabbitMQ publish error: %s", e, exc_info=True)
-            # 重连尝试
             try:
                 self._connect()
             except:
                 pass
     
     def close(self):
-        """关闭连接"""
         if self.connection and not self.connection.is_closed:
             self.connection.close()
             logger.info("RabbitMQ connection closed")
     
     def get_stats(self) -> Dict[str, Any]:
-        """获取统计信息"""
         return {
             "type": "rabbitmq",
             "messages_sent": self._messages_sent,
@@ -162,22 +131,12 @@ class RabbitMQPublisher(MQPublisher):
 
 
 class KafkaMQPublisher(MQPublisher):
-    """Kafka 发布器（支持 SASL + TLS，兼容 AWS MSK）"""
     
     def __init__(self, bootstrap_servers: str,
                  sasl_username: str = "",
                  sasl_password: str = "",
                  sasl_mechanism: str = "SCRAM-SHA-512",
                  tls_enabled: bool = False):
-        """初始化 Kafka 发布器
-        
-        Args:
-            bootstrap_servers: Kafka broker 地址 (如 "b-1.xxx.kafka.amazonaws.com:9096")
-            sasl_username: SASL 用户名（空则不启用 SASL）
-            sasl_password: SASL 密码
-            sasl_mechanism: SASL 机制，PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512（默认）
-            tls_enabled: 是否启用 TLS（AWS MSK 使用系统根证书池，无需指定证书文件）
-        """
         try:
             from kafka import KafkaProducer
         except ImportError:
@@ -191,7 +150,6 @@ class KafkaMQPublisher(MQPublisher):
             retries=3,
         )
 
-        # TLS（SSL）配置 — AWS MSK 使用系统根证书池，MinVersion TLS 1.2
         if tls_enabled:
             import ssl
             ssl_ctx = ssl.create_default_context()
@@ -202,7 +160,6 @@ class KafkaMQPublisher(MQPublisher):
         elif sasl_username:
             producer_kwargs['security_protocol'] = 'SASL_PLAINTEXT'
 
-        # SASL 配置
         if sasl_username:
             mechanism = sasl_mechanism.upper().strip()
             if mechanism == "PLAIN":
@@ -216,7 +173,6 @@ class KafkaMQPublisher(MQPublisher):
                 producer_kwargs['sasl_plain_password'] = sasl_password
                 logger.info("KafkaPublisher: SASL SCRAM-SHA-256 enabled for user=%s", sasl_username)
             else:
-                # 默认 SCRAM-SHA-512（AWS MSK 标准）
                 producer_kwargs['sasl_mechanism'] = 'SCRAM-SHA-512'
                 producer_kwargs['sasl_plain_username'] = sasl_username
                 producer_kwargs['sasl_plain_password'] = sasl_password
@@ -228,25 +184,20 @@ class KafkaMQPublisher(MQPublisher):
                     bootstrap_servers, tls_enabled, sasl_mechanism if sasl_username else "disabled")
     
     def publish(self, topic: str, message: Dict[str, Any]):
-        """发布消息到 Kafka"""
         try:
             kafka_topic = f"mt5-{topic}"
             future = self.producer.send(kafka_topic, value=message)
-            # 等待确认（可选，根据性能需求调整）
-            # future.get(timeout=10)
             self._messages_sent += 1
             logger.debug("Published to Kafka topic '%s'", kafka_topic)
         except Exception as e:
             logger.error("Kafka publish error: %s", e, exc_info=True)
     
     def close(self):
-        """关闭连接"""
         self.producer.flush()
         self.producer.close()
         logger.info("Kafka producer closed")
     
     def get_stats(self) -> Dict[str, Any]:
-        """获取统计信息"""
         return {
             "type": "kafka",
             "messages_sent": self._messages_sent,
@@ -254,27 +205,13 @@ class KafkaMQPublisher(MQPublisher):
 
 
 class MQManager:
-    """消息队列管理器
-    
-    功能:
-    - 支持多种 MQ 后端（Redis, RabbitMQ, Kafka）
-    - 统一的发布接口
-    - 自动故障处理
-    """
     
     def __init__(self, mq_type: MQType, **kwargs):
-        """初始化 MQ 管理器
-        
-        Args:
-            mq_type: 消息队列类型
-            **kwargs: 特定 MQ 的配置参数
-        """
         self.mq_type = mq_type
         self.publisher: Optional[MQPublisher] = None
         self._lock = threading.Lock()
         self._start_time = datetime.now()
         
-        # 创建发布器
         if mq_type == MQType.REDIS:
             redis_client = kwargs.get("redis_client")
             if not redis_client:
@@ -300,13 +237,6 @@ class MQManager:
         logger.info("MQManager initialized (type=%s)", mq_type.value)
     
     def publish(self, topic: str, data: Dict[str, Any], user_id: Optional[int] = None):
-        """发布消息
-        
-        Args:
-            topic: 主题名称 (orders, quotes, configs 等)
-            data: 要发送的数据
-            user_id: 可选，用户 ID（包含在消息中）
-        """
         with self._lock:
             if not self.publisher:
                 logger.warning("MQ publisher not initialized")
@@ -325,14 +255,12 @@ class MQManager:
                 logger.error("MQ publish error: %s", e, exc_info=True)
     
     def close(self):
-        """关闭 MQ 连接"""
         with self._lock:
             if self.publisher:
                 self.publisher.close()
                 logger.info("MQ publisher closed")
     
     def get_stats(self) -> Dict[str, Any]:
-        """获取统计信息"""
         with self._lock:
             uptime = (datetime.now() - self._start_time).total_seconds()
             stats = {
@@ -343,16 +271,7 @@ class MQManager:
             return stats
 
 
-# 从环境变量创建 MQ 管理器的便捷函数
 def create_mq_manager_from_env() -> Optional[MQManager]:
-    """从环境变量创建 MQ 管理器
-    
-    环境变量:
-    - MQ_TYPE: redis|rabbitmq|kafka
-    - MQ_REDIS_HOST, MQ_REDIS_PORT, MQ_REDIS_DB (Redis)
-    - MQ_RABBITMQ_HOST, MQ_RABBITMQ_PORT, MQ_RABBITMQ_USER, MQ_RABBITMQ_PASS (RabbitMQ)
-    - MQ_KAFKA_SERVERS (Kafka)
-    """
     import os
     
     mq_type_str = os.environ.get("MQ_TYPE", "").lower()
@@ -362,7 +281,6 @@ def create_mq_manager_from_env() -> Optional[MQManager]:
     
     try:
         if mq_type_str == "redis":
-            # Redis MQ
             try:
                 import redis
             except ImportError:
@@ -378,7 +296,6 @@ def create_mq_manager_from_env() -> Optional[MQManager]:
             return MQManager(MQType.REDIS, redis_client=redis_client)
         
         elif mq_type_str == "rabbitmq":
-            # RabbitMQ
             connection_params = {
                 "host": os.environ.get("MQ_RABBITMQ_HOST", "localhost"),
                 "port": int(os.environ.get("MQ_RABBITMQ_PORT", "5672")),
@@ -389,7 +306,6 @@ def create_mq_manager_from_env() -> Optional[MQManager]:
             return MQManager(MQType.RABBITMQ, connection_params=connection_params)
         
         elif mq_type_str == "kafka":
-            # Kafka（支持 SASL + TLS，兼容 AWS MSK）
             bootstrap_servers = os.environ.get("MQ_KAFKA_SERVERS", "localhost:9092")
             sasl_username = os.environ.get("MQ_KAFKA_SASL_USERNAME", "")
             sasl_password = os.environ.get("MQ_KAFKA_SASL_PASSWORD", "")

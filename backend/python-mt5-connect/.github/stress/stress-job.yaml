@@ -1,6 +1,3 @@
-# 集群内压测 Job 模板 — 由 stress-test.yml workflow 用 envsubst 渲染后 kubectl apply
-# 直连 Envoy Gateway（mt-manager-api.envoy-gateway.svc:9001），绕开外部隧道/ELB，
-# 测出的才是服务真实容量。
 apiVersion: batch/v1
 kind: Job
 metadata:

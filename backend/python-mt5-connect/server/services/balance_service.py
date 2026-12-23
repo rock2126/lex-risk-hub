@@ -1,10 +1,3 @@
-"""MT5 资金操作服务
-
-- Deposit / Withdraw: 余额操作
-- CreditDeposit / CreditWithdraw: 信用操作
-
-四个方法都支持以 comment 作为幂等键。
-"""
 import logging
 from typing import Optional
 
@@ -26,19 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 def idempotency_window(now_epoch: float) -> tuple:
-    """幂等检查的 DealRequest 时间窗（服务器本地时间轴）。
-
-    MT5 的 deal.time 存在服务器本地 epoch（实测 dev 为 UTC+3，
-    即 host_epoch + 10800），按主机 epoch 开窗永远查不到刚发生的
-    交易，幂等保护会失效导致重复入金/出金。
-    """
     offset = int(get_mt5_tz().utcoffset(None).total_seconds())
     to_time = int(now_epoch) + offset + 60
     return to_time - 660, to_time
 
 
 class BalanceService(BaseService):
-    """资金操作服务：出入金 / 信用增减"""
 
     METHODS = [
         "Deposit",
@@ -55,7 +41,6 @@ class BalanceService(BaseService):
 
 
     def _timeout_error_response(self, method_name: str, error_msg: str):
-        """生成超时错误响应"""
         response_map = {
             "Deposit": lambda: pb.DepositResponse(
                 ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}",
@@ -79,7 +64,6 @@ class BalanceService(BaseService):
         return response_map[method_name]()
 
     def _unknown_error_response(self, method_name: str, error_msg: str):
-        """生成未知错误响应"""
         response_map = {
             "Deposit": lambda: pb.DepositResponse(
                 ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}",
@@ -102,10 +86,8 @@ class BalanceService(BaseService):
             raise ValueError(f"Unknown method: {method_name}")
         return response_map[method_name]()
 
-    # ========== 辅助方法 ==========
 
     def _invalidate_user_cache(self, login: int):
-        """失效用户相关缓存（资金操作后调用）"""
         import datetime
         import time
         if self._cache and self._cache.enabled:
@@ -123,20 +105,6 @@ class BalanceService(BaseService):
 
     def _check_deal_exists_by_comment(self, api, login: int, comment: str, deal_action: int,
                                        negative: bool = False):
-        """检查是否已存在相同 comment 的交易（幂等性检查）
-
-        Args:
-            api: MT5 API 实例
-            login: 用户登录ID
-            comment: 交易备注（用作幂等键）
-            deal_action: 交易类型 (DEAL_BALANCE / DEAL_CREDIT)
-            negative: 资金方向。Deposit/CreditDeposit 为 False（deal 金额为正），
-                Withdraw/CreditWithdraw 为 True——入金和出金同为 DEAL_BALANCE，
-                不校验方向的话"入金 X 后用同 comment 出金"会被误判为已执行
-
-        Returns:
-            如果已存在返回 deal_id，检查超时返回 -1，否则返回 None
-        """
         if not comment:
             return None
 
@@ -146,7 +114,7 @@ class BalanceService(BaseService):
 
             deals = mt5_call_with_timeout(
                 lambda: api.DealRequest(login, from_time, to_time),
-                timeout=15,  # 高负载时 MT5 较慢，给足够时间
+                timeout=15,
                 operation="DealRequest(idempotency_check)"
             )
 
@@ -177,11 +145,9 @@ class BalanceService(BaseService):
             logger.warning("[IDEMPOTENT] Check failed: login=%s comment=%s err=%s", login, comment, e)
             return None
 
-    # ========== 资金操作方法 ==========
 
     @with_pool_connection
     def Deposit(self, request, context):
-        """充值"""
         logger.info("Deposit request login=%s amount=%s", request.login, request.amount)
 
         if request.login <= 0 or request.amount <= 0:
@@ -194,7 +160,6 @@ class BalanceService(BaseService):
 
         api = self.api
 
-        # 幂等性检查
         if request.comment:
             existing_deal_id = self._check_deal_exists_by_comment(
                 api, request.login, request.comment,
@@ -218,10 +183,8 @@ class BalanceService(BaseService):
                 )
 
         try:
-            # MT5 deal comment 只保留空格前的 ticket 部分，避免超出 31 字符限制
             mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
-            # LastError() 是模块全局状态，必须在 DealerBalance 调用后立即在同一线程内捕获
-            # 否则主线程读到的可能是其他连接操作的残留错误
+            # DealerBalance 调用后立即在同一线程捕获模块级 LastError。
             _deposit_last_error = [None]
             def _do_deposit():
                 result = api.DealerBalance(request.login, request.amount,
@@ -249,7 +212,6 @@ class BalanceService(BaseService):
             error_desc = raw_last_error[2] if raw_last_error and len(raw_last_error) >= 3 else ''
             pool_stats = self._pool.stats() if self._pool else {}
 
-            # "Invalid data" 最常见原因：该 MT5 服务器上 login 不存在
             if error_desc == 'Invalid data':
                 try:
                     user_check = mt5_call_with_timeout(
@@ -291,9 +253,6 @@ class BalanceService(BaseService):
 
         logger.info("Deposit success login=%s amount=%s deal_id=%s", request.login, request.amount, deal_id)
 
-        # 入金成功后启用交易权限 —— UserRequest(取)→改 Rights→UserUpdate(提交)
-        # 复用 user_update 复合操作在 worker 内原地完成（同 UpdateUser 的原因：
-        # 取到的 MTUser 绑定着 worker 进程里的连接，不能跨进程改字段再提交）。
         if request.enable_trading:
             try:
                 rights = (
@@ -323,7 +282,6 @@ class BalanceService(BaseService):
 
     @with_pool_connection
     def Withdraw(self, request, context):
-        """提现"""
         logger.info("Withdraw request login=%s amount=%s", request.login, request.amount)
 
         if request.login <= 0 or request.amount <= 0:
@@ -336,7 +294,6 @@ class BalanceService(BaseService):
 
         api = self.api
 
-        # 幂等性检查
         if request.comment:
             existing_deal_id = self._check_deal_exists_by_comment(
                 api, request.login, request.comment,
@@ -360,9 +317,7 @@ class BalanceService(BaseService):
                 )
 
         try:
-            # MT5 deal comment 只保留空格前的 ticket 部分，避免超出 31 字符限制
             mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
-            # LastError() 是模块全局状态，必须在 DealerBalance 调用后立即在同一线程内捕获
             _withdraw_last_error = [None]
             def _do_withdraw():
                 result = api.DealerBalance(request.login, -request.amount,
@@ -390,7 +345,6 @@ class BalanceService(BaseService):
             error_desc = raw_last_error[2] if raw_last_error and len(raw_last_error) >= 3 else ''
             pool_stats = self._pool.stats() if self._pool else {}
 
-            # "Invalid data" 最常见原因：该 MT5 服务器上 login 不存在
             if error_desc == 'Invalid data':
                 try:
                     user_check = mt5_call_with_timeout(
@@ -441,7 +395,6 @@ class BalanceService(BaseService):
 
     @with_pool_connection
     def CreditDeposit(self, request, context):
-        """信用充值"""
         logger.info("CreditDeposit request login=%s amount=%s", request.login, request.amount)
 
         if request.login <= 0 or request.amount <= 0:
@@ -454,7 +407,6 @@ class BalanceService(BaseService):
 
         api = self.api
 
-        # 幂等性检查
         if request.comment:
             existing_deal_id = self._check_deal_exists_by_comment(
                 api, request.login, request.comment,
@@ -478,7 +430,6 @@ class BalanceService(BaseService):
                 )
 
         try:
-            # MT5 deal comment 只保留空格前的 ticket 部分，避免超出 31 字符限制
             mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
             deal_id = mt5_call_with_timeout(
                 lambda: api.DealerBalance(request.login, request.amount,
@@ -523,7 +474,6 @@ class BalanceService(BaseService):
 
     @with_pool_connection
     def CreditWithdraw(self, request, context):
-        """信用提现"""
         logger.info("CreditWithdraw request login=%s amount=%s", request.login, request.amount)
 
         if request.login <= 0 or request.amount <= 0:
@@ -536,7 +486,6 @@ class BalanceService(BaseService):
 
         api = self.api
 
-        # 幂等性检查
         if request.comment:
             existing_deal_id = self._check_deal_exists_by_comment(
                 api, request.login, request.comment,
@@ -560,7 +509,6 @@ class BalanceService(BaseService):
                 )
 
         try:
-            # MT5 deal comment 只保留空格前的 ticket 部分，避免超出 31 字符限制
             mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
             deal_id = mt5_call_with_timeout(
                 lambda: api.DealerBalance(request.login, -request.amount,

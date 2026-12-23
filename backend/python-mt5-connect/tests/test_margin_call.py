@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-"""测试 MarginCall 通知订阅 - 连接 mt-manager-api 订阅 Margin Call 流"""
 import grpc
 import sys
 import time
@@ -8,16 +7,9 @@ sys.path.insert(0, 'server')
 from pb2 import mt5_service_pb2_grpc
 import pb2
 
-# MT5 Manager API 地址
 HOST = '127.0.0.1:9001'
 
 def subscribe_margin_call(login=0, timeout=60):
-    """订阅 MarginCall 通知流
-    
-    Args:
-        login: 指定账户 (0=所有账户)
-        timeout: 订阅超时时间(秒)
-    """
     print(f'Connecting to {HOST}...')
     
     channel = grpc.insecure_channel(HOST)
@@ -28,7 +20,6 @@ def subscribe_margin_call(login=0, timeout=60):
         print(f'Connection failed: {e}')
         return
     
-    # 使用 MT5ManagerStub 而不是 NotificationServiceStub
     stub = mt5_service_pb2_grpc.MT5ManagerStub(channel)
     
     print(f'\nSubscribing to MarginCall notifications (login={login}, timeout={timeout}s)...')

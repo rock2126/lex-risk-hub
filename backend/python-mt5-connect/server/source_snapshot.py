@@ -1,8 +1,8 @@
-"""Read-only, group-wide baseline and deal deltas for downstream risk collectors."""
 import time
 
 from google.protobuf.json_format import MessageToDict
 
+from mt5_worker import RemoteAPI
 from mt5_timeout import mt5_call_with_timeout
 from mt5_utils import (
     build_mt_account, build_mt_deal, build_mt_order, build_mt_position,
@@ -19,8 +19,6 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
 
     def account_row(account):
         record = encode(build_mt_account(account))
-        # Protobuf omits default scalars. An explicit zero floating P&L must survive
-        # even when the separate profit field is non-zero.
         if hasattr(account, "Floating"):
             record["floating"] = float(account.Floating)
         return record
@@ -33,9 +31,11 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Source snapshot deadline exceeded")
-            return mt5_call_with_timeout(
-                lambda: getattr(api, operation)(*args), timeout=min(20, remaining), operation=operation
-            )
+            timeout = min(20, remaining)
+            if isinstance(api, RemoteAPI):
+                return api.snapshot_call(operation, args, timeout)
+            return mt5_call_with_timeout(lambda: getattr(api, operation)(*args),
+                                         timeout=timeout, operation=operation)
 
         def rows(operation, *args):
             value = call(operation, *args)
@@ -53,6 +53,14 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
                 raise ValueError("Connected server name is unavailable")
             users = rows("UserRequestByGroup", group)
             accounts = rows("UserAccountRequestArray", group, 0)
+            # 两次查询之间可能开户或销户。在同一截止时间内重新核对，拒绝发布残缺快照。
+            account_ids = {a.Login for a in accounts}
+            if len(account_ids) != len(accounts):
+                raise ValueError("Duplicate account login")
+            if {u.Login for u in users} != account_ids:
+                users = rows("UserRequestByGroup", group)
+            if len(users) != len(accounts) or {u.Login for u in users} != account_ids:
+                raise ValueError("Snapshot users and accounts differ")
             positions = rows("PositionRequestByGroup", group)
             orders = rows("OrderRequestByGroup", group)
             groups = rows("GroupRequestArray", group)

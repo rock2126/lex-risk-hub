@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""测试 GetTicks API
-
-测试从 MT5 获取历史 Tick 数据
-"""
 
 import sys
 import os
@@ -15,13 +11,11 @@ from datetime import datetime, timedelta
 
 
 def test_get_ticks(stub, symbol, hours=1):
-    """测试 GetTicks"""
     print(f"\n{'='*60}")
     print(f"测试 GetTicks - {symbol}")
     print('='*60)
     
     try:
-        # 获取过去N小时的 tick 数据
         now = int(datetime.now().timestamp())
         from_time = now - (hours * 3600)
         
@@ -29,7 +23,7 @@ def test_get_ticks(stub, symbol, hours=1):
             symbol=symbol,
             from_timestamp=from_time,
             to_timestamp=now,
-            limit=100,  # 限制返回100条
+            limit=100,
         )
         
         print(f"\n  请求参数:")
@@ -83,7 +77,6 @@ if __name__ == "__main__":
     stub = MT5ManagerStub(channel)
     
     try:
-        # 测试多个常见符号
         test_symbols = [args.symbol] if args.symbol != 'EURUSD' else ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD']
         
         for symbol in test_symbols:

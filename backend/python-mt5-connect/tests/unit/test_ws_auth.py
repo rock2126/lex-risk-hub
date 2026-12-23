@@ -1,5 +1,3 @@
-"""Manager events must not bypass enabled HTTP authentication."""
-
 import asyncio
 from unittest.mock import AsyncMock
 

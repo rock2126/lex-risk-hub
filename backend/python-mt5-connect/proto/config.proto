@@ -4,8 +4,6 @@ package mt5;
 
 option go_package = ".;pb";
 
-// ==================== Config Service ====================
-// Server configuration management
 
 service ConfigService {
     rpc GetServerConfig (GetServerConfigRequest) returns (GetServerConfigResponse);
@@ -18,7 +16,6 @@ service ConfigService {
     rpc GetDataSources (GetDataSourcesRequest) returns (GetDataSourcesResponse);
 }
 
-// ==================== Server Config ====================
 
 message GetServerConfigRequest {
     string section = 1;
@@ -45,7 +42,6 @@ message UpdateServerConfigResponse {
     int64 time_now = 3;
 }
 
-// ==================== Holidays ====================
 
 message GetHolidaysRequest {
     int32 year = 1;
@@ -91,7 +87,6 @@ message DeleteHolidayResponse {
     int64 time_now = 3;
 }
 
-// ==================== Routes ====================
 
 message GetRoutesRequest {
 }
@@ -124,7 +119,6 @@ message UpdateRouteResponse {
     int64 time_now = 3;
 }
 
-// ==================== Data Sources ====================
 
 message GetDataSourcesRequest {
 }
@@ -145,9 +139,6 @@ message GetDataSourcesResponse {
     }
 }
 
-// ==================== Service-Compatible Types ====================
-// These types are used by Python services for simpler response structures
-// CommonResponse is defined in common.proto
 
 message ServerConfig {
     int32 max_connections = 1;

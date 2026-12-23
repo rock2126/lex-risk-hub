@@ -6,14 +6,10 @@ option go_package = ".;pb";
 
 import "common.proto";
 
-// ==================== Notification Service ====================
-// Real-time event streaming and notifications
 
 service NotificationService {
-    // Real-time event streaming (Pumping mode)
     rpc StreamEvents (StreamEventsRequest) returns (stream PumpingEvent);
     
-    // Notification subscriptions
     rpc SubscribeOrderNotifications (SubscribeOrderNotificationsRequest) returns (stream OrderNotification);
     rpc SubscribeDealNotifications (SubscribeDealNotificationsRequest) returns (stream DealNotification);
     rpc SubscribePositionNotifications (SubscribePositionNotificationsRequest) returns (stream PositionNotification);
@@ -22,24 +18,22 @@ service NotificationService {
     rpc SubscribeQuotes (SubscribeQuotesRequest) returns (stream QuoteNotification);
 }
 
-// ==================== Pumping Events ====================
 
 message StreamEventsRequest {
-    repeated string event_types = 1; // Event types: "tick", "order.add", "position.update", etc. Empty = all
-    repeated string symbols = 2; // Symbols to watch. Empty = all
+    repeated string event_types = 1;
+    repeated string symbols = 2;
 }
 
 message PumpingEvent {
     string event_id = 1;
-    string event_type = 2; // tick, order.add, order.update, position.add, etc.
+    string event_type = 2;
     int64 timestamp = 3;
     string data_json = 4;
 }
 
-// ==================== Order Notifications ====================
 
 message SubscribeOrderNotificationsRequest {
-    int64 login = 1; // User login ID to filter orders (0 = all users)
+    int64 login = 1;
 }
 
 message OrderNotification {
@@ -61,10 +55,9 @@ message OrderNotification {
     MTOrder order = 7;
 }
 
-// ==================== Deal Notifications ====================
 
 message SubscribeDealNotificationsRequest {
-    int64 login = 1; // User login ID to filter deals (0 = all users)
+    int64 login = 1;
 }
 
 message DealNotification {
@@ -84,10 +77,9 @@ message DealNotification {
     MTDeal deal = 8;
 }
 
-// ==================== Position Notifications ====================
 
 message SubscribePositionNotificationsRequest {
-    int64 login = 1; // User login ID to filter positions (0 = all users)
+    int64 login = 1;
 }
 
 message PositionNotification {
@@ -108,10 +100,9 @@ message PositionNotification {
     MTPosition position = 7;
 }
 
-// ==================== Margin Call Notifications ====================
 
 message SubscribeMarginCallNotificationsRequest {
-    int64 login = 1; // User login ID to filter margin calls (0 = all users)
+    int64 login = 1;
 }
 
 message MarginCallNotification {
@@ -119,24 +110,23 @@ message MarginCallNotification {
         UNKNOWN = 0;
         SUBSCRIBED = 1;
         HEARTBEAT = 2;
-        MARGIN_CALL = 10; // Margin call warning
-        STOP_OUT = 11; // Stop out executed
+        MARGIN_CALL = 10;
+        STOP_OUT = 11;
     }
     NotificationType notification_type = 1;
     int64 timestamp = 2;
     int64 login = 3;
-    double margin_level = 4; // Current margin level (%)
+    double margin_level = 4;
     double equity = 5;
     double margin = 6;
     double free_margin = 7;
     string message = 8;
-    string data_json = 9; // Additional data (positions closed, etc.)
+    string data_json = 9;
 }
 
-// ==================== Config Notifications ====================
 
 message SubscribeConfigNotificationsRequest {
-    repeated string config_types = 1; // "user", "group", "symbol". Empty = all
+    repeated string config_types = 1;
 }
 
 message ConfigNotification {
@@ -158,10 +148,9 @@ message ConfigNotification {
     string data_json = 5;
 }
 
-// ==================== Quote Notifications ====================
 
 message SubscribeQuotesRequest {
-    repeated string symbols = 1; // Symbols to subscribe. Empty = all
+    repeated string symbols = 1;
 }
 
 message QuoteNotification {

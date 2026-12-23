@@ -1,17 +1,3 @@
-"""mt5_worker.py 单元测试
-
-覆盖子进程隔离改造里新增的纯 Python 逻辑（不需要真的 spawn 子进程/
-依赖 MT5Manager DLL 的部分）：
-- _serialize_result: 原生对象 -> 可跨进程 pickle 的 SimpleNamespace
-- register_compound_op / _COMPOUND_OPS 注册表
-- RemoteAPI.__getattr__ 透明转发 + _timeout 覆盖
-- mt5manager.LastError() 转发 shim（按线程读取当前 worker 连接的 last_error）
-
-WorkerConnection/_worker_main 本身依赖真实 multiprocessing.Process +
-MT5Manager DLL，无法在这个开发环境里单元测试，其行为已经在真实 dev
-环境的连接池卡死隔离验证里跑通（人为制造 worker 卡死，确认超时+kill+
-不影响并发流量），这里不重复用 mock 模拟一遍等价行为。
-"""
 import os
 import sys
 import threading
@@ -25,7 +11,6 @@ import mt5_worker
 
 
 class FakeMTObject:
-    """模拟一个原生 MT5 SDK 对象：公开属性 + 一些应该被反射逻辑跳过的东西"""
 
     def __init__(self, **fields):
         for k, v in fields.items():
@@ -33,7 +18,6 @@ class FakeMTObject:
         self._private_field = "should be skipped"
 
     def SomeMethod(self):
-        """应该被 _serialize_result 跳过——它是可调用对象，不是数据字段"""
         return "not a field"
 
 
@@ -55,7 +39,6 @@ class TestSerializeResult(unittest.TestCase):
         self.assertIsInstance(result, SimpleNamespace)
         self.assertEqual(result.Login, 1001)
         self.assertEqual(result.Balance, 100.0)
-        # 关键性质：getattr 对 SimpleNamespace 生效（对 plain dict 不会）
         self.assertEqual(getattr(result, "Login", 0), 1001)
         self.assertEqual(getattr(result, "Missing", "default"), "default")
 
@@ -68,7 +51,6 @@ class TestSerializeResult(unittest.TestCase):
         self.assertEqual(result.Login, 1001)
         self.assertEqual(result.Group, "demo")
         self.assertEqual(result.Balance, 500.0)
-        # 私有属性和方法都不应该出现
         self.assertFalse(hasattr(result, "_private_field"))
         self.assertFalse(hasattr(result, "SomeMethod"))
 
@@ -94,7 +76,6 @@ class TestSerializeResult(unittest.TestCase):
                 raise RuntimeError("boom")
 
         obj = Broken()
-        # 不应该抛异常，只是跳过这个字段
         result = mt5_worker._serialize_result(obj)
         self.assertIsInstance(result, SimpleNamespace)
         self.assertFalse(hasattr(result, "BadField"))
@@ -149,7 +130,6 @@ class TestRemoteAPI(unittest.TestCase):
         worker_conn.call.assert_called_once_with("SlowMethod", (), {}, timeout=30)
 
     def test_each_attribute_access_is_independent(self):
-        """api.MethodA 和 api.MethodB 应该各自转发成对应的 method_name"""
         worker_conn = Mock()
         worker_conn.call.return_value = None
         api = mt5_worker.RemoteAPI(worker_conn)
@@ -165,7 +145,6 @@ class TestRemoteAPI(unittest.TestCase):
 
 class TestLastErrorShim(unittest.TestCase):
     def setUp(self):
-        # 每个用例后恢复到干净状态，避免线程本地状态串到别的测试
         mt5_worker.clear_current_worker_conn()
 
     def tearDown(self):
@@ -177,9 +156,8 @@ class TestLastErrorShim(unittest.TestCase):
         mt5_worker.install_last_error_shim()
         mt5_worker.clear_current_worker_conn()
 
-        # 没有设置 current_worker_conn 时，应该退回真实（这里是 mock）实现
         result = mt5manager.LastError()
-        self.assertIsNotNone(result)  # conftest 里的 MagicMock 调用不会是 None
+        self.assertIsNotNone(result)
 
     def test_shim_reads_from_current_worker_conn(self):
         import MT5Manager as mt5manager
@@ -195,7 +173,6 @@ class TestLastErrorShim(unittest.TestCase):
         mt5_worker.clear_current_worker_conn()
 
     def test_shim_is_thread_local(self):
-        """set_current_worker_conn 只影响当前线程，不应该串到其它线程"""
         import MT5Manager as mt5manager
 
         mt5_worker.install_last_error_shim()
@@ -207,7 +184,6 @@ class TestLastErrorShim(unittest.TestCase):
         other_thread_result = {}
 
         def other_thread_body():
-            # 这个线程从没调用过 set_current_worker_conn，应该看不到主线程设置的值
             other_thread_result["conn"] = getattr(mt5_worker._current_worker_conn, 'conn', None)
 
         t = threading.Thread(target=other_thread_body)
@@ -215,17 +191,14 @@ class TestLastErrorShim(unittest.TestCase):
         t.join(timeout=5)
 
         self.assertIsNone(other_thread_result["conn"])
-        # 主线程自己的值应该还在
         self.assertEqual(mt5manager.LastError(), "main-thread-error")
 
         mt5_worker.clear_current_worker_conn()
 
     def test_install_is_idempotent(self):
-        """多次调用 install_last_error_shim 不应该重复包裹/出错"""
         mt5_worker.install_last_error_shim()
         mt5_worker.install_last_error_shim()
         mt5_worker.install_last_error_shim()
-        # 不抛异常即视为通过；shim 内部用 _last_error_shim_installed 保证幂等
 
 
 if __name__ == '__main__':

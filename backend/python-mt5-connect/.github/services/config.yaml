@@ -1,7 +1,3 @@
-# config - 配置服务
-# GetServerConfig, GetHolidays, GetRoutes, GetSymbols
-# 直连模式，低频查询
-
 replicaCount: 1
 
 grpcRoute:
@@ -47,7 +43,6 @@ httpRoute:
 environments:
 - name: MT5_SERVICE_MODE
   value: "config"
-# 连接池全局注意：调整前先核算所有微服务 Σ(pool_max×replicas)+pumping 总额（当前约 184），勿超 MT5 Manager 会话上限
 - name: MT5_POOL_MIN_CONNECTIONS
   value: "2"
 - name: MT5_POOL_MAX_CONNECTIONS
@@ -55,7 +50,7 @@ environments:
 - name: MT5_PUMPING_ENABLED
   value: "false"
 - name: REDIS_CACHE_ENABLED
-  value: "true"  # GetHolidays 缓存依赖（假期枚举走带锁 Admin 会话的 N+1，见 config_service.py）
+  value: "true"
 - name: LARK_SERVICE_NAME
   value: "mt5-config"
 - name: MT5_METHODS_SUBSET

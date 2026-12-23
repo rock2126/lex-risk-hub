@@ -1,8 +1,3 @@
-"""ConfigService 单元测试
-
-Holiday/Route/Common 配置走 AdminAPI（经注入的 admin_service 单例连接）。
-用 Fake admin 连接验证真实读写路径。
-"""
 import json
 from types import SimpleNamespace
 
@@ -11,7 +6,6 @@ from unittest.mock import Mock, patch, MagicMock
 
 
 class FakeMTConHoliday(SimpleNamespace):
-    """替代全局 MagicMock：MTConHoliday() 必须每次返回新实例"""
     class EnHolidayMode:
         HOLIDAY_DISABLED = 0
         HOLIDAY_ENABLED = 1
@@ -19,8 +13,6 @@ class FakeMTConHoliday(SimpleNamespace):
 
 @pytest.fixture(autouse=True)
 def _fresh_holiday_cls():
-    """全局 MT5Manager 是 MagicMock，MTConHoliday() 会返回同一缓存实例；
-    换成每次实例化都新建对象的 fake 类"""
     with patch('services.config_service.mt5manager.MTConHoliday', FakeMTConHoliday):
         yield
 
@@ -45,7 +37,6 @@ class FakeAdminService:
 
 
 class FakeHolidayAPI:
-    """内存版 Holiday/Route/Common Admin API"""
 
     def __init__(self):
         self.holidays = []
@@ -53,7 +44,6 @@ class FakeHolidayAPI:
         self.common_set_calls = 0
         self.routes = {}
 
-    # Holiday
     def HolidayTotal(self):
         return len(self.holidays)
 
@@ -70,7 +60,6 @@ class FakeHolidayAPI:
             return True
         return False
 
-    # Common
     def CommonGet(self):
         return self.common
 
@@ -79,7 +68,6 @@ class FakeHolidayAPI:
         self.common = common
         return True
 
-    # Route
     def RouteTotal(self):
         return len(self.routes)
 
@@ -124,7 +112,6 @@ class TestConfigServiceInit:
 
 
 class TestAdminRequired:
-    """未注入 admin_service 时返回结构化错误，绝不假成功"""
 
     def test_all_admin_endpoints_fail_without_admin(self):
         service = _make_service(api=None)
@@ -139,9 +126,6 @@ class TestAdminRequired:
 
 
 def _seed_holiday(api, year, month, day, description, work_from=0, work_to=0):
-    """直接往 FakeHolidayAPI 里塞一条假期记录，绕开 AddHoliday（该方法不再创建对象——
-    见 TestAddHolidayUnsupported：Python SDK 未绑定 IMTAdminAPI::HolidayCreate，
-    新建假期在当前 SDK 下不可行，仅 GetHolidays/DeleteHoliday 走真实数据）"""
     holiday = FakeMTConHoliday(Year=year, Month=month, Day=day, Description=description,
                                 Mode=FakeMTConHoliday.EnHolidayMode.HOLIDAY_ENABLED,
                                 WorkFrom=work_from, WorkTo=work_to)
@@ -149,10 +133,22 @@ def _seed_holiday(api, year, month, day, description, work_from=0, work_to=0):
     return holiday
 
 
-class TestAddHolidayUnsupported:
-    """当前 Python SDK 未绑定 IMTAdminAPI::HolidayCreate，AddHoliday 恒返回不支持错误"""
+class TestAddHoliday:
 
-    def test_add_holiday_returns_unsupported(self):
+    def test_single_day_round_trip(self):
+        api = FakeHolidayAPI()
+        service = _make_service(api)
+        req = SimpleNamespace(name="Holiday QA", start_date="2026-12-25", end_date="", full_day=True)
+        with patch("services.config_service.mt5manager.MTConHoliday") as factory:
+            factory.return_value = FakeMTConHoliday()
+            assert service.AddHoliday(req, None).ret_code == 0
+            factory.assert_called_once_with(api)
+            assert service.AddHoliday(req, None).ret_code != 0
+        assert len(api.holidays) == 1 and api.holidays[0].Description == req.name
+        assert service.DeleteHoliday(SimpleNamespace(holiday_id=req.name), None).ret_code == 0
+        assert not api.holidays
+
+    def test_multi_day_rejected_without_writes(self):
         api = FakeHolidayAPI()
         service = _make_service(api)
         req = SimpleNamespace(name="Xmas", start_date="2026-12-25",
@@ -172,7 +168,6 @@ class TestAddHolidayUnsupported:
 
 
 class TestHolidayLifecycle:
-    """GetHolidays（读）/DeleteHoliday（删）不需要新建对象，不受 SDK 缺口影响"""
 
     def test_get_holidays_with_year_filter(self):
         api = FakeHolidayAPI()
@@ -228,7 +223,6 @@ class TestUpdateServerConfig:
         assert resp.ret_code == 0
         assert api.common.AccountURL == "https://new.example"
         assert api.common_set_calls == 1
-        # 只读字段被拒绝且在消息中说明
         assert "LimitAccounts" in resp.ret_msg
 
     def test_update_rejects_all_readonly(self):
@@ -294,7 +288,6 @@ class TestUpdateRoute:
 
 
 class TestHolidayCache:
-    """GetHolidays 缓存与 DeleteHoliday 失效"""
 
     def _seed(self, api):
         _seed_holiday(api, 2026, 12, 25, "Xmas")

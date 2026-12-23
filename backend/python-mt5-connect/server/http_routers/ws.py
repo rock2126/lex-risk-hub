@@ -1,26 +1,3 @@
-"""MT5 WebSocket 路由 — /api/v1/ws/*
-
-通过 FastAPI WebSocket 暴露 gRPC 服务端流接口。
-
-端点列表:
-  WS  /api/v1/ws/events                通用事件流 (NotificationService.StreamEvents)
-  WS  /api/v1/ws/orders                订单通知  (NotificationService.SubscribeOrderNotifications)
-  WS  /api/v1/ws/deals                 成交通知  (NotificationService.SubscribeDealNotifications)
-  WS  /api/v1/ws/positions             持仓通知  (NotificationService.SubscribePositionNotifications)
-  WS  /api/v1/ws/margin-calls          追保通知  (NotificationService.SubscribeMarginCallNotifications)
-  WS  /api/v1/ws/quotes                行情推送  (QuotesService.SubscribeQuotes)
-  WS  /api/v1/ws/config-notifications  配置变更  (NotificationService.SubscribeConfigNotifications)
-
-协议 (JSON):
-  连接: wss://host/api/v1/ws/events?event_types=order.add,deal.add&login=5001
-  鉴权: X-Internal-Token 请求头。旧版客户端仍可使用 auth 参数。
-  服务端推送:
-    {"type":"event","event_type":"ORDER_ADD","data":{...},"timestamp":N}
-    {"type":"heartbeat","timestamp":N}
-    {"type":"error","message":"..."}
-  客户端消息:
-    {"action":"ping"}  →  {"type":"pong","timestamp":...}
-"""
 import asyncio
 import hmac
 import json
@@ -35,7 +12,7 @@ from fastapi.websockets import WebSocketState
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-_HEARTBEAT_INTERVAL = 15  # 秒
+_HEARTBEAT_INTERVAL = 15
 
 
 def _check_auth(token: Optional[str]) -> bool:
@@ -65,7 +42,6 @@ async def _send_json(ws: WebSocket, data: dict) -> bool:
 
 
 def _enqueue_control(queue: asyncio.Queue, item: dict) -> None:
-    """控制消息（pong 等）入队，队列满时直接丢弃（尽力而为）。"""
     try:
         queue.put_nowait(item)
     except asyncio.QueueFull:
@@ -73,13 +49,6 @@ def _enqueue_control(queue: asyncio.Queue, item: dict) -> None:
 
 
 async def _run_ws_loop(ws: WebSocket, queue: asyncio.Queue) -> None:
-    """
-    通用 WebSocket 主循环，收发分离为两个并发协程：
-    - sender:   await queue.get() 逐条推送，吞吐不再受 receive 超时限制；
-                空闲 _HEARTBEAT_INTERVAL 秒时发送心跳
-    - receiver: 阻塞读客户端消息，处理 ping（pong 经 queue 回发，避免并发写）
-    任一协程退出（断连/发送失败）即结束整个循环。
-    """
     async def _sender() -> None:
         last_hb = time.time()
         while True:
@@ -97,7 +66,7 @@ async def _run_ws_loop(ws: WebSocket, queue: asyncio.Queue) -> None:
 
     async def _receiver() -> None:
         while True:
-            raw = await ws.receive_text()  # 断连时抛异常，结束协程
+            raw = await ws.receive_text()
             try:
                 if json.loads(raw).get("action") == "ping":
                     _enqueue_control(queue, {"type": "pong", "timestamp": _ts()})
@@ -113,31 +82,22 @@ async def _run_ws_loop(ws: WebSocket, queue: asyncio.Queue) -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-# 交易事件需要附加持仓/挂单/账户快照 (供外部系统如 pushgateway 直接使用，避免额外 gRPC 回调)
 _TRADE_SNAPSHOT_TYPES = {
     "order.add", "order.update", "order.delete",
     "position.add", "position.update", "position.delete",
     "deal.add",
 }
-# pumping EventType 控制事件的字符串值
 _ET_UNSUBSCRIBED = "system.unsubscribed"
 _ET_HEARTBEAT    = "system.heartbeat"
 
 
 def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload: dict) -> None:
-    """
-    从 dispatcher 线程向 asyncio queue 投递事件（有界、丢最旧）。
-
-    不使用 run_coroutine_threadsafe(queue.put)：queue 满时 put 协程会在事件循环里
-    无界堆积（无背压、内存增长、延迟无上界）。这里改为 put_nowait，满时丢弃最旧
-    事件保最新 —— 与 pumping.RingQueue 的语义一致，行情场景丢旧价优于堆积。
-    """
     def _put():
         try:
             queue.put_nowait(payload)
         except asyncio.QueueFull:
             try:
-                queue.get_nowait()  # 丢最旧
+                queue.get_nowait()
             except asyncio.QueueEmpty:
                 pass
             try:
@@ -148,18 +108,11 @@ def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload: dict) -> None:
     try:
         loop.call_soon_threadsafe(_put)
     except RuntimeError:
-        pass  # 事件循环已关闭
+        pass
 
 
 def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=None,
                             *, invalidations_only=False):
-    """
-    返回 (守护线程, stop_event)。线程订阅 MT5 pumping_manager.dispatcher 并把事件
-    放入 asyncio queue；连接关闭后调用方必须 stop_event.set()，线程会在下一次
-    get_events 超时（≤5s）内退出并取消订阅，避免线程与订阅泄漏。
-
-    event_types 应使用 EventType 枚举的字符串值，如 "order.add"、"tick" 等。
-    """
     import threading
 
     stop = threading.Event()
@@ -168,7 +121,6 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
         subscriber_id = None
         try:
             subscriber_id = pumping.dispatcher.subscribe(event_types=event_types)
-            # get_events 每次最多返回 max_events(100) 个事件后退出，需要循环调用以持续获取
             while not stop.is_set():
                 _should_exit = False
                 for event in pumping.dispatcher.get_events(subscriber_id, timeout=5.0):
@@ -177,14 +129,12 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
                         break
                     et = getattr(event, "event_type", "")
 
-                    # 控制事件：系统.unsubscribed → 退出；系统.heartbeat → 跳过
                     if et == _ET_UNSUBSCRIBED:
                         _should_exit = True
                         break
                     if et == _ET_HEARTBEAT or not et:
                         continue
-                    # The dedicated reader re-fetches authoritative state via HTTP.
-                    # Omit event contents and avoid copying full account portfolios.
+                    # 只读采集器收到变更通知后会重新查询，无需向它推送完整账户数据。
                     if invalidations_only:
                         _enqueue_threadsafe(loop, queue, {
                             "type": "event", "event_type": et,
@@ -194,15 +144,12 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
 
                     data = dict(event.data) if isinstance(event.data, dict) else {}
 
-                    # login 过滤
                     if login and data.get("login") and data["login"] != login:
                         continue
 
-                    # symbols 过滤（tick 事件）
                     if symbols and data.get("symbol") and data["symbol"] not in symbols:
                         continue
 
-                    # 交易事件附加快照（持仓/挂单/账户），便于下游消费方无需额外查询
                     if et in _TRADE_SNAPSHOT_TYPES:
                         login_id = data.get("login", 0)
                         if login_id:
@@ -259,10 +206,6 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
     return threading.Thread(target=_run, daemon=True), stop
 
 
-# ---------------------------------------------------------------------------
-# 通用接入检查
-# ---------------------------------------------------------------------------
-
 async def _ws_accept(ws: WebSocket, auth: Optional[str]) -> bool:
     await ws.accept()
     if not _check_auth(ws.headers.get("x-internal-token", auth)):
@@ -276,10 +219,6 @@ async def _ws_accept(ws: WebSocket, auth: Optional[str]) -> bool:
         return False
     return True
 
-
-# ---------------------------------------------------------------------------
-# /api/v1/ws/events  — NotificationService.StreamEvents
-# ---------------------------------------------------------------------------
 
 @router.websocket("/events")
 async def ws_stream_events(
@@ -329,10 +268,6 @@ async def ws_stream_events(
         logger.info("WS /events disconnected (login=%d)", login)
 
 
-# ---------------------------------------------------------------------------
-# /api/v1/ws/orders  — SubscribeOrderNotifications
-# ---------------------------------------------------------------------------
-
 @router.websocket("/orders")
 async def ws_orders(
     ws: WebSocket,
@@ -360,10 +295,6 @@ async def ws_orders(
         stop.set()
         logger.info("WS /orders disconnected (login=%d)", login)
 
-
-# ---------------------------------------------------------------------------
-# /api/v1/ws/deals  — SubscribeDealNotifications
-# ---------------------------------------------------------------------------
 
 @router.websocket("/deals")
 async def ws_deals(
@@ -393,10 +324,6 @@ async def ws_deals(
         logger.info("WS /deals disconnected (login=%d)", login)
 
 
-# ---------------------------------------------------------------------------
-# /api/v1/ws/positions  — SubscribePositionNotifications
-# ---------------------------------------------------------------------------
-
 @router.websocket("/positions")
 async def ws_positions(
     ws: WebSocket,
@@ -424,10 +351,6 @@ async def ws_positions(
         stop.set()
         logger.info("WS /positions disconnected (login=%d)", login)
 
-
-# ---------------------------------------------------------------------------
-# /api/v1/ws/margin-calls  — SubscribeMarginCallNotifications
-# ---------------------------------------------------------------------------
 
 @router.websocket("/margin-calls")
 async def ws_margin_calls(
@@ -457,10 +380,6 @@ async def ws_margin_calls(
         logger.info("WS /margin-calls disconnected (login=%d)", login)
 
 
-# ---------------------------------------------------------------------------
-# /api/v1/ws/quotes  — QuotesService.SubscribeQuotes
-# ---------------------------------------------------------------------------
-
 @router.websocket("/quotes")
 async def ws_quotes(
     ws: WebSocket,
@@ -485,8 +404,6 @@ async def ws_quotes(
     })
 
     loop  = asyncio.get_running_loop()
-    # 行情队列刻意浅：tick 只有最新价有价值，积压=陈旧延迟。
-    # 满时 _enqueue_threadsafe 丢最旧保最新；256 ≈ 88 品种 × 3 个 50ms flush 窗口
     queue: asyncio.Queue = asyncio.Queue(maxsize=256)
 
     QUOTE_TYPES = ["tick"]
@@ -501,10 +418,6 @@ async def ws_quotes(
         stop.set()
         logger.info("WS /quotes disconnected")
 
-
-# ---------------------------------------------------------------------------
-# /api/v1/ws/config-notifications  — SubscribeConfigNotifications
-# ---------------------------------------------------------------------------
 
 @router.websocket("/config-notifications")
 async def ws_config_notifications(

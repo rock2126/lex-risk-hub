@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""
-HTTP API 全接口测试
-通过 tsh proxy app dev-mt-manager-api --port 9001 访问
-运行: python3 tests/test_all_http.py
-"""
 
 import json
 import sys
@@ -23,12 +18,11 @@ except ImportError:
 import os
 BASE = f"http://{os.getenv('MT5_HOST', '127.0.0.1')}:{os.getenv('MT5_PORT', '9001')}"
 WS_BASE = f"ws://{os.getenv('MT5_HOST', '127.0.0.1')}:{os.getenv('MT5_PORT', '9001')}"
-# 必须是 dev MT5 上真实存在的账户（demo\TEST\COPY\DEV\USD 组）
+# 此脚本会真实入金和交易，仅对专用测试账户运行。
 TEST_LOGIN = int(os.environ.get("TEST_LOGIN", "90994021"))
-LOGIN = int(os.environ.get("LOGIN", str(TEST_LOGIN)))   # 读接口账户
-ORDER_SYMBOL = os.environ.get("ORDER_SYMBOL", "BTCUSD")  # 周末外汇休市，用 7x24 加密品种
+LOGIN = int(os.environ.get("LOGIN", str(TEST_LOGIN)))
+ORDER_SYMBOL = os.environ.get("ORDER_SYMBOL", "BTCUSD")
 
-# ─────────────────────────── helpers ────────────────────────────
 
 @dataclass
 class Result:
@@ -60,7 +54,6 @@ def req(method: str, path: str, body=None, timeout=10) -> tuple[int, dict]:
 
 
 def check_ws(name: str, path: str, expect_type: str = "welcome", timeout: float = 5.0):
-    """连接 WebSocket，收到第一条消息后验证 type 字段，然后断开。"""
     if not _WS_OK:
         r = Result(name, "WS", path, note="SKIP: websocket-client not installed")
         results.append(r)
@@ -113,9 +106,6 @@ def check_ws(name: str, path: str, expect_type: str = "welcome", timeout: float 
 def check(name: str, method: str, path: str, body=None,
           expect_status: int = 200, expect_keys: list[str] = None,
           skip_reason: str = "", expect_ret0: bool = False, probe: bool = False):
-    """expect_ret0: 业务必须成功（ret_code==0），用于真实写操作
-    probe:      故意传无效参数的探活——要求返回结构化业务错误（ret_code 非 0 也算通过），
-                打标 PROBE 以免与业务成功混淆"""
     if skip_reason:
         r = Result(name, method, path, note=f"SKIP: {skip_reason}")
         results.append(r)
@@ -149,8 +139,6 @@ def check(name: str, method: str, path: str, body=None,
     print(f"  {tag} {name:55s}  {note}")
     return r
 
-
-# ─────────────────────────── test groups ────────────────────────
 
 def test_monitoring():
     print("\n── Monitoring ──────────────────────────────────────────")
@@ -226,7 +214,7 @@ def test_reports():
 def test_admin():
     print("\n── Admin ────────────────────────────────────────────────")
     check("GetSpreadConfig",       "GET", "/api/v1/admin/spread-config?symbol=EURUSD", expect_keys=["ret_code"])
-    _new_login = 97000000 + int(time.time()) % 1000000  # 服务要求显式 login，不支持自动分配
+    _new_login = 97000000 + int(time.time()) % 1000000
     check(f"AddUser({_new_login})", "POST",   "/api/v1/admin/users",
           body={"login": _new_login, "group": "demo\\TEST\\COPY\\DEV\\USD", "leverage": 100,
                 "name": "HttpTest", "master_password": "Test@12345678", "investor_password": "Invest@12345678"},
@@ -264,28 +252,25 @@ def test_trade_readonly():
 
 def test_trade_skip_destructive():
     print("\n── Trade (真实下单生命周期 + 探活) ──────────────────────")
-    # 保证金充值 → 市价开仓（业务必须成功）
     req("POST", "/api/v1/balance/deposit", {"login": TEST_LOGIN, "amount": 1000, "comment": "margin funding"})
     check("SendOrder",           "POST",   "/api/v1/trade/orders",
           body={"login": TEST_LOGIN, "symbol": ORDER_SYMBOL, "volume": 0.01,
                 "type": "buy", "comment": "http_api_test"},
           expect_keys=["ret_code"], expect_ret0=True)
-    # 查询真实持仓号并平仓（position id 与 order id 各自递增，不能混用）
     time.sleep(1)
     _st, _pos = req("GET", f"/api/v1/query/positions/{TEST_LOGIN}")
     _plist = _pos.get("data") or (_pos.get("result", {}) or {}).get("data") or []
     _pids = [int(p.get("expert_position_id") or p.get("position") or 0)
              for p in _plist if p.get("symbol") == ORDER_SYMBOL]
     if _pids:
-        for _pid in _pids:  # 平掉全部测试持仓（含历史残留）
+        for _pid in _pids:
             check(f"ClosePosition(#{_pid})", "POST", f"/api/v1/trade/positions/{_pid}/close",
                   body={"login": TEST_LOGIN, "volume": 0.01},
                   expect_keys=["ret_code"], expect_ret0=True)
     else:
         check("ClosePosition(真实持仓)", "GET", f"/api/v1/query/positions/{TEST_LOGIN}",
-              expect_status=599)  # 强制 FAIL: 未找到测试持仓
+              expect_status=599)
 
-    # ── 探活（无效 ID/参数，验证结构化业务错误）──
     check("UpdateOrder(无效ID)",   "PUT",    "/api/v1/trade/orders/0",
           body={"login": TEST_LOGIN, "sl": 0.0, "tp": 0.0},
           expect_keys=["ret_code"], probe=True)
@@ -320,8 +305,6 @@ def test_streaming_skip():
     check_ws("SubscribeMarginCallNotifications",f"/api/v1/ws/margin-calls?login={LOGIN}")
     check_ws("SubscribeConfigNotifications",    "/api/v1/ws/config-notifications")
 
-
-# ─────────────────────────── main ───────────────────────────────
 
 def main():
     print(f"HTTP API Test  BASE={BASE}")

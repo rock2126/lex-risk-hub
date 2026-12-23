@@ -1,19 +1,3 @@
-"""MT5 交易服务
-
-处理交易相关操作:
-- SendOrder: 下单
-- ClosePosition: 平仓
-- DeleteOrder: 删除订单
-- UpdateOrder: 修改订单
-- RequestFirst / RequestLock: 请求锁定
-- RequestConfirm: 确认请求
-- RequestSend: 发送请求
-
-特点:
-- 与其他服务共享同一个 ManagerAPI 连接池（_manager_pool）
-- 该连接池 pump_mode=0（连接池本身不需要 pump，只用于 API 调用）
-- 高优先级处理
-"""
 import logging
 import time
 import threading
@@ -34,13 +18,12 @@ from mt5_utils import (
     build_mt_request, lots_to_volume
 )
 
-# MT5 EnOrderState：SDK 枚举缺失时（单测 mock）退化为协议规范值
 try:
-    _ORDER_STATE_FILLED = int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_FILLED)      # 4
+    _ORDER_STATE_FILLED = int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_FILLED)
     _ORDER_STATES_GONE_OK = {
-        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_CANCELED),                     # 2
-        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_REJECTED),                     # 5
-        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_EXPIRED),                      # 6
+        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_CANCELED),
+        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_REJECTED),
+        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_EXPIRED),
     }
 except Exception:
     _ORDER_STATE_FILLED = 4
@@ -52,12 +35,6 @@ logger = logging.getLogger(__name__)
 
 
 class DealerSink:
-    """MT5 Dealer 异步回调处理器
-    
-    回调顺序：
-    1. OnDealerAnswer - 收到订单号（先触发）
-    2. OnDealerResult - 收到执行结果（后触发）
-    """
     INTERNAL_TIMEOUT = 60
     
     def __init__(self):
@@ -106,26 +83,12 @@ class DealerSink:
 
 
 class TradeService(BaseService, rpc.MT5ManagerServicer):
-    """MT5 交易服务
-
-    包含的方法:
-    - SendOrder: 下单（市价单/挂单）
-    - ClosePosition: 平仓
-    - DeleteOrder: 删除挂单
-    - UpdateOrder: 修改挂单
-    - RequestFirst / RequestLock: 请求锁定
-    - RequestConfirm: 确认交易请求
-    - RequestSend: 发送交易请求
-    """
     
-    # 服务包含的方法列表 (根据 SERVICE_SPLIT_ARCHITECTURE.md 文档)
     METHODS = [
-        # 基础交易
         "SendOrder",
         "ClosePosition",
         "DeleteOrder",
         "UpdateOrder",
-        # Dealer 请求
         "RequestFirst",
         "RequestLock",
         "RequestConfirm",
@@ -139,7 +102,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         logger.info("TradeService initialized with %d methods, cache=%s", len(self.METHODS), cache_status)
 
     def _timeout_error_response(self, method_name: str, error_msg: str):
-        """生成超时错误响应"""
         response_map = {
             "SendOrder": lambda: pb.SendOrderResponse(
                 ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}",
@@ -179,7 +141,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         return response_map[method_name]()
     
     def _unknown_error_response(self, method_name: str, error_msg: str):
-        """生成未知错误响应"""
         response_map = {
             "SendOrder": lambda: pb.SendOrderResponse(
                 ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}",
@@ -218,21 +179,12 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             raise ValueError(f"Unknown method: {method_name}")
         return response_map[method_name]()
     
-    # ========== 辅助方法 ==========
     
     def _invalidate_user_cache(self, login: int):
-        """失效用户相关缓存（交易后调用）
-        
-        清除：user, account, orders(Opened), orders(PendingOnly), positions, deals(today), orders_history(today)
-        确保下单/平仓/改单/撤单后立即查询能拿到最新数据。
-        """
         import datetime
         if self._cache and self._cache.enabled:
             try:
-                # 清除 deals 和 orders_history 今日缓存，确保平仓后 GetDeals 能返回最新 deal
                 today_str = datetime.datetime.utcfromtimestamp(time.time()).strftime("%Y%m%d")
-                # 原来是 7 次独立 delete (7 次 Redis 往返)，合并成 1 次 DEL 多 key
-                # —— 这段在返回响应前同步执行，直接计入每笔下单/平仓的响应延迟
                 self._cache.delete_many([
                     CacheKeys.user(login),
                     CacheKeys.account(login),
@@ -246,11 +198,9 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             except Exception as e:
                 logger.warning("Failed to invalidate user cache for %d: %s", login, e)
     
-    # ========== 基础交易方法 ==========
     
     @with_pool_connection
     def SendOrder(self, request, context):
-        """下单（市价单/挂单）"""
         
         logger.info("SendOrder request login=%s symbol=%s volume=%s type=%s expiration=%s",
                     request.login, request.symbol, request.volume, request.type, 
@@ -266,21 +216,18 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
 
         api = self.api
 
-        # 根据订单类型设置不同的 Action 和 TypeFill
         order_type_lower = (request.type or "").strip().lower()
-        if order_type_lower in ("buy", "sell"):
+        if order_type_lower in ("buy", "sell", "0", "1"):
             action = mt5manager.MTRequest.EnTradeActions.TA_DEALER_POS_EXECUTE
             type_fill = mt5manager.MTOrder.EnOrderFilling.ORDER_FILL_FOK
         else:
             action = mt5manager.MTRequest.EnTradeActions.TA_DEALER_ORD_PENDING
             type_fill = mt5manager.MTOrder.EnOrderFilling.ORDER_FILL_RETURN
 
-        # 处理过期时间
         expiration_ts = 0
         if hasattr(request, 'expiration') and request.expiration:
             try:
                 from datetime import datetime
-                # 支持 ISO 8601 格式: 2026-02-06T00:09:00Z 或 2026-02-06T00:09:00
                 exp_str = request.expiration.replace('Z', '+00:00')
                 if '+' in exp_str or exp_str.endswith('Z'):
                     dt = datetime.fromisoformat(exp_str)
@@ -301,7 +248,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             "PriceSL": request.sl,
             "PriceTP": request.tp,
         }
-        # 设置 TypeTime 和 TimeExpiration
         if expiration_ts > 0:
             order_fields["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_SPECIFIED)
             order_fields["TimeExpiration"] = expiration_ts
@@ -322,9 +268,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         if request.comment:
             order_fields["Comment"] = request.comment
 
-        # DealerSend + DealerSink 的整段逻辑迁移到 worker 内的复合操作
-        # （MTRequest(api) 构造函数需要绑定真实连接，不能跨进程传对象）。
-        # _timeout 要覆盖 worker 内 sink.wait(20s) 的等待时间，留出余量。
+        # worker 超时需覆盖 Dealer 回调等待时间。
         result = api.dealer_send(order_fields, wait_timeout=10.0, _timeout=15.0)
 
         if result.status == "send_failed":
@@ -376,7 +320,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
     
     @with_pool_connection
     def ClosePosition(self, request, context):
-        """平仓指定持仓"""
         trace_id = uuid.uuid4().hex[:8]
         step = 0
 
@@ -409,7 +352,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         api = self.api
         _log("debug", "参数校验通过, 准备查询持仓")
 
-        # 获取目标持仓 — 按 ticket 精确查询，避免遍历全部持仓
         try:
             positions = mt5_call_with_timeout(
                 lambda: api.PositionRequestByTickets([request.position]),
@@ -447,24 +389,16 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
              target_position.Symbol, target_position.Action, target_position.VolumeExt,
              getattr(target_position, 'Profit', 0.0), getattr(target_position, 'Storage', 0.0))
 
-        # 保存持仓当前浮动盈亏，作为平仓 profit 的 fallback
-        # （deal 可能不会立即写入历史数据库，DealRequest 查不到）
         position_profit = float(getattr(target_position, 'Profit', 0.0))
 
-        # 确定平仓方向（反向操作）
         close_type = mt5manager.MTOrder.EnOrderType.OP_SELL
         if target_position.Action == mt5manager.MTPosition.EnPositionAction.POSITION_SELL:
             close_type = mt5manager.MTOrder.EnOrderType.OP_BUY
 
-        # 平仓数量
-        # MT5 平仓需同时设置 Volume (10000 scale) 和 VolumeExt (100M scale)
-        # 否则 MT5 Server 在验证 Position 时会因 VolumeExt=0 返回 10014 Invalid volume
         if request.volume > 0:
-            # round 而非截断：float 手数（如 0.29）×10000 可能落在 2899.999…，截断会差一个步长
             close_volume = lots_to_volume(request.volume)
             close_volume_ext = lots_to_volume(request.volume, 100000000)
         else:
-            # 全部平仓：直接使用持仓的原始 Volume/VolumeExt 字段，避免整除精度损失
             close_volume = target_position.Volume if target_position.Volume else int(target_position.VolumeExt / 10000)
             close_volume_ext = target_position.VolumeExt if target_position.VolumeExt else close_volume * 10000
 
@@ -475,8 +409,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         _log("debug", "平仓参数确定: 方向=%s 数量=%s 数量ext=%s 平仓手数=%s 持仓手数=%s",
              close_type, close_volume, close_volume_ext, close_lots, position_lots)
 
-        # 创建平仓请求 — MTRequest(api) 构造函数需要绑定真实连接，不能跨进程
-        # 传对象，整段"构建+DealerSend+等待回调"迁移到 worker 内的复合操作。
         order_fields = {
             "Action": int(mt5manager.MTRequest.EnTradeActions.TA_DEALER_POS_EXECUTE),
             "TypeFill": int(mt5manager.MTOrder.EnOrderFilling.ORDER_FILL_FOK),
@@ -494,7 +426,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         _log("debug", "订单参数已构建, 准备发送: login=%s symbol=%s type=%s volume=%s",
              order_fields["Login"], order_fields["Symbol"], order_fields["Type"], order_fields["Volume"])
 
-        # 发送订单
         result = api.dealer_send(order_fields, wait_timeout=10.0, _timeout=15.0)
 
         if result.status == "send_failed":
@@ -541,8 +472,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         _log("debug", "收到 Dealer 回调: retcode=%s order_id=%s deal_id=%s",
              result.retcode, result.order_id, result.deal_id)
 
-        # 10036 = Position already closed (SL/TP triggered) — 用户意图已实现，视为成功
-        # 10039 = Close order already exists — 已有平仓单在执行中，视为成功
         if result.retcode in (10036, 10039):
             _log("info", "ClosePosition retcode=%s (position closing/closed), treating as success: position=%s",
                  result.retcode, request.position)
@@ -574,8 +503,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.ClosePositionResponse.Result()
             )
 
-        # deal 记录通常还没写入 MT5 历史库，紧跟着平仓单去查必然查不到
-        # （实测样本 0/95 命中），直接用平仓前的持仓浮动盈亏，省掉这次注定失败的往返
         profit = position_profit
 
         _log("info", "平仓完成: login=%s position=%s order=%s profit=%s",
@@ -595,7 +522,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
     
     @with_pool_connection
     def DeleteOrder(self, request, context):
-        """删除挂单"""
         
         logger.info("DeleteOrder request order_id=%s login=%s", request.order_id, getattr(request, 'login', 0))
         
@@ -608,7 +534,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         
         api = self.api
 
-        # 使用请求中的 login (用于缓存失效)
         login = getattr(request, 'login', 0) or 0
 
         try:
@@ -629,9 +554,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         if not delete_ok:
             error = mt5_error()
             error_msg = error[2] if error and len(error) > 2 else "OrderDelete failed"
-            # "Not found" 只说明订单不在挂单表，用历史表消歧且 fail-closed：
-            # 仅历史证明已撤销/拒绝/过期才视为幂等成功；已成交（持仓已生成）
-            # 或查不到（HistoryRequestByTickets 有回溯窗口）一律报错。
+            # 挂单消失可能是已成交。仅当历史证明已撤销、拒绝或过期时才视为撤单成功。
             if error_msg == "Not found":
                 hist_state = None
                 try:
@@ -653,7 +576,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 if hist_state in _ORDER_STATES_GONE_OK:
                     logger.warning("DeleteOrder order_id=%s already canceled/expired (state=%s), idempotent success",
                                    request.order_id, hist_state)
-                    # 落到统一的成功返回
                 elif hist_state == _ORDER_STATE_FILLED:
                     logger.warning("DeleteOrder order_id=%s is FILLED (position exists), rejecting",
                                    request.order_id)
@@ -679,7 +601,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 )
         
         logger.info("DeleteOrder success order_id=%s login=%s", request.order_id, login)
-        # 失效用户缓存，确保撤单后立即查询拿到最新数据
         if login:
             self._invalidate_user_cache(login)
         return pb.DeleteOrderResponse(
@@ -690,7 +611,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
     
     @with_pool_connection
     def RequestConfirm(self, request, context):
-        """确认交易请求"""
         
         logger.info("RequestConfirm request id=%s", request.id)
         
@@ -702,16 +622,18 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             )
         
         api = self.api
+        pending = mt5_call_with_timeout(lambda: api.RequestGet(request.id), timeout=10, operation="RequestGet")
+        if not pending or int(pending.ID) != request.id:
+            return pb.RequestConfirmResponse(ret_code=ERROR_NOT_FOUND, ret_msg="请求不存在",
+                                             time_now=get_current_timestamp())
         req_confirm = request.confirm
         confirm_fields = {
             "ID": request.id,
-            "Retcode": req_confirm.retcode if req_confirm.retcode else 10009,  # TRADE_RETCODE_DONE
+            "Retcode": req_confirm.retcode if req_confirm.retcode else 10009,
             "Volume": lots_to_volume(req_confirm.volume) if req_confirm.volume else 0,
             "Price": req_confirm.price if req_confirm.price else 0,
         }
 
-        # MTConfirm(api) 构造函数需要绑定真实连接，不能跨进程传对象，迁移到
-        # worker 内的复合操作。
         if not api.dealer_answer(confirm_fields):
             error = mt5_error()
             logger.error("RequestConfirm failed id=%s err=%s desc=%s", request.id, error, get_mt5_error_message(error))
@@ -730,7 +652,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
     
     @with_pool_connection
     def RequestSend(self, request, context):
-        """发送交易请求"""
         
         logger.info("RequestSend request")
         
@@ -742,7 +663,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.DealerResponse()
             )
         
-        # 验证必须字段
         if not request.request.login:
             return pb.RequestSendResponse(
                 ret_code=ERROR_INVALID_PARAM,
@@ -767,9 +687,8 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         
         api = self.api
 
-        # 根据订单类型设置 Action 和 TypeFill
         order_type_lower = (request.request.type or "").strip().lower()
-        if order_type_lower in ("buy", "sell"):
+        if order_type_lower in ("buy", "sell", "0", "1"):
             action = mt5manager.MTRequest.EnTradeActions.TA_DEALER_POS_EXECUTE
             type_fill = mt5manager.MTOrder.EnOrderFilling.ORDER_FILL_FOK
         else:
@@ -782,7 +701,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             "Action": int(action),
             "TypeFill": int(type_fill),
             "TypeTime": int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_GTC),
-            # Volume 需要乘以 10000 (0.01 lot = 100)
             "Volume": lots_to_volume(request.request.volume),
             "PriceOrder": float(request.request.price) if request.request.price else 0.0,
             "PriceSL": float(request.request.sl) if request.request.sl else 0.0,
@@ -801,8 +719,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.DealerResponse()
             )
 
-        # MTRequest(api) 构造函数需要绑定真实连接，DealerSend+DealerSink 的
-        # 整段逻辑迁移到 worker 内的复合操作。
         result = api.dealer_send(dealer_fields, wait_timeout=10.0, _timeout=15.0)
 
         if result.status == "send_failed":
@@ -853,11 +769,9 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             result=pb.DealerResponse(order=result.order_id)
         )
 
-    # ========== 订单管理方法 ==========
     
     @with_pool_connection
     def UpdateOrder(self, request, context):
-        """更新订单（限价单修改价格/止损/止盈）"""
         logger.info("UpdateOrder request order_id=%s", request.order_id)
         
         if not request.order_id or request.order_id <= 0:
@@ -897,7 +811,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             )
         
         order_state = order.State if hasattr(order, 'State') else 0
-        if order_state == 4:  # ORDER_STATE_FILLED
+        if order_state == 4:
             login = request.order.login if request.order else 0
             if login > 0:
                 logger.info("UpdateOrder order is FILLED, modifying position instead. order_id=%s", request.order_id)
@@ -908,10 +822,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 time_now=get_current_timestamp()
             )
         
-        # OrderRequest(取)→改字段→OrderUpdate(提交) 迁移到 worker 内的
-        # order_update 复合操作（同 UpdateUser 的原因：取到的 MTOrder 绑定着
-        # worker 进程里的连接，不能跨进程传递去改字段再提交），这里只构建
-        # changes dict，不再直接修改 order。
         changes = {}
         if request.order:
             if request.order.price_order > 0:
@@ -920,16 +830,13 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 changes["PriceSL"] = request.order.price_sl
             if request.order.HasField("price_tp") and request.order.price_tp >= 0:
                 changes["PriceTP"] = request.order.price_tp
-            # UpdateOrder 无法区分 proto 默认值 0 和“显式清空”，
-            # 因此这里以 type_time 作为 expiration 变更意图的主信号。
             type_time = (request.order.type_time or "").strip().upper()
             if type_time in ("GTC", "ORDER_TIME_GTC"):
-                # 显式切回 GTC 时，必须同时清空 TimeExpiration。
+                # 切回 GTC 时必须同时清空 TimeExpiration。
                 changes["TimeExpiration"] = 0
                 changes["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_GTC)
                 logger.info("UpdateOrder set TypeTime=GTC, TimeExpiration=0")
             elif type_time in ("SPECIFIED", "ORDER_TIME_SPECIFIED"):
-                # 显式指定到期时间时，要求上游传入有效时间戳，避免保留脏值。
                 if request.order.time_expiration <= 0:
                     return pb.UpdateOrderResponse(
                         ret_code=ERROR_INVALID_PARAM,
@@ -940,7 +847,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 changes["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_SPECIFIED)
                 logger.info("UpdateOrder set TypeTime=SPECIFIED, TimeExpiration=%d", request.order.time_expiration)
             elif request.order.time_expiration > 0:
-                # 兼容历史调用：未传 type_time，但明确给了 expiration 时仍按 SPECIFIED 处理。
                 changes["TimeExpiration"] = request.order.time_expiration
                 changes["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_SPECIFIED)
                 logger.info("UpdateOrder set TypeTime=SPECIFIED, TimeExpiration=%d", request.order.time_expiration)
@@ -972,7 +878,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             )
         
         logger.info("UpdateOrder success order_id=%s", request.order_id)
-        # 更新挂单后失效缓存
         if request.order and request.order.login > 0:
             self._invalidate_user_cache(request.order.login)
         return pb.UpdateOrderResponse(
@@ -982,7 +887,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         )
     
     def _modify_position_sltp(self, api, request):
-        """修改持仓的止损止盈"""
         login = request.order.login
         position_id = request.order_id
         
@@ -1034,8 +938,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         logger.info("ModifyPosition sending TA_DEALER_POS_MODIFY login=%s position=%s SL=%s TP=%s",
                    login, position_id, dealer_fields["PriceSL"], dealer_fields["PriceTP"])
 
-        # MTRequest(api) 构造函数需要绑定真实连接，DealerSend+DealerSink 的
-        # 整段逻辑迁移到 worker 内的复合操作。
         result = api.dealer_send(dealer_fields, wait_timeout=10.0, _timeout=15.0)
 
         if result.status == "send_failed":
@@ -1072,11 +974,9 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             time_now=get_current_timestamp()
         )
 
-    # ========== Dealer 请求方法 ==========
     
     @with_pool_connection
     def RequestFirst(self, request, context):
-        """获取第一个 Dealer 请求"""
         logger.info("RequestFirst request")
         api = self.api
         
@@ -1115,7 +1015,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
     
     @with_pool_connection
     def RequestLock(self, request, context):
-        """锁定 Dealer 请求"""
         logger.info("RequestLock request id=%s", request.id)
         
         if not request.id or request.id <= 0:

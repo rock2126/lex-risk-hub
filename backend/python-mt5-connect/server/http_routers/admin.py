@@ -1,13 +1,3 @@
-"""MT5 管理路由 — /api/v1/admin/*
-
-路由列表:
-  POST  /api/v1/admin/users               创建账户 (AddUser)
-  PUT   /api/v1/admin/users/{login}       更新账户 (UpdateUser)
-  POST  /api/v1/admin/symbols             创建/更新品种 (CreateOrUpdateSymbol)
-  DELETE /api/v1/admin/symbols/{symbol}  删除品种 (DeleteSymbol)
-  GET   /api/v1/admin/spread-config       获取品种点差配置 (GetSpreadConfig)
-  PUT   /api/v1/admin/spread              更新品种点差 (UpdateSpread)
-"""
 from typing import Any, Dict, Optional
 
 import pb2
@@ -19,10 +9,6 @@ from services.admin_service import AdminService
 
 router = APIRouter()
 
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 
 class AddUserReq(BaseModel):
     login: int = Field(..., description="账户 login (必须 >0, MT5 不支持自动分配)")
@@ -94,10 +80,6 @@ class AddUserResp(BaseResp):
 class SpreadConfigResp(BaseResp):
     result: Optional[Dict[str, Any]] = None
 
-
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
 
 def _svc(req: Request) -> AdminService:
     return req.app.state.admin_service

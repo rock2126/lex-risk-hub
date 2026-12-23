@@ -1,11 +1,4 @@
 name: stress
-# 集群内压测（手动触发）：在 metatrader-api namespace 起一个 locust Job，
-# 直连 Envoy Gateway 压 dev 环境，绕开外部隧道/ELB 的客户端瓶颈。
-# 只压 dev；压 live 前必须先评估 MT5 服务器承载。
-#
-# 注：原文件名 stress-test.yml 在 GitHub Actions 注册表中索引卡死
-# （文件在分支上、YAML 合法，但 workflows API 恒 404，touch 提交无效），
-# 2026-07-23 改名 stress.yml 强制按新文件重新注册。
 
 on:
   workflow_dispatch:
@@ -16,10 +9,10 @@ on:
         default: 'grpc'
         type: choice
         options:
-          - grpc          # 仅 gRPC (locustfile.py)
-          - http          # 仅 HTTP (http_locustfile.py)
-          - grpc+http     # 两者并行
-          - all           # gRPC + HTTP + WebSocket
+          - grpc
+          - http
+          - grpc+http
+          - all
       users:
         description: 'Concurrent users'
         required: true
@@ -59,12 +52,10 @@ jobs:
           export STRESS_USERS="${{ github.event.inputs.users }}"
           export STRESS_SPAWN_RATE="${{ github.event.inputs.spawn_rate }}"
           export STRESS_RUN_TIME="${{ github.event.inputs.run_time }}"
-          # deadline = run_time + 10min 安装/克隆余量
           export DEADLINE_SECONDS=$(python3 -c "import re,os;t=os.environ.get('STRESS_RUN_TIME','3m');m={'s':1,'m':60,'h':3600};s=sum(int(n)*m[u] for n,u in re.findall(r'(\d+)([smh])',t));print((s or 180)+600)")
 
           kubectl -n metatrader-api create secret generic "stress-git-token-$RUN_ID" \
             --from-literal=token="${{ github.token }}"
-          # 只替换白名单变量，${GH_TOKEN} 留给 Pod 内 bash 运行时展开
           envsubst '$RUN_ID $STRESS_BRANCH $STRESS_FILES $STRESS_USERS $STRESS_SPAWN_RATE $STRESS_RUN_TIME $DEADLINE_SECONDS' \
             < .github/stress/stress-job.yaml | kubectl apply -f -
 
@@ -74,7 +65,6 @@ jobs:
           kubectl -n metatrader-api wait --for=condition=ready pod \
             -l job-name="stress-$RUN_ID" --timeout=300s || true
           kubectl -n metatrader-api logs -f "job/stress-$RUN_ID" || true
-          # Job 最终状态决定 CI 成败
           kubectl -n metatrader-api wait --for=condition=complete "job/stress-$RUN_ID" \
             --timeout=60s
 

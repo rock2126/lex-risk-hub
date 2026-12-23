@@ -1,27 +1,13 @@
-"""服务单元测试
-
-测试分离的服务类：
-- BaseService
-- TradeService
-- QueryService
-- AdminService
-
-使用 Mock 替代真实的 MT5Manager API 和连接池。
-"""
 import os
 import sys
 import unittest
 from unittest.mock import Mock, MagicMock, patch, PropertyMock
 
-# 添加父目录到路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# 在导入 services 之前，先设置 Mock
-# 创建模拟的 gRPC 模块
 mock_pb = MagicMock()
 mock_rpc = MagicMock()
 
-# 创建一个简单的基类用于 Servicer
 class MockServicer:
     pass
 
@@ -29,14 +15,12 @@ mock_rpc.MT5ManagerServicer = MockServicer
 
 
 class MockConnection:
-    """模拟连接"""
     
     def __init__(self):
         self.api = MockManagerAPI()
 
 
 class MockManagerAPI:
-    """模拟 MT5Manager.ManagerAPI"""
     
     def __init__(self):
         self.user_data = {
@@ -72,7 +56,6 @@ class MockManagerAPI:
 
 
 class MockConnectionPool:
-    """模拟连接池"""
     
     def __init__(self):
         self._connection = MockConnection()
@@ -86,7 +69,6 @@ class MockConnectionPool:
 
 
 class MockConnectionContext:
-    """模拟连接上下文管理器"""
     
     def __init__(self, connection):
         self._connection = connection
@@ -99,11 +81,8 @@ class MockConnectionContext:
 
 
 class TestBaseServiceDirect(unittest.TestCase):
-    """直接测试 BaseService 类（不通过导入）"""
     
     def test_base_service_pattern(self):
-        """测试基础服务模式"""
-        # 模拟一个简单的服务类
         class SimpleService:
             def __init__(self, pool):
                 self._pool = pool
@@ -125,10 +104,8 @@ class TestBaseServiceDirect(unittest.TestCase):
 
 
 class TestWithPoolConnectionPattern(unittest.TestCase):
-    """测试连接池装饰器模式"""
     
     def test_decorator_pattern(self):
-        """测试装饰器模式"""
         from functools import wraps
         
         def with_pool_connection(func):
@@ -164,7 +141,6 @@ class TestWithPoolConnectionPattern(unittest.TestCase):
         self.assertTrue(result)
     
     def test_decorator_exception_handling(self):
-        """测试装饰器异常处理"""
         from functools import wraps
         
         def with_pool_connection(func):
@@ -193,16 +169,12 @@ class TestWithPoolConnectionPattern(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.failing_method(Mock(), Mock())
         
-        # 连接应该已清理
         self.assertIsNone(service._current_conn)
 
 
 class TestServiceMethodsExist(unittest.TestCase):
-    """测试服务方法存在性（通过文件读取）"""
     
     def test_trade_service_has_methods(self):
-        """测试 TradeService 包含预期方法"""
-        # 服务文件在 server/services/ 目录
         service_file = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services', 'trade_service.py'
@@ -219,7 +191,6 @@ class TestServiceMethodsExist(unittest.TestCase):
                          f"Method {method} not found in trade_service.py")
 
     def test_balance_service_has_methods(self):
-        """测试 BalanceService 包含出入金方法"""
         service_file = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services', 'balance_service.py'
@@ -233,8 +204,6 @@ class TestServiceMethodsExist(unittest.TestCase):
                          f"Method {method} not found in balance_service.py")
     
     def test_query_service_has_methods(self):
-        """测试 QueryService 包含预期方法"""
-        # 服务文件在 server/services/ 目录
         service_file = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services', 'query_service.py'
@@ -243,7 +212,6 @@ class TestServiceMethodsExist(unittest.TestCase):
         with open(service_file, 'r') as f:
             content = f.read()
         
-        # GetSymbol/GetAllSymbols 已移至 AdminService
         expected_methods = ['GetUser', 'GetAccount', 'GetPositions', 
                            'GetDeals', 'GetAllOrders']
         
@@ -252,8 +220,6 @@ class TestServiceMethodsExist(unittest.TestCase):
                          f"Method {method} not found in query_service.py")
     
     def test_admin_service_has_methods(self):
-        """测试 AdminService 包含预期方法"""
-        # 服务文件在 server/services/ 目录
         service_file = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services', 'admin_service.py'
@@ -262,9 +228,6 @@ class TestServiceMethodsExist(unittest.TestCase):
         with open(service_file, 'r') as f:
             content = f.read()
         
-        # AdminService 只包含用户管理和品种写操作方法
-        # Deposit/Withdraw/CreditDeposit/CreditWithdraw 已移至 TradeService
-        # GetSymbol/GetAllSymbols 已移至 QueryService
         expected_methods = ['AddUser', 'UpdateUser',
                            'CreateOrUpdateSymbol', 'DeleteSymbol']
         
@@ -274,11 +237,8 @@ class TestServiceMethodsExist(unittest.TestCase):
 
 
 class TestServiceStructure(unittest.TestCase):
-    """测试服务文件结构"""
     
     def test_services_directory_exists(self):
-        """测试 services 目录存在"""
-        # 服务文件在 server/services/ 目录
         services_dir = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services'
@@ -286,8 +246,6 @@ class TestServiceStructure(unittest.TestCase):
         self.assertTrue(os.path.isdir(services_dir))
     
     def test_all_service_files_exist(self):
-        """测试所有服务文件存在"""
-        # 服务文件在 server/services/ 目录
         services_dir = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services'
@@ -307,8 +265,6 @@ class TestServiceStructure(unittest.TestCase):
                            f"File {filename} not found in server/services/")
     
     def test_base_service_has_decorator(self):
-        """测试 base_service 包含装饰器"""
-        # 服务文件在 server/services/ 目录
         service_file = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             'server', 'services', 'base_service.py'

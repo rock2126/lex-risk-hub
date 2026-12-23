@@ -34,7 +34,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ========== 确定要重启的服务列表 ==========
   prepare:
     name: Prepare
     runs-on: decodeex-action-runner
@@ -49,7 +48,6 @@ jobs:
             echo 'services=["${{ github.event.inputs.service }}"]' >> $GITHUB_OUTPUT
           fi
 
-  # ========== 滚动重启 ==========
   restart:
     name: Restart ${{ matrix.service }}
     needs: prepare

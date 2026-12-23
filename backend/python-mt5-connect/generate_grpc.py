@@ -1,4 +1,3 @@
-# generate_grpc.py
 import subprocess
 import sys
 import os
@@ -6,7 +5,6 @@ import re
 
 
 def fix_imports(pb2_dir):
-    """修复 pb2 文件的导入路径，改为相对导入"""
     import_pattern = re.compile(r'^import (\w+_pb2) as (\w+)$', re.MULTILINE)
     
     for filename in os.listdir(pb2_dir):
@@ -15,7 +13,6 @@ def fix_imports(pb2_dir):
             with open(filepath, 'r', encoding='utf-8') as f:
                 content = f.read()
             
-            # 替换 import xxx_pb2 as yyy 为 from . import xxx_pb2 as yyy
             new_content = import_pattern.sub(r'from . import \1 as \2', content)
             
             if new_content != content:
@@ -25,12 +22,9 @@ def fix_imports(pb2_dir):
 
 
 def generate_grpc():
-    """生成所有 proto 文件的 gRPC 代码"""
     
-    # 确保输出目录存在
     os.makedirs("./server/pb2", exist_ok=True)
     
-    # 所有需要编译的 proto 文件（按依赖顺序）
     proto_files = [
         "proto/common.proto",
         "proto/admin.proto",
@@ -42,7 +36,7 @@ def generate_grpc():
         "proto/monitoring.proto",
         "proto/config.proto",
         "proto/reports.proto",
-        "proto/mt5_service.proto",  # 主服务，必须最后编译
+        "proto/mt5_service.proto",
     ]
     
     print("=" * 60)
@@ -78,7 +72,6 @@ def generate_grpc():
             print(f"   {e.stderr}")
             sys.exit(1)
     
-    # 修复导入路径
     print("\n🔧 修复 pb2 导入路径...")
     fix_imports("./server/pb2")
     

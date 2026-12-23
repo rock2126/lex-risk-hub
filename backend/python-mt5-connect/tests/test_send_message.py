@@ -1,26 +1,13 @@
 #!/usr/bin/env python
-"""直接调用 message service 发送测试消息 - 模拟 Margin Call Warning"""
 import grpc
 import sys
 import json
 
-# Message Service gRPC 地址 (需要 port-forward)
-# kubectl port-forward -n decodefx-api svc/message 9000:9000
 MESSAGE_HOST = 'localhost:9000'
 
-# 定义简单的 protobuf 消息 (避免依赖编译)
 from google.protobuf import descriptor_pb2
 
-# 直接构建 gRPC 请求
 def send_message(user_id: int, code: str, params: dict, locale: str = "en-US"):
-    """发送消息到 message service
-    
-    Args:
-        user_id: 用户 ID
-        code: 消息模板 code (如 Margin_Call_Warning)
-        params: 消息参数 (如 {"MarginLevel": "85.5"})
-        locale: 语言
-    """
     import grpc
     from grpc._channel import _InactiveRpcError
     
@@ -35,13 +22,9 @@ def send_message(user_id: int, code: str, params: dict, locale: str = "en-US"):
         print('\nMake sure to run: kubectl port-forward -n decodefx-api svc/message 9000:9000')
         return False
     
-    # 使用反射或直接构建请求
-    # message.service.v1.Message/SendMessage
     params_json = json.dumps(params)
     
-    # 构建 protobuf 消息
     try:
-        # 尝试导入生成的 pb2
         sys.path.insert(0, '../../decodefx-api/api/message/service/v1')
         from api_pb2 import SendMessageRequest
         from api_pb2_grpc import MessageStub
@@ -58,7 +41,6 @@ def send_message(user_id: int, code: str, params: dict, locale: str = "en-US"):
         return resp.ret_code == 0
         
     except ImportError:
-        # 如果没有生成的 pb2，使用 grpcurl
         print('\nNo generated pb2 found, using grpcurl instead...')
         import subprocess
         
@@ -84,7 +66,6 @@ def send_message(user_id: int, code: str, params: dict, locale: str = "en-US"):
 
 
 def test_margin_call_warning(user_id: int = 1, margin_level: float = 85.5):
-    """测试发送 Margin Call Warning 消息"""
     print(f'\n=== Sending Margin_Call_Warning ===')
     print(f'user_id: {user_id}, margin_level: {margin_level}%')
     
@@ -96,7 +77,6 @@ def test_margin_call_warning(user_id: int = 1, margin_level: float = 85.5):
 
 
 def test_stop_out_warning(user_id: int = 1, margin_level: float = 50.0):
-    """测试发送 Stop Out Warning 消息"""
     print(f'\n=== Sending Stop_Out_Warning ===')
     print(f'user_id: {user_id}, margin_level: {margin_level}%')
     

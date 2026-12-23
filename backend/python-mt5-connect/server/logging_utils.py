@@ -21,10 +21,6 @@ class _TradeContextFilter(logging.Filter):
 
 
 def configure_console_logging(level: int = logging.INFO) -> None:
-    """
-    Configure root logging to stream to stdout and display the trade id context.
-    The function is idempotent in case of repeated imports.
-    """
     global _CONFIGURED
     if _CONFIGURED:
         return
@@ -79,10 +75,6 @@ def _metadata_to_dict(
 
 
 def resolve_trade_id(request=None, context=None) -> str:
-    """
-    Try to reuse the trade id supplied either via protobuf fields or gRPC metadata.
-    Falls back to generating a unique id when nothing is provided.
-    """
     candidate = None
     for attr in ("trade_id", "tradeId", "tradeid"):
         if request is None:
@@ -106,9 +98,6 @@ def resolve_trade_id(request=None, context=None) -> str:
 
 @contextmanager
 def trade_logging_context(trade_id: Optional[str] = None):
-    """
-    Context manager that binds the given trade id (or generates one) to every log record.
-    """
     resolved = trade_id or _generate_trade_id()
     token = _trade_id_var.set(resolved)
     try:
@@ -128,11 +117,6 @@ def proto_to_json(message: Optional[Message]) -> str:
 
 
 def log_proto(logger: logging.Logger, level: int, template: str, *args, proto: Optional[Message] = None):
-    """
-    Helper for logging protobuf messages as JSON.
-    Example:
-        log_proto(logger, logging.INFO, "GetUser success login=%s payload=%s", request.login, proto=response)
-    """
     payload = proto_to_json(proto)
     logger.log(level, template, *args, payload)
 
@@ -166,5 +150,3 @@ def object_to_json(obj) -> str:
 def log_object(logger: logging.Logger, level: int, template: str, *args, obj=None):
     payload = object_to_json(obj)
     logger.log(level, template, *args, payload)
-
-

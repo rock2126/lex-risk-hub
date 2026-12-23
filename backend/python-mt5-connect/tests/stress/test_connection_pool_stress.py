@@ -1,17 +1,4 @@
 # -*- coding: utf-8 -*-
-"""连接池压力测试
-
-测试连接池在高并发情况下的表现:
-- 并发获取连接
-- 连接耗尽时的等待/超时
-- waiting_count 统计准确性
-
-运行方式:
-    cd tests && python -m pytest stress/test_connection_pool_stress.py -v -s
-    
-    # 或直接运行
-    cd tests/stress && python test_connection_pool_stress.py
-"""
 import sys
 import os
 import time
@@ -21,13 +8,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import List, Dict, Any
 
-# 添加 server 目录到 path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'server'))
 
 
 @dataclass
 class AcquireResult:
-    """获取连接结果"""
     success: bool
     wait_time_ms: float
     hold_time_ms: float = 0
@@ -35,7 +20,6 @@ class AcquireResult:
 
 
 class ConnectionPoolStressTest:
-    """连接池压力测试"""
     
     def __init__(self):
         self.results: List[AcquireResult] = []
@@ -47,7 +31,6 @@ class ConnectionPoolStressTest:
             self.results.append(result)
     
     def sample_waiting_count(self, pool):
-        """采样 waiting_count"""
         stats = pool.stats()
         with self.lock:
             self.waiting_count_samples.append(stats.get('waiting_count', 0))
@@ -76,7 +59,6 @@ class ConnectionPoolStressTest:
 
 
 def create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=5.0):
-    """创建模拟连接池（不需要真实 MT5 连接）"""
     from unittest.mock import Mock, patch
     import queue
     
@@ -97,7 +79,6 @@ def create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=5.0):
             return True
     
     class MockConnectionPool:
-        """模拟连接池"""
         def __init__(self, min_connections, max_connections, acquire_timeout):
             self.min_connections = min_connections
             self.max_connections = max_connections
@@ -115,7 +96,6 @@ def create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=5.0):
                 "acquire_timeout_count": 0,
             }
             
-            # 预创建 min 个连接
             for _ in range(min_connections):
                 self._create_and_add_connection()
         
@@ -155,7 +135,6 @@ def create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=5.0):
                             self._stats["waiting_count"] -= 1
                         return conn
                     except queue.Empty:
-                        # 尝试创建新连接
                         with self._lock:
                             if self._connection_count < self.max_connections:
                                 self._conn_id += 1
@@ -165,10 +144,8 @@ def create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=5.0):
                                 with self._stats_lock:
                                     self._stats["waiting_count"] -= 1
                                 return conn
-                        # 继续等待
                         continue
             except TimeoutError:
-                # TimeoutError 已经在上面处理了 waiting_count，直接抛出
                 raise
         
         def release(self, conn):
@@ -188,13 +165,6 @@ def create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=5.0):
 
 
 def test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=100):
-    """测试并发获取连接
-    
-    Args:
-        num_workers: 并发线程数
-        num_requests: 总请求数
-        hold_time_ms: 每个连接持有时间(ms)
-    """
     print(f"\n{'='*60}")
     print(f"连接池并发压测")
     print(f"  并发数: {num_workers}")
@@ -205,12 +175,11 @@ def test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=100):
     pool = create_mock_pool(min_conn=5, max_conn=10, acquire_timeout=10.0)
     test = ConnectionPoolStressTest()
     
-    # 采样线程
     stop_sampling = threading.Event()
     def sampler():
         while not stop_sampling.is_set():
             test.sample_waiting_count(pool)
-            time.sleep(0.01)  # 10ms 采样间隔
+            time.sleep(0.01)
     
     sample_thread = threading.Thread(target=sampler, daemon=True)
     sample_thread.start()
@@ -221,7 +190,6 @@ def test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=100):
             conn = pool.acquire(timeout=10.0)
             wait_time = (time.time() - start) * 1000
             
-            # 模拟使用连接
             time.sleep(hold_time_ms / 1000.0)
             
             pool.release(conn)
@@ -246,7 +214,6 @@ def test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=100):
                 error=str(e)
             ))
     
-    # 执行测试
     start_time = time.time()
     with ThreadPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(worker, i) for i in range(num_requests)]
@@ -257,7 +224,6 @@ def test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=100):
     stop_sampling.set()
     sample_thread.join(timeout=1)
     
-    # 输出结果
     summary = test.summary()
     final_stats = pool.stats()
     
@@ -286,7 +252,6 @@ def test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=100):
 
 
 def test_timeout_scenario():
-    """测试超时场景 - 所有连接被占用时的行为"""
     print(f"\n{'='*60}")
     print(f"超时场景测试")
     print(f"  连接池大小: 5")
@@ -304,7 +269,6 @@ def test_timeout_scenario():
             conn = pool.acquire(timeout=1.0)
             wait_time = (time.time() - start) * 1000
             
-            # 持有连接 2 秒
             time.sleep(2.0)
             
             pool.release(conn)
@@ -321,7 +285,6 @@ def test_timeout_scenario():
                 error="timeout"
             ))
     
-    # 同时发起 20 个请求
     with ThreadPoolExecutor(max_workers=20) as executor:
         futures = [executor.submit(worker, i) for i in range(20)]
         for future in as_completed(futures):
@@ -336,7 +299,6 @@ def test_timeout_scenario():
     print(f"超时计数: {final_stats['acquire_timeout_count']}")
     print(f"当前 waiting_count: {final_stats['waiting_count']} (应该为 0)")
     
-    # 验证
     assert final_stats['waiting_count'] == 0, f"waiting_count 应该为 0，实际: {final_stats['waiting_count']}"
     print("\n✅ waiting_count 在所有请求完成后正确归零")
     
@@ -344,21 +306,18 @@ def test_timeout_scenario():
 
 
 def test_waiting_count_accuracy():
-    """测试 waiting_count 准确性"""
     print(f"\n{'='*60}")
     print(f"waiting_count 准确性测试")
     print(f"{'='*60}")
     
     pool = create_mock_pool(min_conn=2, max_conn=2, acquire_timeout=10.0)
     
-    # 获取两个连接，耗尽连接池
     conn1 = pool.acquire()
     conn2 = pool.acquire()
     
     print(f"获取 2 个连接后: waiting_count = {pool.stats()['waiting_count']}")
     assert pool.stats()['waiting_count'] == 0
     
-    # 启动多个线程等待连接
     waiting_threads = []
     acquired_conns = []
     acquired_lock = threading.Lock()
@@ -369,27 +328,23 @@ def test_waiting_count_accuracy():
         with acquired_lock:
             acquired_conns.append((thread_id, conn))
         print(f"  线程 {thread_id} 获取到连接")
-        # 持有一小段时间后自动释放
         time.sleep(0.2)
         pool.release(conn)
         print(f"  线程 {thread_id} 释放了连接")
     
-    # 启动 5 个等待线程
     for i in range(5):
         t = threading.Thread(target=waiter, args=(i,))
         t.start()
         waiting_threads.append(t)
-        time.sleep(0.1)  # 错开启动时间
+        time.sleep(0.1)
     
     time.sleep(0.5)
     print(f"5 个线程等待后: waiting_count = {pool.stats()['waiting_count']}")
     
-    # 释放两个连接，让等待的线程开始获取
     print("\n释放 conn1 和 conn2...")
     pool.release(conn1)
     pool.release(conn2)
     
-    # 等待所有线程完成
     print("等待所有线程完成...")
     for t in waiting_threads:
         t.join(timeout=10)
@@ -405,13 +360,10 @@ if __name__ == "__main__":
     print("连接池压力测试")
     print("=" * 60)
     
-    # 测试 1: 并发获取
     test_concurrent_acquire(num_workers=50, num_requests=200, hold_time_ms=50)
     
-    # 测试 2: 超时场景
     test_timeout_scenario()
     
-    # 测试 3: waiting_count 准确性
     test_waiting_count_accuracy()
     
     print("\n" + "=" * 60)

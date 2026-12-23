@@ -1,5 +1,3 @@
-"""Standalone, read-only HTTP and WebSocket entry point for the LEX risk collector."""
-
 import os
 
 import uvicorn
@@ -27,13 +25,11 @@ def create_app(pool, pumping) -> FastAPI:
     app.state.pool = pool
     app.state.pumping = pumping
     app.state.risk_invalidations_only = True
-    # Register individual handlers so the rest of the Manager API remains unreachable.
     app.get("/api/v1/monitoring/server-info", response_model=ServerInfoResp)(get_server_info)
     app.get("/api/v1/query/source-snapshot", response_model=SourceSnapshotResp)(get_source_snapshot)
 
     @app.websocket("/api/v1/ws/events")
     async def events(ws: WebSocket):
-        # Never read credentials from a query string. The Java collector only needs invalidations.
         await ws_stream_events(
             ws,
             event_types="order.add,order.update,order.delete,position.add,position.update,position.delete,deal.add",
@@ -63,8 +59,6 @@ def main():
     pool = create_pool_from_env(host=host, port=int(port), login=login, password=password,
                                 pump_mode=0, pool_name="manager", api_type="manager")
     try:
-        # The reader only needs trade invalidations. Do not subscribe to symbol
-        # updates or poll unrelated quotes using the full Manager service defaults.
         pumping = PumpingManager(
             server=f"{host}:{int(port)}", login=login, password=password, pump_mode="orders",
             reconnect_interval=float(os.getenv("MT5_PUMPING_RECONNECT_INTERVAL", "5")),

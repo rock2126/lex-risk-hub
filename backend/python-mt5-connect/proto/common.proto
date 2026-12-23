@@ -4,9 +4,7 @@ package mt5;
 
 option go_package = ".;pb";
 
-// ==================== Common Types ====================
 
-// User detail
 message UserDetail {
     int64 login = 1;
     string group = 2;
@@ -26,10 +24,9 @@ message UserDetail {
     int64 registration = 16;
     double credit = 17;
     string status = 18;
-    MTAccount account = 19; // 嵌入账户详情 (balance, equity, margin 等)
+    MTAccount account = 19;
 }
 
-// Order detail (simplified)
 message OrderDetail {
     int64 ticket = 1;
     int64 login = 2;
@@ -44,7 +41,6 @@ message OrderDetail {
     int64 open_time = 11;
 }
 
-// Account detail (simplified)
 message AccountDetail {
     int64 login = 1;
     double balance = 2;
@@ -54,7 +50,6 @@ message AccountDetail {
     double profit = 6;
 }
 
-// MT5 Account (full)
 message MTAccount {
     int64 login = 1;
     int32 currency_digits = 2;
@@ -81,7 +76,6 @@ message MTAccount {
     double liabilities = 23;
 }
 
-// MT5 User (full)
 message MTUser {
     int64 login = 1;
     string group = 2;
@@ -103,7 +97,6 @@ message MTUser {
     MTAccount account = 18;
 }
 
-// MT5 Order
 message MTOrder {
     int64 order = 1;
     int64 login = 2;
@@ -114,7 +107,7 @@ message MTOrder {
     double price_order = 7;
     double price_trigger = 8;
     double price_current = 9;
-    optional double price_sl = 10; // UpdateOrder: absent = unchanged, explicit 0 = clear
+    optional double price_sl = 10;
     optional double price_tp = 11;
     int64 time_setup = 12;
     int64 time_expiration = 13;
@@ -122,7 +115,6 @@ message MTOrder {
     string state = 15;
     string comment = 16;
     string external_id = 17;
-    // Added fields for complete order info
     string print = 18;
     int64 dealer = 19;
     int32 digits = 20;
@@ -146,18 +138,15 @@ message MTOrder {
     string modification_flags = 38;
     double volume_initial_ext = 39;
     double volume_current_ext = 40;
-    // Deal financial fields (用于 close-orders 时传递 Deal 的盈亏数据)
     double profit = 41;
-    double storage = 42; // swap/隔夜利息
+    double storage = 42;
     double commission = 43;
     double fee = 44;
     double profit_raw = 45;
     double rate_profit = 46;
-    // 开仓价格（用于 close-orders 时从 ENTRY_IN deal 获取的开仓价）
     double price_open = 47;
 }
 
-// MT5 Position
 message MTPosition {
     string print = 1;
     int64 login = 2;
@@ -195,7 +184,6 @@ message MTPosition {
     double volume_lots = 34;
 }
 
-// MT5 Deal
 message MTDeal {
     int64 deal = 1;
     int64 order = 2;
@@ -231,8 +219,8 @@ message MTDeal {
     int64 dealer = 32;
     double price_sl = 33;
     double price_tp = 34;
-    double volume_ext = 35; // Raw MT5 extended units (1e8 units per lot)
-    double volume_closed_ext = 36; // Raw MT5 extended units (1e8 units per lot)
+    double volume_ext = 35;
+    double volume_closed_ext = 36;
     double value = 37;
     double market_bid = 38;
     double market_ask = 39;
@@ -243,7 +231,6 @@ message MTDeal {
     double volume_closed_lots = 44;
 }
 
-// MT5 Trade Request
 message MTRequest {
     int64 id = 1;
     int64 login = 2;
@@ -257,7 +244,6 @@ message MTRequest {
     int64 time_expiration = 10;
 }
 
-// MT5 Confirm
 message MTConfirm {
     int32 retcode = 1;
     string retcode_external = 2;
@@ -268,7 +254,6 @@ message MTConfirm {
     string comment = 7;
 }
 
-// Dealer Request
 message DealerRequest {
     int64 login = 1;
     string symbol = 2;
@@ -281,7 +266,6 @@ message DealerRequest {
     int64 time_expiration = 9;
 }
 
-// Dealer Response
 message DealerResponse {
     int32 retcode = 1;
     string retcode_external = 2;
@@ -292,17 +276,15 @@ message DealerResponse {
     string comment = 7;
 }
 
-// 单个交易时段
 message MTConSymbolSession {
-    int32 open = 1; // 开盘时间(分钟数)
-    int32 open_hours = 2; // 开盘小时
-    int32 open_minutes = 3; // 开盘分钟
-    int32 close = 4; // 收盘时间(分钟数)
-    int32 close_hours = 5; // 收盘小时
-    int32 close_minutes = 6; // 收盘分钟
+    int32 open = 1;
+    int32 open_hours = 2;
+    int32 open_minutes = 3;
+    int32 close = 4;
+    int32 close_hours = 5;
+    int32 close_minutes = 6;
 }
 
-// 一周的交易时段
 message MTConSymbolSessions {
     repeated MTConSymbolSession sunday = 1;
     repeated MTConSymbolSession monday = 2;
@@ -313,74 +295,62 @@ message MTConSymbolSessions {
     repeated MTConSymbolSession saturday = 7;
 }
 
-// MT5 Symbol Configuration - 向后兼容老版本 (字段 1-17 保持不变)
 message MTConSymbol {
-    // === 老版本兼容字段 (1-17) ===
-    string symbol = 1; // 品种名称
-    string description = 2; // 描述
-    string currency_base = 3; // 基础货币
-    string currency_profit = 4; // 盈利货币
-    string currency_margin = 5; // 保证金货币
-    int32 digits = 6; // 价格小数位数
-    double point = 7; // 点值
-    double contract_size = 8; // 合约大小
-    double volume_min = 9; // 最小手数
-    double volume_max = 10; // 最大手数
-    double volume_step = 11; // 手数步进
-    double margin_initial = 12; // 初始保证金
-    double margin_maintenance = 13; // 维持保证金
-    int32 spread = 14; // 点差
-    int32 trade_mode = 15; // 交易模式 (老版本是bool，改为int32兼容)
-    int32 stops_level = 16; // 止损止盈最小距离 (老版本是bool trade_stops_level)
-    int32 freeze_level = 17; // 冻结距离 (老版本是bool trade_freeze_level)
+    string symbol = 1;
+    string description = 2;
+    string currency_base = 3;
+    string currency_profit = 4;
+    string currency_margin = 5;
+    int32 digits = 6;
+    double point = 7;
+    double contract_size = 8;
+    double volume_min = 9;
+    double volume_max = 10;
+    double volume_step = 11;
+    double margin_initial = 12;
+    double margin_maintenance = 13;
+    int32 spread = 14;
+    int32 trade_mode = 15;
+    int32 stops_level = 16;
+    int32 freeze_level = 17;
     
-    // === 扩展字段 (18+) - 新增字段 ===
-    double multiply = 18; // 乘数(用于limitPoints)
-    double tick_size = 19; // 最小价格变动单位
-    double tick_value = 20; // 每tick价值
-    int32 tick_book_depth = 21; // 市场深度
+    double multiply = 18;
+    double tick_size = 19;
+    double tick_value = 20;
+    int32 tick_book_depth = 21;
     
-    // 保证金率 (用于计算杠杆 = 1/rate)
-    double margin_rate_initial_buy = 22; // 买入初始保证金率
-    double margin_rate_initial_sell = 23; // 卖出初始保证金率
+    double margin_rate_initial_buy = 22;
+    double margin_rate_initial_sell = 23;
     
-    // 交易模式扩展
-    int32 calc_mode = 24; // 保证金计算模式
-    int32 gtc_mode = 25; // GTC模式
+    int32 calc_mode = 24;
+    int32 gtc_mode = 25;
     
-    // 价格限制
-    double price_limit_max = 26; // 最高价格限制
-    double price_limit_min = 27; // 最低价格限制
-    double price_settle = 28; // 结算价
+    double price_limit_max = 26;
+    double price_limit_min = 27;
+    double price_settle = 28;
     
-    // 期权相关
-    double face_value = 29; // 面值
-    double accrued_interest = 30; // 应计利息
+    double face_value = 29;
+    double accrued_interest = 30;
     
-    // 时间设置
-    int64 time_start = 31; // 交易开始时间
-    int64 time_expiration = 32; // 到期时间
+    int64 time_start = 31;
+    int64 time_expiration = 32;
     
-    // Swap (隔夜利息)
-    int32 swap_mode = 39; // 隔夜利息模式
-    double swap_long = 40; // 多头隔夜利息
-    double swap_short = 41; // 空头隔夜利息
-    int32 swap_3day = 42; // 三倍隔夜利息日 (0=Sunday, 1=Monday, ...)
+    int32 swap_mode = 39;
+    double swap_long = 40;
+    double swap_short = 41;
+    int32 swap_3day = 42;
     
-    // 交易时段
-    MTConSymbolSessions sessions_trade = 43; // 交易时段
-    MTConSymbolSessions sessions_quote = 44; // 报价时段
+    MTConSymbolSessions sessions_trade = 43;
+    MTConSymbolSessions sessions_quote = 44;
     
-    // 其他常用字段
-    string path = 33; // 品种路径/分类
-    string isin = 34; // 国际证券识别码
-    string basis = 35; // 基础资产
-    string page = 36; // 网页链接
-    uint32 color_background = 37; // 背景颜色 (ARGB)
-    int32 currency_base_digits = 38; // 基础货币精度 (前端 precision)
+    string path = 33;
+    string isin = 34;
+    string basis = 35;
+    string page = 36;
+    uint32 color_background = 37;
+    int32 currency_base_digits = 38;
 }
 
-// MT5 Tick (short)
 message MTTickShort {
     int64 time = 1;
     double bid = 2;
@@ -389,25 +359,22 @@ message MTTickShort {
     int32 flags = 5;
 }
 
-// MT5 Tick Statistics (daily OHLC)
-// 来自 TickStat API，包含日内统计数据
 message MTTickStat {
-    string symbol = 1; // 交易品种
-    int64 datetime = 2; // 时间戳
-    double bid_high = 3; // 当日买价最高
-    double bid_low = 4; // 当日买价最低
-    double ask_high = 5; // 当日卖价最高
-    double ask_low = 6; // 当日卖价最低
-    double last_high = 7; // 当日成交价最高
-    double last_low = 8; // 当日成交价最低
-    double price_open = 9; // 开盘价
-    double price_close = 10; // 收盘价 (最新价)
-    int64 trade_deals = 11; // 成交笔数
-    int64 trade_buy_volume = 12; // 买入成交量
-    int64 trade_sell_volume = 13; // 卖出成交量
+    string symbol = 1;
+    int64 datetime = 2;
+    double bid_high = 3;
+    double bid_low = 4;
+    double ask_high = 5;
+    double ask_low = 6;
+    double last_high = 7;
+    double last_low = 8;
+    double price_open = 9;
+    double price_close = 10;
+    int64 trade_deals = 11;
+    int64 trade_buy_volume = 12;
+    int64 trade_sell_volume = 13;
 }
 
-// Quote
 message Quote {
     string symbol = 1;
     double bid = 2;
@@ -417,7 +384,6 @@ message Quote {
     int64 time = 6;
 }
 
-// Common response for simple operations
 message CommonResponse {
     int64 ret_code = 1;
     string ret_msg = 2;

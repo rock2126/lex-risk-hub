@@ -1,7 +1,3 @@
-# mt5-balance-api - 资金操作服务（从 trade 拆出）
-# 出入金/信用操作走 DealerBalance，属于慢调用；独立成服务避免占用下单连接池。
-# 量小，5-10 连接池即可（控制 MT5 服务器会话数）。
-
 replicaCount: 2
 
 grpcRoute:

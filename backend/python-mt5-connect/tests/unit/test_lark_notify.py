@@ -1,12 +1,3 @@
-"""Lark通知单元测试
-
-测试 LarkNotifier 类的功能:
-- 消息构建
-- 告警级别
-- 卡片消息格式
-- 异步发送
-- 日志处理器
-"""
 import os
 import sys
 import json
@@ -14,15 +5,12 @@ import unittest
 from unittest.mock import Mock, MagicMock, patch
 from dataclasses import dataclass
 
-# 添加server路径
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'server'))
 
 
 class TestAlertLevel(unittest.TestCase):
-    """测试告警级别枚举"""
     
     def test_alert_levels(self):
-        """测试告警级别值"""
         from lark_notify import AlertLevel
         
         self.assertEqual(AlertLevel.INFO.value, "info")
@@ -32,10 +20,8 @@ class TestAlertLevel(unittest.TestCase):
 
 
 class TestCardColor(unittest.TestCase):
-    """测试卡片颜色枚举"""
     
     def test_card_colors(self):
-        """测试卡片颜色值"""
         from lark_notify import CardColor
         
         self.assertEqual(CardColor.BLUE.value, "blue")
@@ -45,10 +31,8 @@ class TestCardColor(unittest.TestCase):
 
 
 class TestLevelColorMapping(unittest.TestCase):
-    """测试级别到颜色的映射"""
     
     def test_level_colors(self):
-        """测试级别颜色映射"""
         from lark_notify import LEVEL_COLORS, AlertLevel, CardColor
         
         self.assertEqual(LEVEL_COLORS[AlertLevel.INFO], CardColor.BLUE)
@@ -57,7 +41,6 @@ class TestLevelColorMapping(unittest.TestCase):
         self.assertEqual(LEVEL_COLORS[AlertLevel.CRITICAL], CardColor.RED)
     
     def test_level_emojis(self):
-        """测试级别emoji映射"""
         from lark_notify import LEVEL_EMOJIS, AlertLevel
         
         self.assertEqual(LEVEL_EMOJIS[AlertLevel.INFO], "ℹ️")
@@ -67,10 +50,8 @@ class TestLevelColorMapping(unittest.TestCase):
 
 
 class TestLarkMessage(unittest.TestCase):
-    """测试LarkMessage数据类"""
     
     def test_default_values(self):
-        """测试默认值"""
         from lark_notify import LarkMessage, AlertLevel
         
         msg = LarkMessage(title="Test", content="Content")
@@ -83,7 +64,6 @@ class TestLarkMessage(unittest.TestCase):
         self.assertEqual(msg.action_text, "查看详情")
     
     def test_with_all_fields(self):
-        """测试所有字段"""
         from lark_notify import LarkMessage, AlertLevel
         
         msg = LarkMessage(
@@ -105,10 +85,8 @@ class TestLarkMessage(unittest.TestCase):
 
 
 class TestLarkNotifierInit(unittest.TestCase):
-    """测试LarkNotifier初始化"""
     
     def test_init_disabled_without_webhook(self):
-        """无webhook时应禁用"""
         from lark_notify import LarkNotifier
         
         notifier = LarkNotifier(webhook_url=None)
@@ -116,7 +94,6 @@ class TestLarkNotifierInit(unittest.TestCase):
         self.assertFalse(notifier.enabled)
     
     def test_init_enabled_with_webhook(self):
-        """有webhook时应启用"""
         from lark_notify import LarkNotifier
         
         notifier = LarkNotifier(
@@ -126,7 +103,6 @@ class TestLarkNotifierInit(unittest.TestCase):
         self.assertTrue(notifier.enabled)
     
     def test_init_with_custom_params(self):
-        """测试自定义参数"""
         from lark_notify import LarkNotifier
         
         notifier = LarkNotifier(
@@ -143,7 +119,6 @@ class TestLarkNotifierInit(unittest.TestCase):
         self.assertFalse(notifier.async_send)
     
     def test_from_env(self):
-        """测试从环境变量创建"""
         env_vars = {
             "LARK_WEBHOOK_URL": "https://lark.webhook.url",
             "LARK_ENABLED": "true",
@@ -160,7 +135,6 @@ class TestLarkNotifierInit(unittest.TestCase):
             self.assertEqual(notifier.environment, "production")
     
     def test_from_env_disabled(self):
-        """测试禁用时的环境变量"""
         env_vars = {
             "LARK_WEBHOOK_URL": "https://lark.webhook.url",
             "LARK_ENABLED": "false"
@@ -174,21 +148,17 @@ class TestLarkNotifierInit(unittest.TestCase):
 
 
 class TestLarkNotifierSend(unittest.TestCase):
-    """测试LarkNotifier发送功能"""
     
     def test_send_skipped_when_disabled(self):
-        """禁用时跳过发送"""
         from lark_notify import LarkNotifier, LarkMessage
         
         notifier = LarkNotifier(webhook_url=None, enabled=False)
         
-        # 不应抛出异常
         msg = LarkMessage(title="Test", content="Content")
         notifier.send(msg)
     
     @patch('lark_notify.urlopen')
     def test_send_sync(self, mock_urlopen):
-        """测试同步发送"""
         from lark_notify import LarkNotifier, LarkMessage
         
         mock_response = MagicMock()
@@ -204,12 +174,10 @@ class TestLarkNotifierSend(unittest.TestCase):
         msg = LarkMessage(title="Test", content="Content")
         notifier.send(msg)
         
-        # 验证urlopen被调用
         mock_urlopen.assert_called_once()
     
     @patch('lark_notify.threading.Thread')
     def test_send_async(self, mock_thread_class):
-        """测试异步发送"""
         from lark_notify import LarkNotifier, LarkMessage
         
         mock_thread = MagicMock()
@@ -223,16 +191,13 @@ class TestLarkNotifierSend(unittest.TestCase):
         msg = LarkMessage(title="Test", content="Content")
         notifier.send(msg)
         
-        # 验证创建了线程
         mock_thread_class.assert_called_once()
         mock_thread.start.assert_called_once()
 
 
 class TestCardMessageBuilding(unittest.TestCase):
-    """测试卡片消息构建"""
     
     def test_build_card_message(self):
-        """测试构建卡片消息"""
         from lark_notify import LarkNotifier, LarkMessage, AlertLevel
         
         notifier = LarkNotifier(
@@ -250,7 +215,6 @@ class TestCardMessageBuilding(unittest.TestCase):
         
         payload = notifier._build_card_message(msg)
         
-        # 验证消息结构
         self.assertEqual(payload["msg_type"], "interactive")
         self.assertIn("card", payload)
         
@@ -259,12 +223,10 @@ class TestCardMessageBuilding(unittest.TestCase):
         self.assertIn("elements", card)
     
     def test_build_card_header_color(self):
-        """测试卡片头部颜色"""
         from lark_notify import LarkNotifier, LarkMessage, AlertLevel
         
         notifier = LarkNotifier(webhook_url="https://example.com/webhook")
         
-        # ERROR级别应该是orange
         msg = LarkMessage(title="Error", content="Error content", level=AlertLevel.ERROR)
         payload = notifier._build_card_message(msg)
         
@@ -272,10 +234,8 @@ class TestCardMessageBuilding(unittest.TestCase):
 
 
 class TestLarkLogHandler(unittest.TestCase):
-    """测试Lark日志处理器"""
     
     def test_log_handler_filters_by_level(self):
-        """测试日志级别过滤"""
         from lark_notify import LarkLogHandler, LarkNotifier
         import logging
         
@@ -284,7 +244,6 @@ class TestLarkLogHandler(unittest.TestCase):
         
         handler = LarkLogHandler(mock_notifier, min_level=logging.ERROR)
         
-        # 创建测试日志记录
         error_record = logging.LogRecord(
             name="test",
             level=logging.ERROR,
@@ -305,18 +264,14 @@ class TestLarkLogHandler(unittest.TestCase):
             exc_info=None
         )
         
-        # ERROR应该发送
         handler.emit(error_record)
         mock_notifier.send.assert_called()
         
         mock_notifier.reset_mock()
         
-        # WARNING不应该发送（低于ERROR）
         handler.emit(warning_record)
-        # 注意：由于level设置，这个可能不会调用send
     
     def test_log_handler_disabled(self):
-        """测试禁用的处理器"""
         from lark_notify import LarkLogHandler, LarkNotifier
         import logging
         
@@ -337,15 +292,12 @@ class TestLarkLogHandler(unittest.TestCase):
         
         handler.emit(record)
         
-        # 禁用时不应调用send
         mock_notifier.send.assert_not_called()
 
 
 class TestConvenienceMethods(unittest.TestCase):
-    """测试便捷方法"""
     
     def test_service_start(self):
-        """测试服务启动通知"""
         from lark_notify import LarkNotifier
         
         notifier = LarkNotifier(
@@ -358,7 +310,6 @@ class TestConvenienceMethods(unittest.TestCase):
             mock_send.assert_called_once()
     
     def test_service_stop(self):
-        """测试服务停止通知"""
         from lark_notify import LarkNotifier
         
         notifier = LarkNotifier(
@@ -371,17 +322,14 @@ class TestConvenienceMethods(unittest.TestCase):
             mock_send.assert_called_once()
     
     def test_error_notification(self):
-        """测试错误通知（使用 notify_error 函数）"""
         from lark_notify import notify_error, init_notifier
         
-        # 初始化 notifier
         with patch.dict('os.environ', {
             'LARK_WEBHOOK_URL': 'https://example.com/webhook',
             'LARK_NOTIFY_ENABLED': 'true'
         }):
             from lark_notify import LarkNotifier
             with patch.object(LarkNotifier, 'send') as mock_send:
-                # 重新初始化
                 import lark_notify
                 lark_notify._notifier = LarkNotifier.from_env()
                 
@@ -390,10 +338,8 @@ class TestConvenienceMethods(unittest.TestCase):
 
 
 class TestInitNotifier(unittest.TestCase):
-    """测试init_notifier函数"""
     
     def test_init_notifier_from_env(self):
-        """测试从环境变量初始化"""
         env_vars = {
             "LARK_WEBHOOK_URL": "https://lark.webhook.url"
         }

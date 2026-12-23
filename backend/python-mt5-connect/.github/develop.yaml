@@ -16,23 +16,19 @@ credentialEnvFrom:
       optional: true
 
 baseEnvironments:
-# gRPC
 - name: GRPC_PORT
   value: "9001"
 - name: GRPC_MAX_WORKERS
   value: "100"
 
-# HTTP REST API
 - name: HTTP_ENABLED
   value: "true"
 - name: HTTP_PORT
   value: "8080"
 
-# MT5 连接配置
 - name: MT5_ACCESS_SERVER
   value: "8.222.207.207"
 
-# 连接池公共参数（各服务的 MIN/MAX 由 services/*.yaml 控制）
 - name: USE_CONNECTION_POOL
   value: "true"
 - name: MT5_POOL_MAX_AGE
@@ -48,15 +44,12 @@ baseEnvironments:
 - name: MT5_PUMPING_RECONNECT_INTERVAL
   value: "5"
 
-# MT5 API 调用超时
 - name: MT5_API_CALL_TIMEOUT
   value: "10"
 
-# 排查期：PUMP-STATE 内存日志加密到 30s 一条（默认 300s）
 - name: MT5_PUMP_STATE_INTERVAL
   value: "30"
 
-# Redis（连接信息，cache 参数由 services/*.yaml 控制）
 - name: REDIS_HOST
   value: "mt-manager-redis-headless.redis.svc.cluster.local"
 - name: REDIS_PORT
@@ -70,13 +63,11 @@ baseEnvironments:
 - name: REDIS_DEFAULT_TTL
   value: "60"
 
-# Prometheus
 - name: PROMETHEUS_METRICS_ENABLED
   value: "true"
 - name: PROMETHEUS_METRICS_PORT
   value: "9090"
 
-# OpenTelemetry
 - name: OTEL_ENABLED
   value: "true"
 - name: OTEL_SERVICE_NAME
@@ -86,13 +77,11 @@ baseEnvironments:
 - name: OTEL_METRICS_EXPORTER
   value: "prometheus"
 
-# 认证
 - name: AUTH_ENABLED
   value: "false"
 - name: AUTH_MODE
   value: "all"
 
-# Lark/飞书（service name 由 services/*.yaml 控制）
 - name: LARK_ENABLED
   value: "true"
 - name: LARK_ENV
@@ -100,17 +89,12 @@ baseEnvironments:
 - name: LARK_WEBHOOK_URL
   value: "https://open.larksuite.com/open-apis/bot/v2/hook/fd58f241-619c-48f7-9dcc-d30a75b6413a"
 
-# Kafka MQ（供 notice / notice-config 服务使用）
 - name: MQ_KAFKA_SERVERS
   value: "kafka.bifufx-api.svc.cluster.local:9092"
 
-# MT5 品种监控（供 quotes-kline / notice 等 pumping 服务使用）
-# 品种列表来自 BiFuMarkets-Live 服务器品种导出 (Server[0].ConfigSymbols)，
-# 排除 Path=Disabled 的品种，194个，2026-08-08 更新（此前沿用 main 的 decodefx 品种列表，与 bifu 服务器完全不对应）
 - name: MT5_WATCH_SYMBOLS
   value: "EURUSD,GBPUSD,USDCHF,USDJPY,USDCAD,AUDUSD,NZDUSD,AUDUSD.e,EURUSD.e,GBPUSD.e,NZDUSD.e,USDCAD.e,USDCHF.e,USDJPY.e,AUDNZD,AUDCAD,AUDCHF,AUDJPY,CHFJPY,EURGBP,EURAUD,EURCHF,EURJPY,EURNZD,EURCAD,GBPCHF,GBPJPY,CADCHF,CADJPY,GBPAUD,GBPCAD,GBPNZD,NZDCAD,NZDCHF,NZDJPY,AUDCAD.e,AUDCHF.e,AUDNZD.e,AUDJPY.e,CADCHF.e,CADJPY.e,CHFJPY.e,EURAUD.e,EURCAD.e,EURCHF.e,EURGBP.e,EURJPY.e,EURNZD.e,GBPAUD.e,GBPCAD.e,GBPCHF.e,GBPJPY.e,GBPNZD.e,NZDCAD.e,NZDCHF.e,NZDJPY.e,AUDCNH,USDCNH,USDHKD,USDTRY,AUDSGD,CADSGD,EURNOK,EURPLN,EURSEK,EURSGD,EURZAR,GBPNOK,GBPSEK,GBPSGD,GBPZAR,NOKSEK,NZDSGD,SEKJPY,SGDJPY,USDMXN,USDNOK,USDPLN,USDSEK,USDSGD,USDZAR,AUDCNH.e,USDCNH.e,USDHKD.e,USDTRY.e,AUDSGD.e,CADSGD.e,EURNOK.e,EURPLN.e,EURSEK.e,EURSGD.e,EURZAR.e,GBPNOK.e,GBPSEK.e,GBPSGD.e,GBPZAR.e,NOKSEK.e,NZDSGD.e,SEKJPY.e,SGDJPY.e,USDMXN.e,USDNOK.e,USDPLN.e,USDSEK.e,USDSGD.e,USDZAR.e,XAUUSD,XAGUSD,XAGEUR,XAUEUR,XPTUSD,XAUUSD.e,XAGUSD.e,XAGEUR.e,XAUEUR.e,XPTUSD.e,BTCUSD,ETHUSD,BTCUSD.e,ETHUSD.e,BRENT,WTI,BRENT.e,WTI.e,AUS200,CHI50,HK50,JP225,ESP35,EU50,FRA40,GER30,UK100,US30,NAS100,SPX500,AUS200.e,CHI50.e,HK50.e,JP225.e,ESP35.e,EU50.e,FRA40.e,GER30.e,UK100.e,US30.e,NAS100.e,SPX500.e,0001.HK,0005.HK,0016.HK,0700.HK,0941.HK,1088.HK,1299.HK,1398.HK,1810.HK,9618.HK,AAPL,AIG,AMZN,BA,BABA,BAC,C,CSCO,CVX,DIS,F,GM,GOOGL,GS,HPQ,IBM,INTC,JNJ,JPM,KO,MA,MCD,META,MMM,MSFT,NFLX,NKE,NVDA,ORCL,PEP,PG,T,TSLA,V,WMT,XOM"
 
-# 其他
 - name: TEST_GROUP
   value: "demo\\TEST\\COPY\\DEV\\USD"
 - name: XDG_RUNTIME_DIR

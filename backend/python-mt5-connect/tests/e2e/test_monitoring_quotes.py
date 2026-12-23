@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""测试新实现的功能
-
-测试内容：
-1. MonitoringService - 在线用户、系统指标、健康检查
-2. QuotesService - GetTicks 完整实现
-3. Redis K线持久化
-4. PumpingManager 集成
-"""
 
 import os
 import sys
@@ -14,7 +6,6 @@ import grpc
 import time
 from datetime import datetime
 
-# 添加 pb2 路径
 _server_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'server')
 _pb2_dir = os.path.join(_server_dir, 'pb2')
 if _server_dir not in sys.path:
@@ -26,10 +17,7 @@ from pb2 import monitoring_pb2
 from pb2 import quotes_pb2
 from pb2 import mt5_service_pb2_grpc as rpc
 
-# 为了兼容性，创建 pb 别名
 class pb:
-    """统一的 pb 别名"""
-    # Monitoring messages
     GetOnlineUsersRequest = monitoring_pb2.GetOnlineUsersRequest
     GetOnlineUsersResponse = monitoring_pb2.GetOnlineUsersResponse
     GetSystemMetricsRequest = monitoring_pb2.GetSystemMetricsRequest
@@ -38,7 +26,6 @@ class pb:
     GetConnectionPoolStatsResponse = monitoring_pb2.GetConnectionPoolStatsResponse
     HealthCheckRequest = monitoring_pb2.HealthCheckRequest
     HealthCheckResponse = monitoring_pb2.HealthCheckResponse
-    # Quotes messages
     GetTicksRequest = quotes_pb2.GetTicksRequest
     GetTicksResponse = quotes_pb2.GetTicksResponse
     GetLatestQuoteRequest = quotes_pb2.GetLatestQuoteRequest
@@ -47,12 +34,10 @@ class pb:
     GetKlinesResponse = quotes_pb2.GetKlinesResponse
 
 def test_monitoring_service(grpc_stub):
-    """测试监控服务"""
     print("\n" + "="*60)
     print("测试 MonitoringService")
     print("="*60)
     
-    # 1. GetOnlineUsers
     print("\n1. GetOnlineUsers - 查询在线用户")
     try:
         request = pb.GetOnlineUsersRequest()
@@ -60,7 +45,7 @@ def test_monitoring_service(grpc_stub):
         print(f"   返回码: {response.ret_code}")
         if response.ret_code == 0:
             print(f"   在线用户数: {len(response.users)}")
-            for user in response.users[:5]:  # 只显示前5个
+            for user in response.users[:5]:
                 print(f"     - Login: {user.login}, IP: {user.ip}")
         else:
             print(f"   错误: {response.ret_msg}")
@@ -69,7 +54,6 @@ def test_monitoring_service(grpc_stub):
     except Exception as e:
         print(f"   异常: {e}")
     
-    # 2. GetSystemMetrics
     print("\n2. GetSystemMetrics - 系统指标")
     try:
         request = pb.GetSystemMetricsRequest()
@@ -91,7 +75,6 @@ def test_monitoring_service(grpc_stub):
     except Exception as e:
         print(f"   异常: {e}")
     
-    # 3. GetConnectionPoolStats
     print("\n3. GetConnectionPoolStats - 连接池统计")
     try:
         request = pb.GetConnectionPoolStatsRequest()
@@ -109,7 +92,6 @@ def test_monitoring_service(grpc_stub):
     except Exception as e:
         print(f"   异常: {e}")
     
-    # 4. HealthCheck
     print("\n4. HealthCheck - 健康检查")
     try:
         request = pb.HealthCheckRequest()
@@ -128,17 +110,15 @@ def test_monitoring_service(grpc_stub):
 
 
 def test_quotes_service(grpc_stub):
-    """测试行情服务"""
     print("\n" + "="*60)
     print("测试 QuotesService")
     print("="*60)
     
-    # 1. GetTicks - 完整实现
     print("\n1. GetTicks - 获取历史Tick数据")
     try:
         request = pb.GetTicksRequest(
             symbol="EURUSD",
-            from_timestamp=int(time.time()) - 3600,  # 最近1小时
+            from_timestamp=int(time.time()) - 3600,
             to_timestamp=int(time.time()),
             limit=10
         )
@@ -146,7 +126,7 @@ def test_quotes_service(grpc_stub):
         print(f"   返回码: {response.ret_code}")
         if response.ret_code == 0:
             print(f"   Tick数量: {len(response.ticks)}")
-            for tick in response.ticks[:3]:  # 只显示前3个
+            for tick in response.ticks[:3]:
                 dt = datetime.fromtimestamp(tick.timestamp)
                 print(f"     - {dt}: bid={tick.bid}, ask={tick.ask}, volume={tick.volume}")
         else:
@@ -156,7 +136,6 @@ def test_quotes_service(grpc_stub):
     except Exception as e:
         print(f"   异常: {e}")
     
-    # 2. GetLatestQuote
     print("\n2. GetLatestQuote - 最新报价")
     try:
         request = pb.GetLatestQuoteRequest(symbol="EURUSD")
@@ -175,13 +154,12 @@ def test_quotes_service(grpc_stub):
     except Exception as e:
         print(f"   异常: {e}")
     
-    # 3. GetKlines - Redis持久化测试
     print("\n3. GetKlines - K线数据（已持久化到Redis）")
     try:
         request = pb.GetKlinesRequest(
             symbol="EURUSD",
             interval="1m",
-            from_timestamp=int(time.time()) - 3600,  # 最近1小时
+            from_timestamp=int(time.time()) - 3600,
             to_timestamp=int(time.time()),
             limit=5
         )
@@ -189,7 +167,7 @@ def test_quotes_service(grpc_stub):
         print(f"   返回码: {response.ret_code}")
         if response.ret_code == 0:
             print(f"   K线数量: {len(response.klines)}")
-            for kline in response.klines[:3]:  # 只显示前3根
+            for kline in response.klines[:3]:
                 dt = datetime.fromtimestamp(kline.timestamp)
                 print(f"     - {dt}: O={kline.open:.5f} H={kline.high:.5f} L={kline.low:.5f} C={kline.close:.5f} V={kline.volume}")
         else:
@@ -201,10 +179,6 @@ def test_quotes_service(grpc_stub):
 
 
 def test_kline_aggregation_accuracy(grpc_stub):
-    """测试 K 线聚合准确性
-    
-    验证不同时间周期的 K 线数据聚合是否正确
-    """
     print("\n" + "="*60)
     print("测试 K 线聚合准确性")
     print("="*60)
@@ -219,13 +193,12 @@ def test_kline_aggregation_accuracy(grpc_stub):
     
     for interval in intervals:
         try:
-            # 对于较长周期，拉长时间范围
             time_ranges = {
-                "1m": 86400,       # 24小时
-                "5m": 86400 * 3,   # 3天
-                "15m": 86400 * 7,  # 7天
-                "1h": 86400 * 30,  # 30天
-                "1d": 86400 * 180  # 180天
+                "1m": 86400,
+                "5m": 86400 * 3,
+                "15m": 86400 * 7,
+                "1h": 86400 * 30,
+                "1d": 86400 * 180
             }
             time_range = time_ranges.get(interval, 86400)
             
@@ -239,14 +212,11 @@ def test_kline_aggregation_accuracy(grpc_stub):
             
             response = grpc_stub.GetKlines(request)
             
-            # K线数据在 response.result.klines 中
             if response.ret_code == 0 and hasattr(response, 'result') and hasattr(response.result, 'klines') and len(response.result.klines) > 0:
                 klines = response.result.klines
                 
-                # 验证 K 线数据完整性
                 valid = True
                 for kline in klines:
-                    # 验证: high >= max(open, close) and low <= min(open, close)
                     if kline.high < max(kline.open, kline.close):
                         print(f"   ❌ {interval}: 最高价 {kline.high} < max(开盘 {kline.open}, 收盘 {kline.close})")
                         valid = False
@@ -270,14 +240,12 @@ def test_kline_aggregation_accuracy(grpc_stub):
             results[interval] = {'success': False, 'error': str(e)}
             print(f"   ❌ {interval}: 异常 - {e}")
     
-    # 统计结果
     total = len(intervals)
     success = sum(1 for r in results.values() if r.get('success', False) and r.get('valid', False))
     
     print(f"\n🔢 聚合准确性测试结果:")
     print(f"   成功: {success}/{total} ({success/total*100:.1f}%)")
     
-    # 检查是否所有请求都返回 0 条数据（服务端无 K 线缓存）
     all_empty = all(r.get('count', 0) == 0 for r in results.values())
     
     if success == total:
@@ -294,34 +262,27 @@ def test_kline_aggregation_accuracy(grpc_stub):
 
 
 def test_multi_symbol_concurrent_query(grpc_stub):
-    """测试多品种并发查询
-    
-    同时查询多个交易品种的行情数据
-    """
     print("\n" + "="*60)
     print("测试多品种并发查询")
     print("="*60)
     
-    symbols = ["EURUSD", "GBPUSD", "USDJPY"]  # 外汇
+    symbols = ["EURUSD", "GBPUSD", "USDJPY"]
     
     print(f"\n🌐 测试品种: {', '.join(symbols)}")
     print(f"🔢 品种数量: {len(symbols)}")
     
     import concurrent.futures
     
-    # 使用更短的时间范围查询历史Ticks（10分钟，避免数据量太大导致超时）
     now = int(time.time())
-    from_time = now - 600  # 10分钟前（减少数据量避免USDJPY超时）
+    from_time = now - 600
     
     def query_symbol_quotes(symbol: str):
-        """查询单个品种的行情 - 先尝试GetLatestQuote，失败则用GetTicks"""
         try:
             start = time.time()
             
-            # 先尝试 GetLatestQuote
             try:
                 request = pb.GetLatestQuoteRequest(symbol=symbol)
-                response = grpc_stub.GetLatestQuote(request, timeout=10)  # 10秒超时
+                response = grpc_stub.GetLatestQuote(request, timeout=10)
                 if response.ret_code == 0:
                     elapsed = time.time() - start
                     return {
@@ -335,9 +296,8 @@ def test_multi_symbol_concurrent_query(grpc_stub):
             except:
                 pass
             
-            # 如果失败，尝试 GetTicks (历史数据)
             request = pb.GetTicksRequest(symbol=symbol, from_timestamp=from_time, to_timestamp=now)
-            response = grpc_stub.GetTicks(request, timeout=30)  # 30秒超时（USDJPY数据量大）
+            response = grpc_stub.GetTicks(request, timeout=30)
             elapsed = time.time() - start
             
             if response.ret_code == 0 and response.result and len(response.result.data) > 0:
@@ -370,7 +330,6 @@ def test_multi_symbol_concurrent_query(grpc_stub):
     
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(symbols)) as executor:
         futures = [executor.submit(query_symbol_quotes, symbol) for symbol in symbols]
-        # 添加总超时 30 秒
         results = []
         for future in concurrent.futures.as_completed(futures, timeout=30):
             try:
@@ -380,7 +339,6 @@ def test_multi_symbol_concurrent_query(grpc_stub):
     
     total_elapsed = time.time() - start_time
     
-    # 统计结果
     print(f"\n📥 查询结果:")
     print("-" * 60)
     
@@ -414,7 +372,6 @@ def test_multi_symbol_concurrent_query(grpc_stub):
 
 
 def test_notification_service(grpc_stub):
-    """测试通知服务（PumpingManager集成）"""
     print("\n" + "="*60)
     print("测试 NotificationService (PumpingManager集成)")
     print("="*60)
@@ -433,8 +390,6 @@ def test_notification_service(grpc_stub):
 
 
 def main():
-    """主测试函数"""
-    # 从环境变量或默认值获取连接信息
     import os
     host = os.environ.get("MT5_HOST", "127.0.0.1")
     port = os.environ.get("MT5_PORT", "9001")
@@ -443,12 +398,10 @@ def main():
     print(f"连接到 MT5 Manager gRPC 服务: {host}:{port}")
     print("="*60)
     
-    # 创建 gRPC 通道
     channel = grpc.insecure_channel(f"{host}:{port}")
     stub = rpc.MT5ManagerStub(channel)
     
     try:
-        # 测试各个服务
         test_monitoring_service(stub)
         test_quotes_service(stub)
         test_kline_aggregation_accuracy(stub)

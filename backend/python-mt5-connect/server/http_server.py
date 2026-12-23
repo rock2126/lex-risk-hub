@@ -1,16 +1,3 @@
-"""python-mt5-connect — HTTP/REST 服务入口 (FastAPI + OpenAPI 3)
-
-在 gRPC 服务基础上增加标准 HTTP REST API，自动生成 OpenAPI 3 / Swagger 文档。
-
-环境变量:
-    HTTP_ENABLED    是否启用 HTTP 服务 (default: true)
-    HTTP_HOST       HTTP 监听地址 (default: 0.0.0.0)
-    HTTP_PORT       HTTP 监听端口 (default: 8080)
-
-Swagger UI:   http://host:8080/docs
-ReDoc:        http://host:8080/redoc
-OpenAPI JSON: http://host:8080/openapi.json
-"""
 import logging
 import os
 import threading
@@ -28,7 +15,6 @@ HTTP_HOST = os.environ.get("HTTP_HOST", "0.0.0.0")
 
 
 def create_app(pool, cache=None, pumping=None, admin_service=None, quotes_service=None) -> FastAPI:
-    """构建 FastAPI 应用，挂载所有路由。"""
     from http_routers.trade import router as trade_router
     from http_routers.balance import router as balance_router
     from http_routers.trade_async import router as trade_async_router
@@ -87,7 +73,6 @@ def create_app(pool, cache=None, pumping=None, admin_service=None, quotes_servic
 
 
 def start_http_server(pool, cache=None, pumping=None, admin_service=None, quotes_service=None) -> Optional[threading.Thread]:
-    """在 daemon 线程中启动 uvicorn，不阻塞主线程 (gRPC)。"""
     if not HTTP_ENABLED:
         logger.info("HTTP server disabled (HTTP_ENABLED=false)")
         return None

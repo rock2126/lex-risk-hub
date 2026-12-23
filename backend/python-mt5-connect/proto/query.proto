@@ -6,38 +6,28 @@ option go_package = ".;pb";
 
 import "common.proto";
 
-// ==================== Query Service ====================
-// Data query operations
 
 service QueryService {
-    // Account queries
     rpc GetAccount (GetAccountRequest) returns (GetAccountResponse);
     rpc GetAllAccounts (GetAllAccountsRequest) returns (GetAllAccountsResponse);
     
-    // Order queries
     rpc GetAllOrders (GetAllOrdersRequest) returns (GetAllOrdersResponse);
     rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
     
-    // Position queries
     rpc GetPositions (GetPositionsRequest) returns (GetPositionsResponse);
     
-    // Deal history
     rpc GetDeals (GetDealsRequest) returns (GetDealsResponse);
 
-    // History order queries (by ticket)
     rpc GetHistoryOrdersByTickets (GetHistoryOrdersByTicketsRequest) returns (GetHistoryOrdersByTicketsResponse);
     
-    // Symbol queries
     rpc GetAllSymbols (GetAllSymbolsRequest) returns (GetAllSymbolsResponse);
     rpc GetSymbol (GetSymbolRequest) returns (GetSymbolResponse);
     
-    // Request queue queries
     rpc GetAllRequests (GetAllRequestsRequest) returns (GetAllRequestsResponse);
     rpc GetRequest (GetRequestRequest) returns (GetRequestResponse);
     rpc TotalRequest (TotalRequestRequest) returns (TotalRequestResponse);
 }
 
-// ==================== Account Queries ====================
 
 message GetAccountRequest {
     int64 login = 1;
@@ -66,14 +56,13 @@ message GetAllAccountsResponse {
     }
 }
 
-// ==================== Order Queries ====================
 
 message GetAllOrdersRequest {
     int64 login = 1;
     int64 from = 2;
     int64 to = 3;
     string type = 4;
-    bool force_refresh = 5; // true=绕过Redis缓存直查MT5(账户迁移冻结窗口快照等强一致场景)
+    bool force_refresh = 5;
 }
 
 message GetAllOrdersResponse {
@@ -97,11 +86,10 @@ message GetOrderResponse {
     MTOrder result = 4;
 }
 
-// ==================== Position Queries ====================
 
 message GetPositionsRequest {
     int64 login = 1;
-    bool force_refresh = 2; // true=绕过Redis缓存(Pump本地缓存为事件驱动实时数据,保留)
+    bool force_refresh = 2;
 }
 
 message GetPositionsResponse {
@@ -114,7 +102,6 @@ message GetPositionsResponse {
     }
 }
 
-// ==================== Deal History ====================
 
 message GetDealsRequest {
     int64 login = 1;
@@ -132,7 +119,6 @@ message GetDealsResponse {
     }
 }
 
-// ==================== History Orders By Tickets ====================
 
 message GetHistoryOrdersByTicketsRequest {
     repeated int64 tickets = 1;
@@ -148,7 +134,6 @@ message GetHistoryOrdersByTicketsResponse {
     }
 }
 
-// ==================== Request Queue Queries ====================
 
 message GetAllRequestsRequest {
 }
@@ -187,7 +172,6 @@ message TotalRequestResponse {
     }
 }
 
-// ==================== Symbol Queries ====================
 
 message GetAllSymbolsRequest {
 }

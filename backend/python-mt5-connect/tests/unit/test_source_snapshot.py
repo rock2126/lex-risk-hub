@@ -63,3 +63,47 @@ def test_timeout_marks_connection_and_delta_window_is_bounded(connection):
     with pytest.raises(ValueError):
         read_source_snapshot(pool, from_time=1, to_time=90000)
     pool.get_connection.assert_not_called()
+
+
+def test_user_created_between_calls_is_reconciled_once(connection):
+    pool, conn = connection
+    original = conn.api.UserRequestByGroup.return_value
+    new = SimpleNamespace(Login=102, Group="real", Name="B", Leverage=100)
+    conn.api.UserRequestByGroup.side_effect = [original, [*original, new]]
+    conn.api.UserAccountRequestArray.return_value.append(SimpleNamespace(Login=102, Balance=0))
+    assert len(read_source_snapshot(pool)["users"]) == 2
+    assert conn.api.UserRequestByGroup.call_count == 2
+
+
+def test_mismatched_logins_never_publish_a_snapshot(connection):
+    pool, conn = connection
+    conn.api.UserAccountRequestArray.return_value[0].Login = 102
+    with pytest.raises(ValueError, match="users and accounts differ"):
+        read_source_snapshot(pool)
+    assert conn.api.UserRequestByGroup.call_count == 2
+
+
+def test_worker_only_returns_snapshot_columns():
+    from mt5_worker import _snapshot_rows
+    api = Mock()
+    api.UserRequestByGroup.return_value = [
+        SimpleNamespace(Login=7, Group="demo", Name="A", Leverage=50, EMail="not-needed")
+    ]
+    assert _snapshot_rows(api, "UserRequestByGroup", "*") == [
+        dict(Login=7, Group="demo", Name="A", Leverage=50, Country="")
+    ]
+    with pytest.raises(KeyError):
+        _snapshot_rows(api, "UnknownMethod")
+    api.UnknownMethod.assert_not_called()
+
+
+def test_full_snapshot_prefers_synced_symbols_and_falls_back_on_empty():
+    from mt5_worker import RemoteAPI, _snapshot_rows
+    worker = Mock(pump_mode=0x200, available_methods={"SymbolGetArray"})
+    RemoteAPI(worker).snapshot_call("SymbolRequestArray", ("*", ""), 12)
+    worker.call.assert_called_once_with("snapshot_rows", ("SymbolGetArray",), timeout=12)
+    api = Mock()
+    api.SymbolGetArray.return_value = []
+    api.SymbolRequestArray.return_value = []
+    assert _snapshot_rows(api, "SymbolGetArray") == []
+    api.SymbolRequestArray.assert_called_once_with("*", "")

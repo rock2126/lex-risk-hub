@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""TradeService UpdateOrder 单元测试"""
 import os
 import sys
 import asyncio
@@ -62,7 +61,6 @@ def test_sltp_presence_matches_for_http_and_grpc(monkeypatch, transport, positio
 
 
 class TestUpdateOrderExpiration:
-    """UpdateOrder 对 expiration 的处理测试"""
 
     def setup_method(self):
         self.mock_pool = Mock()
@@ -115,14 +113,6 @@ class TestUpdateOrderExpiration:
                     response = service.UpdateOrder(request, Mock())
 
                     assert response.ret_code == SUCCESS
-                    # fetch-mutate-submit 现在原子地发生在 worker 内的 order_update
-                    # 复合操作里（取到的 MTOrder 绑定着 worker 进程里的连接，不能跨
-                    # 进程传递去改字段再提交），服务层只构建 changes dict 传过去，
-                    # 不再直接改 existing_order。
-                    # MT5Manager 在这套单元测试里整体是 MagicMock()，枚举成员的
-                    # int() 统一退化成 1（MagicMock.__int__ 的默认值）；这里只关心
-                    # changes dict 的 key 和 TimeExpiration 是否正确，不关心具体
-                    # 枚举整数值（那部分靠真实 dev 环境的回归验证）。
                     self.mock_conn.api.order_update.assert_called_once_with(
                         1001, {"TimeExpiration": 0, "TypeTime": 1}
                     )

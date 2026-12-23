@@ -78,7 +78,6 @@ def reader(settings):
 
 
 def call(reader, path, token=None, query="", method="GET", websocket=False):
-    """Drive the complete ASGI routing and authentication stack without binding a socket."""
     sent = []
     headers = [(b"x-internal-token", token.encode())] if token else []
     scope = dict(type="websocket" if websocket else "http", method=method, path=path,

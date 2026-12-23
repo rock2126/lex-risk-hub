@@ -1,15 +1,3 @@
-"""MT5 交易路由 — /api/v1/trade/*
-
-路由列表:
-  POST   /api/v1/trade/orders                   下单 (SendOrder)
-  POST   /api/v1/trade/positions/{pos}/close     平仓 (ClosePosition)
-  DELETE /api/v1/trade/orders/{order_id}         删除挂单 (DeleteOrder)
-  PUT    /api/v1/trade/orders/{order_id}         修改挂单 (UpdateOrder)
-  GET    /api/v1/trade/requests/first            获取第一个 Dealer 请求 (RequestFirst)
-  POST   /api/v1/trade/requests/{id}/lock        锁定 Dealer 请求 (RequestLock)
-  POST   /api/v1/trade/requests/{id}/confirm     确认 Dealer 请求 (RequestConfirm)
-  POST   /api/v1/trade/requests/send             发送 Dealer 请求 (RequestSend)
-"""
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -21,10 +9,6 @@ from services.trade_service import TradeService
 
 router = APIRouter()
 
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 
 class SendOrderReq(BaseModel):
     login: int = Field(..., description="MT5 账户 login")
@@ -67,12 +51,7 @@ class ClosePositionResp(BaseResp):
     profit: float = 0.0
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
 def _svc(req: Request) -> TradeService:
-    # 惰性单例，理由同 query.py：服务无请求态，每请求构造纯属浪费
     svc = getattr(req.app.state, "trade_service", None)
     if svc is None:
         svc = TradeService(req.app.state.pool, req.app.state.cache)
@@ -126,8 +105,7 @@ async def update_order(
     request: Request,
     _=Depends(require_auth),
 ):
-    # 服务层从嵌套的 request.order.* 读字段（gRPC UpdateOrderRequest 结构），
-    # 这里必须组装嵌套 _R；HasField 保留未传/显式 0 的更新语义。
+    # 保留 HasField 语义，区分未提供和显式清零。
     exp_ts = datetime_to_timestamp(body.expiration) // 1000 if body.expiration else 0
     order = _R(
         login=body.login,
@@ -141,10 +119,6 @@ async def update_order(
     r = _svc(request).UpdateOrder(_R(order_id=order_id, order=order), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
-
-# ---------------------------------------------------------------------------
-# Request management (Dealer queue)
-# ---------------------------------------------------------------------------
 
 class RequestConfirmReq(BaseModel):
     retcode: int = Field(10009, description="返回码, 默认 TRADE_RETCODE_DONE=10009")
@@ -226,4 +200,3 @@ def request_send(body: RequestSendReq, request: Request, _=Depends(require_auth)
         except Exception:
             result = {}
     return DealerResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
-

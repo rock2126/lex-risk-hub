@@ -1,16 +1,3 @@
-"""MT4 HTTP API — 共享工具
-
-提供 FastAPI 认证依赖 (require_auth) 和辅助类 (_R, _Ctx)，
-用于将 Pydantic 模型适配到现有的 gRPC 服务方法调用。
-
-认证环境变量 (与 gRPC 侧保持一致):
-    AUTH_ENABLED          是否启用认证 (default: false)
-    AUTH_MODE             认证模式 (apikey | jwt | internal | all)
-    AUTH_SECRET_KEY       JWT / ApiKey HMAC 密钥
-    AUTH_INTERNAL_TOKEN   内部服务令牌
-    AUTH_API_KEYS         ApiKey 列表 (格式: key1:secret1,key2:secret2)
-    AUTH_TIMESTAMP_TOLERANCE  时间戳宽容秒数 (default: 300)
-"""
 import hashlib
 import hmac as _hmac
 import os
@@ -26,40 +13,23 @@ except ImportError:
     _JWT_OK = False
 
 
-# ---------------------------------------------------------------------------
-# 请求 / 上下文适配器
-# ---------------------------------------------------------------------------
-
 class _R:
-    """将 dict 适配为类似 Protobuf 消息的对象（支持 HasField）。"""
 
     def __init__(self, **kwargs):
-        # _data 保留原始值（含 None），供 HasField 判断"是否提供"
         object.__setattr__(self, "_data", kwargs)
         for k, v in kwargs.items():
-            # 属性侧将 None 归一为 0：服务层存在 `request.x > 0` 式数值比较，
-            # None 会抛 TypeError（Optional 请求字段显式传 None 时同样中招）
             object.__setattr__(self, k, 0 if v is None else v)
 
     def __getattr__(self, name):
-        """未传入的字段返回 0（falsy），模拟 proto 标量缺省语义。
-
-        服务层以 `if request.xxx:` 或 `request.xxx > 0` 判断字段是否提供；
-        此前缺字段直接 AttributeError（如 UpdateUser 读 middle_name 而 HTTP
-        模型未定义），任何 pydantic 模型未覆盖的服务层字段都会 500。
-        不能返回 None：`request.agent > 0` 这类数值比较会对 None 抛 TypeError。
-        """
         if name.startswith("_"):
             raise AttributeError(name)
         return 0
 
     def HasField(self, name: str) -> bool:
-        """仅当字段值不为 None 时返回 True，模拟 proto optional 语义。"""
         return self._data.get(name) is not None
 
 
 class _Ctx:
-    """用于非流式调用的伪 gRPC context。"""
 
     def set_code(self, *_):
         pass
@@ -70,10 +40,6 @@ class _Ctx:
     def is_active(self):
         return True
 
-
-# ---------------------------------------------------------------------------
-# 认证
-# ---------------------------------------------------------------------------
 
 def _verify_jwt(token: str) -> None:
     if not _JWT_OK:
@@ -131,26 +97,22 @@ async def require_auth(
     x_signature: Optional[str] = Header(None, alias="X-Signature"),
     x_timestamp: Optional[str] = Header(None, alias="X-Timestamp"),
 ) -> None:
-    """FastAPI 认证依赖 — 与 gRPC AuthInterceptor 使用相同环境变量。"""
     enabled = os.environ.get("AUTH_ENABLED", "false").lower() in ("true", "1", "yes")
     if not enabled:
         return
 
     mode = os.environ.get("AUTH_MODE", "all")
 
-    # 1. 内部服务令牌
     if mode in ("internal", "all") and x_internal_token:
         expected = os.environ.get("AUTH_INTERNAL_TOKEN", "")
         if expected and _hmac.compare_digest(x_internal_token.encode(), expected.encode()):
             return
         raise HTTPException(status_code=401, detail="无效的内部服务令牌")
 
-    # 2. JWT Bearer
     if mode in ("jwt", "all") and authorization and authorization.startswith("Bearer "):
         _verify_jwt(authorization[7:])
         return
 
-    # 3. ApiKey + HMAC 签名
     if mode in ("apikey", "all") and x_api_key:
         _verify_apikey(x_api_key, x_signature, x_timestamp)
         return

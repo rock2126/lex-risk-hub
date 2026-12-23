@@ -1,14 +1,3 @@
-"""MT5 监控路由 — /api/v1/monitoring/*
-
-路由列表:
-  GET /api/v1/monitoring/online-users      在线用户 (GetOnlineUsers)
-  GET /api/v1/monitoring/health            服务健康 (HealthCheck)
-  GET /api/v1/monitoring/server-time       服务器时间 (GetServerTime)
-  GET /api/v1/monitoring/server-info       服务器名称和地址 (GetServerInfo)
-  GET /api/v1/monitoring/pool-stats        连接池统计 (GetConnectionPoolStats)
-  GET /api/v1/monitoring/system-metrics    系统指标 (GetSystemMetrics)
-  GET /api/v1/monitoring/subscriber-stats  订阅者统计 (GetSubscriberStats)
-"""
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, Request
@@ -19,10 +8,6 @@ from services.monitoring_service import MonitoringService
 
 router = APIRouter()
 
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 
 class BaseResp(BaseModel):
     ret_code: int
@@ -65,10 +50,6 @@ class SubscriberStatsResp(BaseResp):
     result: Dict[str, Any] = {}
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def _proto_to_dict(msg) -> Dict[str, Any]:
     if msg is None:
         return {}
@@ -80,17 +61,12 @@ def _proto_to_dict(msg) -> Dict[str, Any]:
 
 
 def _svc(req: Request) -> MonitoringService:
-    # 惰性单例，理由同 query.py：服务无请求态，每请求构造纯属浪费
     svc = getattr(req.app.state, "monitoring_service", None)
     if svc is None:
         svc = MonitoringService(req.app.state.pool)
         req.app.state.monitoring_service = svc
     return svc
 
-
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
 
 @router.get("/online-users", response_model=OnlineUsersResp, summary="在线用户 (GetOnlineUsers)")
 async def get_online_users(request: Request, _=Depends(require_auth)):

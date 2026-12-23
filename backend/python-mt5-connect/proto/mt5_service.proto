@@ -4,9 +4,6 @@ package mt5;
 
 option go_package = "decodefx-api/api/mt5-manager;mt5manager";
 
-// ==================== MT5 Manager Service ====================
-// Main service that combines all business services
-// This file imports all split proto files for backward compatibility
 
 import "admin.proto";
 import "trade.proto";
@@ -18,20 +15,8 @@ import "monitoring.proto";
 import "config.proto";
 import "reports.proto";
 
-// Combined service (for backward compatibility)
-// Individual services are defined in their respective proto files:
-// - AdminService (admin.proto)
-// - TradeService (trade.proto)
-// - AsyncTradeService (async_trade.proto)
-// - QueryService (query.proto)
-// - QuotesService (quotes.proto)
-// - NotificationService (notification.proto)
-// - MonitoringService (monitoring.proto)
-// - ConfigService (config.proto)
-// - ReportsService (reports.proto)
 
 service MT5Manager {
-    // === Admin ===
     rpc AddUser (AddUserRequest) returns (AddUserResponse);
     rpc UpdateUser (UpdateUserRequest) returns (UpdateUserResponse);
     rpc GetUser (GetUserRequest) returns (GetUserResponse);
@@ -43,7 +28,6 @@ service MT5Manager {
     rpc CreateOrUpdateSymbol (CreateOrUpdateSymbolRequest) returns (CreateOrUpdateSymbolResponse);
     rpc DeleteSymbol (DeleteSymbolRequest) returns (DeleteSymbolResponse);
 
-    // === Trade ===
     rpc SendOrder (SendOrderRequest) returns (SendOrderResponse);
     rpc UpdateOrder (UpdateOrderRequest) returns (UpdateOrderResponse);
     rpc DeleteOrder (DeleteOrderRequest) returns (DeleteOrderResponse);
@@ -57,14 +41,12 @@ service MT5Manager {
     rpc RequestConfirm (RequestConfirmRequest) returns (RequestConfirmResponse);
     rpc RequestSend (RequestSendRequest) returns (RequestSendResponse);
 
-    // === Async Trade ===
     rpc BatchClosePositions (BatchClosePositionsRequest) returns (BatchClosePositionsResponse);
     rpc BatchSendOrders (BatchSendOrdersRequest) returns (BatchSendOrdersResponse);
     rpc BatchDeleteOrders (BatchDeleteOrdersRequest) returns (BatchDeleteOrdersResponse);
     rpc CopyTrade (CopyTradeRequest) returns (CopyTradeResponse);
     rpc CopyClose (CopyCloseRequest) returns (CopyTradeResponse);
 
-    // === Query ===
     rpc GetAccount (GetAccountRequest) returns (GetAccountResponse);
     rpc GetAllAccounts (GetAllAccountsRequest) returns (GetAllAccountsResponse);
     rpc GetAllOrders (GetAllOrdersRequest) returns (GetAllOrdersResponse);
@@ -76,7 +58,6 @@ service MT5Manager {
     rpc GetRequest (GetRequestRequest) returns (GetRequestResponse);
     rpc TotalRequest (TotalRequestRequest) returns (TotalRequestResponse);
 
-    // === Quotes ===
     rpc GetTicks (GetTicksRequest) returns (GetTicksResponse);
     rpc GetKlines (GetKlinesRequest) returns (GetKlinesResponse);
     rpc GetHistoryKlines (GetHistoryKlinesRequest) returns (GetHistoryKlinesResponse);
@@ -84,7 +65,6 @@ service MT5Manager {
     rpc GetLatestQuotes (GetLatestQuotesRequest) returns (GetLatestQuotesResponse);
     rpc GetTickStat (GetTickStatRequest) returns (GetTickStatResponse);
 
-    // === Notification ===
     rpc StreamEvents (StreamEventsRequest) returns (stream PumpingEvent);
     rpc SubscribeOrderNotifications (SubscribeOrderNotificationsRequest) returns (stream OrderNotification);
     rpc SubscribeDealNotifications (SubscribeDealNotificationsRequest) returns (stream DealNotification);
@@ -93,7 +73,6 @@ service MT5Manager {
     rpc SubscribeConfigNotifications (SubscribeConfigNotificationsRequest) returns (stream ConfigNotification);
     rpc SubscribeQuotes (SubscribeQuotesRequest) returns (stream QuoteNotification);
 
-    // === Monitoring ===
     rpc GetOnlineUsers (GetOnlineUsersRequest) returns (GetOnlineUsersResponse);
     rpc GetSystemMetrics (GetSystemMetricsRequest) returns (GetSystemMetricsResponse);
     rpc GetConnectionPoolStats (GetConnectionPoolStatsRequest) returns (GetConnectionPoolStatsResponse);
@@ -102,7 +81,6 @@ service MT5Manager {
     rpc GetServerTime (GetServerTimeRequest) returns (GetServerTimeResponse);
     rpc GetServerInfo (GetServerInfoRequest) returns (GetServerInfoResponse);
 
-    // === Config ===
     rpc GetServerConfig (GetServerConfigRequest) returns (GetServerConfigResponse);
     rpc UpdateServerConfig (UpdateServerConfigRequest) returns (UpdateServerConfigResponse);
     rpc GetHolidays (GetHolidaysRequest) returns (GetHolidaysResponse);
@@ -112,7 +90,6 @@ service MT5Manager {
     rpc UpdateRoute (UpdateRouteRequest) returns (UpdateRouteResponse);
     rpc GetDataSources (GetDataSourcesRequest) returns (GetDataSourcesResponse);
 
-    // === Reports ===
     rpc GetAccountSummary (GetAccountSummaryRequest) returns (GetAccountSummaryResponse);
     rpc GetCurrencySummary (GetCurrencySummaryRequest) returns (GetCurrencySummaryResponse);
     rpc GetDailyReport (GetDailyReportRequest) returns (GetDailyReportResponse);

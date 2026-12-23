@@ -1,9 +1,6 @@
 {{- if and .Values.backendTrafficPolicy.enabled .Values.backendTrafficPolicy.clusterAllowed -}}
 {{- $fullName := include "python-mt5-connect.fullname" . -}}
-# Envoy Gateway 路由级超时策略。
-# 网关默认 15s 请求超时按总时长掐断请求——gRPC streaming(SubscribeQuotes/
-# Deal 等事件流)和 websocket 会被每 15s 强制断连(2026-08-22 实测,心跳无效),
-# 承载流式方法的服务必须挂长超时。unary 调用不受影响(客户端自带 deadline)。
+# 流式 gRPC 与 WebSocket 需要长超时，心跳无法延长网关的总时限。
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy
 metadata:

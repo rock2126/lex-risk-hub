@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""NotificationService E2E 测试
-
-测试实时通知服务的流式推送功能。
-
-测试内容：
-1. SubscribeOrderNotifications - 订单通知流式推送
-2. SubscribeConfigNotifications - 配置通知流式推送
-3. SubscribeQuotes - 行情通知流式推送 (注意: 服务端已迁移到 QuotesService, 但 gRPC stub 不变)
-4. 客户端断开重连测试
-"""
 
 import os
 import sys
@@ -17,7 +7,6 @@ import time
 import threading
 from typing import Iterator, Optional
 
-# 添加 pb2 路径
 _server_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'server')
 _pb2_dir = os.path.join(_server_dir, 'pb2')
 if _server_dir not in sys.path:
@@ -34,14 +23,6 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
                                        login: int = 1000, 
                                        duration: int = 10,
                                        trigger_order: bool = False):
-    """测试订单通知流式推送
-    
-    Args:
-        stub: gRPC stub
-        login: 用户登录ID
-        duration: 监听持续时间（秒）
-        trigger_order: 是否触发测试订单
-    """
     print("\n" + "="*60)
     print("测试 SubscribeOrderNotifications - 订单通知流")
     print("="*60)
@@ -56,17 +37,16 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
         notification_count = 0
         start_time = time.time()
         
-        # 如果需要触发测试订单
         if trigger_order:
             def trigger_test_order():
-                time.sleep(2)  # 等待订阅建立
+                time.sleep(2)
                 print(f"\n🔨 触发测试订单...")
                 try:
                     order_request = trade_pb2.SendOrderRequest(
                         login=login,
                         symbol="EURUSD",
-                        action=2,  # BUY
-                        order_type=0,  # MARKET
+                        action=2,
+                        order_type=0,
                         volume=0.01
                     )
                     grpc_stub.SendOrder(order_request)
@@ -76,7 +56,6 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
             
             threading.Thread(target=trigger_test_order, daemon=True).start()
         
-        # 订阅通知流
         print(f"\n📥 接收通知 (最多 {duration}s):")
         print("-" * 60)
         
@@ -96,7 +75,6 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
             if hasattr(notification, 'message'):
                 print(f"    消息: {notification.message}")
             
-            # 超时退出
             if elapsed >= duration:
                 print(f"\n⏱️  达到监听时长 {duration}s，停止订阅")
                 break
@@ -125,12 +103,6 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
 
 
 def test_subscribe_config_notifications(grpc_stub: rpc.MT5ManagerStub, duration: int = 10):
-    """测试配置通知流式推送
-    
-    Args:
-        stub: gRPC stub
-        duration: 监听持续时间（秒）
-    """
     print("\n" + "="*60)
     print("测试 SubscribeConfigNotifications - 配置通知流")
     print("="*60)
@@ -162,7 +134,6 @@ def test_subscribe_config_notifications(grpc_stub: rpc.MT5ManagerStub, duration:
             if hasattr(notification, 'message'):
                 print(f"    消息: {notification.message}")
             
-            # 超时退出
             if elapsed >= duration:
                 print(f"\n⏱️  达到监听时长 {duration}s，停止订阅")
                 break
@@ -192,13 +163,6 @@ def test_subscribe_config_notifications(grpc_stub: rpc.MT5ManagerStub, duration:
 def test_subscribe_quotes(grpc_stub: rpc.MT5ManagerStub, 
                          symbols: list = None, 
                          duration: int = 10):
-    """测试行情通知流式推送
-    
-    Args:
-        stub: gRPC stub
-        symbols: 交易品种列表
-        duration: 监听持续时间（秒）
-    """
     print("\n" + "="*60)
     print("测试 SubscribeQuotes - 行情通知流")
     print("="*60)
@@ -227,7 +191,6 @@ def test_subscribe_quotes(grpc_stub: rpc.MT5ManagerStub,
             if hasattr(quote, 'symbol'):
                 quote_by_symbol[quote.symbol] = quote_by_symbol.get(quote.symbol, 0) + 1
                 
-                # 每10条显示一次（避免刷屏）
                 if notification_count % 10 == 1:
                     print(f"\n[{notification_count}] {quote.symbol}:")
                     if hasattr(quote, 'bid'):
@@ -237,7 +200,6 @@ def test_subscribe_quotes(grpc_stub: rpc.MT5ManagerStub,
                     if hasattr(quote, 'timestamp'):
                         print(f"    时间: {quote.timestamp}")
             
-            # 超时退出
             if elapsed >= duration:
                 print(f"\n⏱️  达到监听时长 {duration}s，停止订阅")
                 break
@@ -272,14 +234,6 @@ def test_client_reconnect(grpc_stub: rpc.MT5ManagerStub,
                          grpc_host: str, 
                          grpc_port: int,
                          reconnect_count: int = 2):
-    """测试客户端断开重连
-    
-    Args:
-        grpc_stub: gRPC stub
-        grpc_host: 服务器地址
-        grpc_port: 服务器端口
-        reconnect_count: 重连次数
-    """
     print("\n" + "="*60)
     print("测试客户端断开重连")
     print("="*60)
@@ -289,13 +243,12 @@ def test_client_reconnect(grpc_stub: rpc.MT5ManagerStub,
     print(f"   每次监听: 3s")
     
     success_count = 0
-    LISTEN_TIMEOUT = 3  # 每次监听最多 3 秒
+    LISTEN_TIMEOUT = 3
     
     for i in range(reconnect_count):
         print(f"\n--- 第 {i+1}/{reconnect_count} 次连接 ---")
         
         try:
-            # 创建新通道，设置超时
             channel = grpc.insecure_channel(
                 f"{grpc_host}:{grpc_port}",
                 options=[
@@ -304,7 +257,6 @@ def test_client_reconnect(grpc_stub: rpc.MT5ManagerStub,
             )
             new_stub = rpc.MT5ManagerStub(channel)
             
-            # 订阅行情，设置超时
             request = notification_pb2.SubscribeQuotesRequest(symbols=["EURUSD"])
             
             notification_count = 0
@@ -312,17 +264,14 @@ def test_client_reconnect(grpc_stub: rpc.MT5ManagerStub,
             
             print(f"订阅行情流...")
             
-            # 使用 timeout 参数防止无限阻塞
             try:
                 for quote in new_stub.SubscribeQuotes(request, timeout=LISTEN_TIMEOUT + 5):
                     notification_count += 1
                     
-                    # 接收 LISTEN_TIMEOUT 秒后断开
                     if time.time() - start_time >= LISTEN_TIMEOUT:
                         print(f"主动断开连接 (接收了 {notification_count} 条行情)")
                         break
                     
-                    # 最多接收 10 条就断开
                     if notification_count >= 10:
                         print(f"已接收 {notification_count} 条行情，断开连接")
                         break
@@ -339,10 +288,8 @@ def test_client_reconnect(grpc_stub: rpc.MT5ManagerStub,
                 print(f"第 {i+1} 次连接成功")
             else:
                 print(f"第 {i+1} 次连接未接收到数据 (可能无行情推送)")
-                # 无数据也算成功 - 可能是服务端暂时没有行情
                 success_count += 1
             
-            # 等待一下再重连
             if i < reconnect_count - 1:
                 print(f"等待 1s 后重连...")
                 time.sleep(1)
@@ -365,7 +312,6 @@ def test_client_reconnect(grpc_stub: rpc.MT5ManagerStub,
 
 
 def main():
-    """主测试函数"""
     host = os.environ.get("MT5_HOST", "127.0.0.1")
     port = os.environ.get("MT5_PORT", "9001")
     
@@ -374,7 +320,6 @@ def main():
     print(f"连接: {host}:{port}")
     print("="*60)
     
-    # 创建 gRPC 通道
     channel = grpc.insecure_channel(f"{host}:{port}")
     stub = rpc.MT5ManagerStub(channel)
     
@@ -384,28 +329,23 @@ def main():
         print("\n💡 提示: 流式推送测试需要实际事件触发才能看到通知")
         print("   如果没有接收到通知，属于正常情况（环境中无事件）")
         
-        # 测试1: 订单通知流
         results['order_notifications'] = test_subscribe_order_notifications(
             stub, 
             duration=10,
-            trigger_order=False  # 设置为 True 可触发测试订单
+            trigger_order=False
         )
         
-        # 测试2: 配置通知流
         results['config_notifications'] = test_subscribe_config_notifications(stub, duration=10)
         
-        # 测试3: 行情通知流
         results['quote_notifications'] = test_subscribe_quotes(
             stub, 
             symbols=["EURUSD", "GBPUSD", "USDJPY"],
             duration=10
         )
         
-        # 测试4: 客户端断开重连
-        channel.close()  # 先关闭当前通道
+        channel.close()
         results['reconnect'] = test_client_reconnect(host, port, reconnect_count=3)
         
-        # 总结
         print("\n" + "="*60)
         print("测试总结")
         print("="*60)

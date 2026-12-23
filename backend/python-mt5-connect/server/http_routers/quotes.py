@@ -1,13 +1,3 @@
-"""MT5 行情路由 — /api/v1/quotes/*
-
-路由列表:
-  GET /api/v1/quotes/klines             K线数据 (GetKlines)
-  GET /api/v1/quotes/klines/history     历史K线 (GetHistoryKlines)
-  GET /api/v1/quotes/ticks              Tick数据 (GetTicks)
-  GET /api/v1/quotes/latest             最新报价 (GetLatestQuote)
-  GET /api/v1/quotes/latest-batch       批量最新报价 (GetLatestQuotes)
-  GET /api/v1/quotes/tick-stat          Tick 统计 (GetTickStat)
-"""
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -18,10 +8,6 @@ from services.quotes_service import QuotesService
 
 router = APIRouter()
 
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 
 class BaseResp(BaseModel):
     ret_code: int
@@ -62,10 +48,6 @@ class TickStatResp(BaseResp):
     result: Optional[Dict[str, Any]] = None
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def _proto_to_dict(msg) -> Dict[str, Any]:
     if msg is None:
         return {}
@@ -80,10 +62,6 @@ def _svc(req: Request) -> QuotesService:
     return req.app.state.quotes_service
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
 @router.get("/klines", response_model=KlinesResp, summary="K线数据 (GetKlines)")
 async def get_klines(
     request: Request,
@@ -94,7 +72,6 @@ async def get_klines(
     _=Depends(require_auth),
 ):
     r = _svc(request).GetKlines(_R(symbol=symbol, interval=interval, from_timestamp=from_timestamp, to_timestamp=0, limit=limit), _Ctx())
-    # GetKlinesResponse 的 K 线列表在 result.klines
     result = getattr(r, "result", None)
     bars = [_proto_to_dict(b) for b in getattr(result, "klines", [])] if result is not None else []
     return KlinesResp(
@@ -115,7 +92,6 @@ async def get_history_klines(
     r = _svc(request).GetHistoryKlines(
         _R(symbol=symbol, interval=interval, from_timestamp=from_timestamp, to_timestamp=to_timestamp), _Ctx()
     )
-    # GetHistoryKlinesResponse 的 K 线列表在 result.klines
     result = getattr(r, "result", None)
     bars = [_proto_to_dict(b) for b in getattr(result, "klines", [])] if result is not None else []
     return KlinesResp(
@@ -134,7 +110,6 @@ async def get_ticks(
     _=Depends(require_auth),
 ):
     r = _svc(request).GetTicks(_R(symbol=symbol, from_timestamp=from_timestamp, to_timestamp=to_timestamp, limit=limit), _Ctx())
-    # GetTicksResponse 没有顶层 ticks 字段，tick 列表在 result.data 中
     result = getattr(r, "result", None)
     ticks = [_proto_to_dict(t) for t in getattr(result, "data", [])] if result is not None else []
     return TicksResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, symbol=symbol, ticks=ticks)
@@ -159,7 +134,6 @@ async def get_latest_quotes(
 ):
     symbol_list = [s.strip() for s in symbols.split(",") if s.strip()]
     r = _svc(request).GetLatestQuotes(_R(symbols=symbol_list), _Ctx())
-    # GetLatestQuotesResponse 的行情列表在顶层 quotes 字段
     data = [_proto_to_dict(q) for q in getattr(r, "quotes", [])]
     return QuotesResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 

@@ -6,8 +6,6 @@ option go_package = ".;pb";
 
 import "common.proto";
 
-// ==================== Quotes Service ====================
-// Market data and quotes
 
 service QuotesService {
     rpc GetTicks (GetTicksRequest) returns (GetTicksResponse);
@@ -18,7 +16,6 @@ service QuotesService {
     rpc GetTickStat (GetTickStatRequest) returns (GetTickStatResponse);
 }
 
-// ==================== Tick Data ====================
 
 message GetTicksRequest {
     string symbol = 1;
@@ -38,11 +35,10 @@ message GetTicksResponse {
     }
 }
 
-// ==================== K-line Data ====================
 
 message GetKlinesRequest {
     string symbol = 1;
-    string interval = 2; // "1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M"
+    string interval = 2;
     int64 from_timestamp = 3;
     int64 to_timestamp = 4;
     int32 limit = 5;
@@ -66,13 +62,12 @@ message GetKlinesResponse {
     }
 }
 
-// ==================== History K-line Data (from MT5 ChartRequest) ====================
 
 message GetHistoryKlinesRequest {
-    string symbol = 1; // 交易品种
-    int64 from_timestamp = 2; // 开始时间戳（秒）
-    int64 to_timestamp = 3; // 结束时间戳（秒）
-    string interval = 4; // K线周期: "1m", "5m", "15m", "30m", "1h", "4h", "1d"
+    string symbol = 1;
+    int64 from_timestamp = 2;
+    int64 to_timestamp = 3;
+    string interval = 4;
 }
 
 message GetHistoryKlinesResponse {
@@ -84,18 +79,17 @@ message GetHistoryKlinesResponse {
         repeated Kline klines = 1;
     }
     message Kline {
-        int64 time = 1; // K线开始时间戳（秒）
+        int64 time = 1;
         double open = 2;
         double high = 3;
         double low = 4;
         double close = 5;
         int64 volume = 6;
-        int64 tick_volume = 7; // Tick成交量
-        int32 spread = 8; // 点差
+        int64 tick_volume = 7;
+        int32 spread = 8;
     }
 }
 
-// ==================== Latest Quote ====================
 
 message GetLatestQuoteRequest {
     string symbol = 1;
@@ -108,7 +102,6 @@ message GetLatestQuoteResponse {
     Quote result = 4;
 }
 
-// ==================== Tick Statistics (Daily OHLC) ====================
 
 message GetTickStatRequest {
     string symbol = 1;
@@ -121,15 +114,14 @@ message GetTickStatResponse {
     MTTickStat result = 4;
 }
 
-// ==================== Batch Latest Quotes ====================
 
 message GetLatestQuotesRequest {
-    repeated string symbols = 1; // 品种列表
+    repeated string symbols = 1;
 }
 
 message GetLatestQuotesResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
-    repeated Quote quotes = 4; // 最新行情列表
+    repeated Quote quotes = 4;
 }

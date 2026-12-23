@@ -1,6 +1,3 @@
-# mt5-quotes-kline - 行情K线服务
-# pumping 模式，1连接
-
 replicaCount: 2
 
 grpcRoute:
@@ -37,14 +34,8 @@ environments:
   value: "true"
 - name: MT5_PUMPING_MODE
   value: "symbols"
-# 纯 tick 队列刻意浅：旧 tick 无价值，RingQueue 满时丢最旧，
-# 1024 ≈ 88 品种极端速率下 ~0.6s 的最大陈旧度（notice 的交易事件队列保持 10000 勿改）
 - name: MT5_PUMPING_QUEUE_SIZE
   value: "1024"
-# MT5_WATCH_SYMBOLS 继承自 develop.yaml / main.yaml 的共享配置，这里不重复声明
-# （曾经重复声明过同一个值，导致 helm 全新 install 时 k8s server-side apply
-#   因 env 列表里 MT5_WATCH_SYMBOLS 键重复而报错，增量 upgrade 不会触发这个校验，
-#   所以 develop/main 长期没暴露这个问题）
 - name: REDIS_CACHE_ENABLED
   value: "true"
 - name: REDIS_QUOTE_TTL
@@ -54,7 +45,6 @@ environments:
 - name: MT5_METHODS_SUBSET
   value: "GetKlines,GetHistoryKlines,GetTicks,GetLatestQuote,GetLatestQuotes,GetTickStat,SubscribeQuotes"
 
-# 流式方法(SubscribeQuotes/事件流/ws)会被网关默认 15s 请求超时掐断, 挂长超时策略
 backendTrafficPolicy:
   enabled: true
   targetHTTPRoute: true

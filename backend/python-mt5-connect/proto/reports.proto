@@ -4,8 +4,6 @@ package mt5;
 
 option go_package = ".;pb";
 
-// ==================== Reports Service ====================
-// Reporting and analytics
 
 service ReportsService {
     rpc GetAccountSummary (GetAccountSummaryRequest) returns (GetAccountSummaryResponse);
@@ -16,11 +14,9 @@ service ReportsService {
     rpc UpdateSpread (UpdateSpreadRequest) returns (UpdateSpreadResponse);
     rpc GetJournalLogs (GetJournalLogsRequest) returns (GetJournalLogsResponse);
     
-    // Market summary (replaces Brokeree /summary API)
     rpc GetMarketSummary (GetMarketSummaryRequest) returns (GetMarketSummaryResponse);
 }
 
-// ==================== Account Summary ====================
 
 message GetAccountSummaryRequest {
     string group = 1;
@@ -37,10 +33,11 @@ message GetAccountSummaryResponse {
         double total_equity = 3;
         double total_profit = 4;
         int64 active_positions = 5;
+        double total_margin = 6;
+        double total_free_margin = 7;
     }
 }
 
-// ==================== Currency Summary ====================
 
 message GetCurrencySummaryRequest {
 }
@@ -60,7 +57,6 @@ message GetCurrencySummaryResponse {
     }
 }
 
-// ==================== Daily Report ====================
 
 message GetDailyReportRequest {
     int64 date = 1;
@@ -79,17 +75,18 @@ message GetDailyReportResponse {
         double total_profit = 4;
         int64 total_orders = 5;
         int64 total_deals = 6;
+        int64 new_accounts = 7;
+        double total_volume = 8;
     }
 }
 
-// ==================== Generate Report ====================
 
 message GenerateReportRequest {
-    string report_type = 1; // "equity", "trades", "positions", etc.
+    string report_type = 1;
     int64 from = 2;
     int64 to = 3;
     string group = 4;
-    string format = 5; // "json", "csv"
+    string format = 5;
 }
 
 message GenerateReportResponse {
@@ -103,7 +100,6 @@ message GenerateReportResponse {
     }
 }
 
-// ==================== Spread Config ====================
 
 message GetSpreadConfigRequest {
     string symbol = 1;
@@ -136,12 +132,11 @@ message UpdateSpreadResponse {
     int64 time_now = 3;
 }
 
-// ==================== Journal Logs ====================
 
 message GetJournalLogsRequest {
     int64 from = 1;
     int64 to = 2;
-    string level = 3; // "info", "warning", "error"
+    string level = 3;
     int32 limit = 4;
 }
 
@@ -161,8 +156,6 @@ message GetJournalLogsResponse {
     }
 }
 
-// ==================== Service-Compatible Types ====================
-// CommonResponse is defined in common.proto
 
 message AccountSummary {
     double total_balance = 1;
@@ -245,11 +238,9 @@ message JournalLogsResponse {
     repeated JournalLog logs = 4;
 }
 
-// ==================== Market Summary ====================
-// Replaces Brokeree /summary API - provides per-symbol position statistics
 
 message GetMarketSummaryRequest {
-    string symbol = 1; // Optional: filter by symbol, empty = all symbols
+    string symbol = 1;
 }
 
 message GetMarketSummaryResponse {
@@ -265,14 +256,14 @@ message GetMarketSummaryResponse {
 message SymbolSummary {
     string symbol = 1;
     int32 digits = 2;
-    int32 position_clients = 3; // Number of clients with positions
-    double volume_buy_clients = 4; // Total buy volume
-    double volume_sell_clients = 5; // Total sell volume
-    double volume_net = 6; // Net volume (buy - sell)
-    double price_buy_clients = 7; // Average buy price
-    double price_sell_clients = 8; // Average sell price
-    double profit_clients = 9; // Total profit
-    double profit_full_clients = 10; // Total profit including swap
-    double profit_uncovered = 11; // Uncovered profit
-    double profit_uncovered_full = 12; // Uncovered profit including swap
+    int32 position_clients = 3;
+    double volume_buy_clients = 4;
+    double volume_sell_clients = 5;
+    double volume_net = 6;
+    double price_buy_clients = 7;
+    double price_sell_clients = 8;
+    double profit_clients = 9;
+    double profit_full_clients = 10;
+    double profit_uncovered = 11;
+    double profit_uncovered_full = 12;
 }

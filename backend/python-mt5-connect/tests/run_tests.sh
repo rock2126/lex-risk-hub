@@ -1,41 +1,16 @@
 #!/bin/bash
-# MT5 Manager 测试运行脚本
-# 
-# 使用方法:
-#   ./run_tests.sh [test_type] [options]
-#
-# 测试类型:
-#   unit        - 运行单元测试
-#   integration - 运行集成测试 (需要 Redis)
-#   fuzz        - 运行模糊测试
-#   e2e         - 运行端到端测试 (需要 gRPC 服务)
-#   stress      - 运行压力测试 (需要 gRPC 服务)
-#   all         - 运行所有测试 (除了 stress)
-#   coverage    - 运行单元测试并生成覆盖率报告
-#
-# 环境变量:
-#   MT5_HOST    - gRPC 服务地址 (默认: 127.0.0.1)
-#   MT5_PORT    - gRPC 服务端口 (默认: 9001)
-#
-# 示例:
-#   ./run_tests.sh unit
-#   ./run_tests.sh e2e
-#   ./run_tests.sh stress
-#   MT5_HOST=localhost ./run_tests.sh e2e
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# 颜色定义
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
-# 打印带颜色的消息
 print_info() {
     echo -e "${BLUE}[INFO]${NC} $1"
 }
@@ -52,27 +27,23 @@ print_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
 
-# 检查 Python 环境
 check_python() {
     if ! command -v python3 &> /dev/null; then
         print_error "Python3 not found!"
         exit 1
     fi
     
-    # 检查虚拟环境
     if [ -z "$VIRTUAL_ENV" ]; then
         print_warning "Virtual environment not activated. Consider activating venv."
     fi
 }
 
-# 安装测试依赖
 install_deps() {
     print_info "Installing test dependencies..."
     pip install -r requirements-test.txt -q
     print_success "Dependencies installed"
 }
 
-# 运行单元测试
 run_unit_tests() {
     print_info "Running unit tests..."
     uv run pytest unit/ \
@@ -84,11 +55,9 @@ run_unit_tests() {
     print_success "Unit tests completed"
 }
 
-# 运行集成测试
 run_integration_tests() {
     print_info "Running integration tests..."
     
-    # 检查 Redis
     if ! nc -z localhost 6379 2>/dev/null; then
         print_warning "Redis is not available. Some tests will be skipped."
     fi
@@ -102,7 +71,6 @@ run_integration_tests() {
     print_success "Integration tests completed"
 }
 
-# 运行模糊测试
 run_fuzz_tests() {
     print_info "Running fuzz tests..."
     uv run pytest fuzz/ \
@@ -114,11 +82,9 @@ run_fuzz_tests() {
     print_success "Fuzz tests completed"
 }
 
-# 运行端到端测试
 run_e2e_tests() {
     print_info "Running E2E tests..."
     
-    # 默认使用远程服务器
     MT5_HOST="${MT5_HOST:-127.0.0.1}"
     MT5_PORT="${MT5_PORT:-9001}"
     
@@ -132,11 +98,9 @@ run_e2e_tests() {
     print_success "E2E tests completed"
 }
 
-# 运行压力测试
 run_stress_tests() {
     print_info "Running stress tests..."
     
-    # 默认使用远程服务器
     MT5_HOST="${MT5_HOST:-127.0.0.1}"
     MT5_PORT="${MT5_PORT:-9001}"
     
@@ -150,7 +114,6 @@ run_stress_tests() {
     print_success "Stress tests completed"
 }
 
-# 运行 Locust 压力测试 (完整版 - 所有API)
 run_locust() {
     print_info "Starting Locust load test (full)..."
     
@@ -160,7 +123,6 @@ run_locust() {
     SPAWN_RATE="${SPAWN_RATE:-10}"
     RUN_TIME="${RUN_TIME:-3m}"
     
-    # 无头模式
     if [ "$1" == "--headless" ] || [ "$1" == "-h" ]; then
         shift
         USERS="${1:-$USERS}"
@@ -177,14 +139,12 @@ run_locust() {
             --headless \
             --csv="tests/reports/locust_full_$(date +%Y%m%d_%H%M%S)"
     else
-        # Web UI 模式
         print_info "Open http://localhost:8089 in your browser"
         print_info "Connecting to $MT5_HOST:$MT5_PORT"
         cd "$SCRIPT_DIR/.." && uv run locust -f tests/stress/locustfile.py --host="$MT5_HOST:$MT5_PORT"
     fi
 }
 
-# 运行简化版 Locust 压力测试 (基础API，用于快速验证)
 run_locust_simple() {
     print_info "Starting Locust load test (simple)..."
     
@@ -194,7 +154,6 @@ run_locust_simple() {
     SPAWN_RATE="${SPAWN_RATE:-10}"
     RUN_TIME="${RUN_TIME:-3m}"
     
-    # 无头模式
     if [ "$1" == "--headless" ] || [ "$1" == "-h" ]; then
         shift
         USERS="${1:-$USERS}"
@@ -211,14 +170,12 @@ run_locust_simple() {
             --headless \
             --csv="tests/reports/locust_simple_$(date +%Y%m%d_%H%M%S)"
     else
-        # Web UI 模式
         print_info "Open http://localhost:8089 in your browser"
         print_info "Connecting to $MT5_HOST:$MT5_PORT"
         cd "$SCRIPT_DIR/.." && uv run locust -f tests/stress/simple_locustfile.py --host="$MT5_HOST:$MT5_PORT"
     fi
 }
 
-# 运行覆盖率测试
 run_coverage() {
     print_info "Running tests with coverage..."
     
@@ -234,7 +191,6 @@ run_coverage() {
     print_success "Coverage report generated in reports/coverage_html/"
 }
 
-# 运行所有测试 (除了 stress)
 run_all_tests() {
     print_info "Running all tests..."
     
@@ -246,7 +202,6 @@ run_all_tests() {
     print_success "All tests completed"
 }
 
-# 生成 HTML 测试报告
 generate_html_report() {
     print_info "Running tests with HTML report..."
     
@@ -260,7 +215,6 @@ generate_html_report() {
     print_success "HTML report generated in reports/test_report.html"
 }
 
-# 主函数
 main() {
     check_python
     

@@ -306,6 +306,8 @@ make run-wine
 curl -fsS http://127.0.0.1:18183/health
 ```
 
+Wine 启动脚本默认启用 `MT5_POOL_SYNC_SYMBOLS=1`，查询连接首次登录时同步品种目录。快照优先使用 SDK 同步的目录，目录为空时回退到远程查询。
+
 若本机已通过后台任务启动此服务，先停止该任务再使用前台命令，避免端口和 Manager 连接重复占用。
 
 ### 本地开发（Windows 或 Wine 环境）
