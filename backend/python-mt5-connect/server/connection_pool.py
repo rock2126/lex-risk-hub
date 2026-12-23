@@ -283,14 +283,15 @@ class MT5ConnectionPool:
         return conn
     
     def _initialize_pool(self):
-        logger.info("Initializing connection pool with %d connections...", 
-                    self.min_connections)
-        
+        requested = int(os.getenv("MT5_POOL_WARM_CONNECTIONS", str(self.min_connections)))
+        target = max(self.min_connections, min(requested, self.max_connections))
+        logger.info("Initializing connection pool with %d connections", target)
+
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
-        parallelism = max(1, min(self.min_connections, int(os.getenv("MT5_POOL_STARTUP_PARALLELISM", "4"))))
+        parallelism = max(1, min(target, int(os.getenv("MT5_POOL_STARTUP_PARALLELISM", "4"))))
         with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="mt5-init") as executor:
-            futures = [executor.submit(self._create_connection) for _ in range(self.min_connections)]
+            futures = [executor.submit(self._create_connection) for _ in range(target)]
             for future in as_completed(futures):
                 try:
                     conn = future.result()
@@ -301,7 +302,7 @@ class MT5ConnectionPool:
                     self._all_connections.append(conn)
                     self._connection_count += 1
                 self._pool.put(conn)
-                logger.info("Created initial connection %d/%d", self._connection_count, self.min_connections)
+                logger.info("Created initial connection %d/%d", self._connection_count, target)
 
         self._update_metrics()
         
@@ -313,7 +314,7 @@ class MT5ConnectionPool:
         else:
             logger.info(
                 "Connection pool initialized with %d/%d connections", 
-                self._connection_count, self.min_connections
+                self._connection_count, target
             )
     
     def _start_health_check(self):

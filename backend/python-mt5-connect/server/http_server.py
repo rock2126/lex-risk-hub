@@ -130,7 +130,7 @@ def create_app(
         app.include_router(_enabled_routes(router, enabled), prefix=f"/api/v1/{prefix}", tags=[tag])
 
     @app.get("/health", tags=["System"], summary="健康检查")
-    def health():
+    async def health():
         return {"status": "ok", "service": "python-mt5-connect"}
 
     return app

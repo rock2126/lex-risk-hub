@@ -67,6 +67,7 @@ admin_service = None
 _grpc_server = None
 _http_server = None
 _manager_pool = None
+_reconciler = None
 _redis_cache = None
 _pumping_manager = None
 _mq_manager = None
@@ -107,6 +108,8 @@ def _shutdown_handler(signum, frame):
         except Exception as e:
             logger.warning("Failed to close MQ manager: %s", e)
     
+    if _reconciler:
+        _reconciler.shutdown()
     if _manager_pool:
         _manager_pool.shutdown()
     
@@ -121,7 +124,7 @@ def _shutdown_handler(signum, frame):
 
 
 def serve():
-    global _grpc_server, _http_server, _services, _manager_pool, _redis_cache, _pumping_manager, _telemetry, _notifier, _mq_manager, admin_service
+    global _reconciler, _grpc_server, _http_server, _services, _manager_pool, _redis_cache, _pumping_manager, _telemetry, _notifier, _mq_manager, admin_service
     
     
     configure_trace_logging()
@@ -150,6 +153,12 @@ def serve():
         pool_name="manager",
         api_type="manager",
     )
+
+    if os.getenv("MT5_JOURNAL_URL"):
+        from execution_journal import configured_journal
+        from reconciliation import Reconciler
+        _reconciler = Reconciler(_manager_pool,configured_journal())
+        _reconciler.thread.start()
 
     if pumping_enabled:
         try:

@@ -4,7 +4,7 @@ import logging
 import time
 
 import MT5Manager as mt5
-from dealer import DealerSink, DONE, PLACED
+from dealer import DealerSink, PLACED
 from mt5_utils import get_mt5_error_code, lots_to_volume
 
 log = logging.getLogger(__name__)
@@ -101,11 +101,13 @@ def close_evidence(api, answers):
 def execute_batch(api, commands, wait_seconds=12):
     if not 0 < len(commands) <= MAX_BATCH:
         raise ValueError("Dealer batch outside permitted window")
+    reading = time.perf_counter()
     modifying = {c["ticket"] for c in commands if c["op"] == "UpdateOrder"}
     removing = {c["ticket"] for c in commands if c["op"] == "DeleteOrder"}
     closing = {c["ticket"] for c in commands if c["op"] == "ClosePosition"}
     orders = _index(api, "OrderRequestByTickets", modifying | removing, "Order")
     positions = _index(api, "PositionRequestByTickets", closing | (modifying - orders.keys()), "Position")
+    dispatching = time.perf_counter()
     results = [None] * len(commands)
     pending = []
     for i, cmd in enumerate(commands):
@@ -129,6 +131,7 @@ def execute_batch(api, commands, wait_seconds=12):
         else:
             results[i] = dict(code=get_mt5_error_code(mt5.LastError()) or 2, message="DealerSend failed", unknown=True)
 
+    sent_at = time.perf_counter()
     for i, sink, request, start in pending:
         answer = sink.wait(max(0.0, start + wait_seconds - time.perf_counter()))
         if answer is None:
@@ -153,7 +156,16 @@ def execute_batch(api, commands, wait_seconds=12):
             native_code=answer.retcode,
             dealer_ms=(sink.received_at - start) * 1000,
         )
+    confirmed = time.perf_counter()
     close_evidence(
         api, [row for cmd, row in zip(commands, results) if cmd["op"] == "ClosePosition" and not row["code"]]
     )
+    finished = time.perf_counter()
+    for row in results:
+        row.update(
+            lookup_ms=(dispatching - reading) * 1000,
+            send_ms=(sent_at - dispatching) * 1000,
+            wait_ms=(confirmed - sent_at) * 1000,
+            settle_ms=(finished - confirmed) * 1000,
+        )
     return results

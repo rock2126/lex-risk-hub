@@ -103,6 +103,12 @@ class TradeDispatcher:
         self.delay = float(os.getenv("MT5_COALESCE_MS", "8")) / 1000
         if not 0 <= self.delay <= 0.1:
             raise ValueError("MT5_COALESCE_MS must be in [0,100]")
+        self.burst_idle = float(os.getenv("MT5_BURST_IDLE_MS","0")) / 1000
+        if not 0 <= self.burst_idle <= 0.1:
+            raise ValueError("MT5_BURST_IDLE_MS must be in [0,100]")
+        self.window = int(os.getenv("MT5_DEALER_WINDOW", str(MAX_BATCH)))
+        if not 1 <= self.window <= MAX_BATCH:
+            raise ValueError(f"MT5_DEALER_WINDOW must be within 1..{MAX_BATCH}")
         self._lock = threading.Lock()
         self._stopping = False
         self._queues = [queue.Queue(maxsize=256) for _ in range(lanes)]
@@ -130,14 +136,17 @@ class TradeDispatcher:
         return future
 
     def _run(self, q):
+        carry = None
         while True:
-            item = q.get()
+            item = carry if carry is not None else q.get()
+            carry = None
             if item is None:
                 return
             batch = [item]
-            end = time.monotonic() + self.delay
+            logins = {item.command["login"]}
+            end = item.created + self.delay
             stopping = False
-            while len(batch) < MAX_BATCH:
+            while len(batch) < self.window:
                 try:
                     next_item = q.get(timeout=max(0, end - time.monotonic()))
                 except queue.Empty:
@@ -145,7 +154,14 @@ class TradeDispatcher:
                 if next_item is None:
                     stopping = True
                     break
+                login = next_item.command["login"]
+                if login in logins:
+                    carry = next_item
+                    break
+                logins.add(login)
                 batch.append(next_item)
+                if self.burst_idle:
+                    end = min(item.created + 0.4, max(end, next_item.created + self.burst_idle))
             ready = []
             for job in batch:
                 if not job.future.set_running_or_notify_cancel():
@@ -166,6 +182,7 @@ class TradeDispatcher:
                 return
 
     def _execute(self, items):
+        entered = time.monotonic()
         records = self.journal.reserve([(job.key, job.command) for job in items])
         batch = []
         for job, old in zip(items, records, strict=True):
@@ -179,8 +196,11 @@ class TradeDispatcher:
                 job.future.set_result(old["result"])
         if not batch:
             return
+        reserved = time.monotonic()
         with self.pool.get_connection(timeout=5) as conn:
+            acquired = time.monotonic()
             rows = conn.api.dealer_batch([job.command for job in batch], _timeout=30)
+        returned = time.monotonic()
         done = []
         pairs = list(zip(batch, rows, strict=True))
         for job, response in pairs:
@@ -194,6 +214,23 @@ class TradeDispatcher:
                 self.journal.resolve(done)
         except Exception:
             logger.exception("Journal completion deferred; preserve the actual dealer result")
+        completed = time.monotonic()
+        timing = vars(rows[0])
+        logger.info(
+            "TRADE_BATCH op=%s size=%s queue_ms=%.2f claim_ms=%.2f acquire_ms=%.2f sdk_ms=%.2f "
+            "lookup_ms=%.2f submit_ms=%.2f callback_wait_ms=%.2f evidence_ms=%.2f receipt_ms=%.2f",
+            batch[0].command["op"],
+            len(batch),
+            (entered - batch[0].created) * 1000,
+            (reserved - entered) * 1000,
+            (acquired - reserved) * 1000,
+            (returned - acquired) * 1000,
+            timing.get("lookup_ms", 0),
+            timing.get("send_ms", 0),
+            timing.get("wait_ms", 0),
+            timing.get("settle_ms", 0),
+            (completed - returned) * 1000,
+        )
         for job, response in pairs:
             self.invalidate(job.command["login"])
             job.future.set_result(vars(response))
