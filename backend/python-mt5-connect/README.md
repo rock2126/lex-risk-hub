@@ -89,10 +89,11 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 
 | 模式 | 说明 | 包含方法 |
 |------|------|----------|
-| `all` | 全部服务 (默认) | Trade + Query + Admin + Async + Notification + Quotes + Monitoring + Config + Reports |
-| `trade` | 交易服务 | SendOrder, ClosePosition, Deposit, Withdraw... |
+| `all` | 全部服务 (默认) | Trade + Balance + Query + Admin + Async + Notification + Quotes + Monitoring + Config + Reports |
+| `trade` | 交易服务 | SendOrder, ClosePosition, UpdateOrder, DeleteOrder 等 |
+| `balance` | 资金服务 | Deposit, Withdraw, CreditDeposit, CreditWithdraw |
 | `query` | 查询服务 | GetUser, GetAccount, GetSymbol... |
-| `admin` | 管理服务 | AddUser, UpdateUser, DeleteUser... |
+| `admin` | 管理服务 | AddUser, UpdateUser, CreateOrUpdateSymbol, DeleteSymbol 等 |
 | `async` | 异步交易 | BatchClosePositions, CopyTrade... |
 | `notification` | 通知推送 | SubscribeOrderNotifications, SubscribeConfigNotifications... |
 | `quotes` | 行情服务 | GetKlines, GetLatestQuote, SubscribeQuotes... |
@@ -100,7 +101,20 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 | `config` | 配置服务 | GetServerConfig, GetHolidays, GetRoutes... |
 | `reports` | 报表服务 | GetAccountSummary, GetDailyReport, GetJournalLogs... |
 
-同一模式可通过 `MT5_METHODS_SUBSET`（逗号分隔白名单）进一步裁剪成不同部署——如 `balance` 服务复用 `trade` 模式只保留 Deposit/Withdraw/CreditDeposit/CreditWithdraw，`cache` 与 `common` 同为 `query` 模式但各管一部分方法。
+完整服务入口 `server/server.py` 共用一组服务实例。通过 `MT5_METHODS_SUBSET` 指定逗号分隔的方法名，同时限制 HTTP、WebSocket 和 gRPC。比如仅启用 `balance` 模式并设置 `MT5_METHODS_SUBSET=Deposit` 时，HTTP 只提供入金业务接口、文档和健康检查。使用子集且需要 HTTP 风控快照时，须在 `query` 或 `all` 模式中包含 `GetSourceSnapshot`。独立只读入口见 [RISK_READER.md](RISK_READER.md)。
+
+### 交易结果与资金请求
+
+- [dealer.py](server/dealer.py) 在 SDK 回调中立即复制 `ResultRetcode`、`ResultOrder`、`ResultDeal`、`ResultPrice` 和 `ResultVolumeExt`。等待发生在发送方。一个请求独占一个回调对象。
+- 挂单的 `10008` 表示已放置。市价交易出现该码时需继续核对成交。`10009` 表示请求已完成，`10010` 表示部分执行。遇到超时、部分执行或通信中断，先查询订单、成交和持仓，不得整笔重发。批量请求还需逐项检查 `results[].success` 和 `error`。
+- [资金服务](server/services/balance_service.py) 把 `comment` 的首段（首个普通空格之前的字符串）作为业务键，最长 31 个 UTF-16 单元。独立操作使用不同业务键。相同账户、操作类别、方向及业务键出现不同金额时拒绝执行。空备注不提供查重保护。
+- 同一进程内，HTTP 和 gRPC 共享账户互斥及短期回执。历史查询覆盖最近 600 秒并预留 60 秒时钟偏差。跨副本并发、进程重启或超出时间窗口仍需上游持久化唯一业务键和对账。资金成功但启用交易权限失败时，应单独核对权限，避免重复入金。
+
+### 本地质量检查
+
+在本目录准备好安装了测试依赖的 `.venv` 后执行 `make check`。它检查依赖锁文件、手写服务代码的指定 Ruff 规则和单元测试。单测使用模拟 SDK，不会写入 MT5。真实测试脚本可能修改账户、权限、订单和资金，仅在获授权的专用 Demo 环境使用。
+
+参考 [MetaQuotes MT5Manager 5.0.6231](https://pypi.org/project/mt5manager/5.0.6231/) 和 [交易服务器返回码](https://www.mql5.com/en/docs/constants/errorswarnings/enum_trade_return_codes)。Manager API 的详细契约见 MetaQuotes SDK 帮助中的 `IMTManagerAPI::DealerSend`、`IMTDealerSink::OnDealerAnswer`、`IMTDealerSink::OnDealerResult`、`IMTManagerAPI::DealerBalance`。
 
 服务器身份查询：gRPC `GetServerInfo` / HTTP `GET /api/v1/monitoring/server-info`。复用同一个 Manager 连接的 `NetworkServer()` 和 `NetworkAddress()`，返回 `server_name` 与 `server_address`，不依赖 AdminAPI。空白值在 HTTP 返回 `null`、在 Protobuf 中不设置字段；每次查询重新读取，调用失败或超时返回错误，不用配置名称或地址代替 SDK 结果。名称和连接地址不是全局唯一、永久不变的服务器 ID。
 
@@ -147,7 +161,7 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 
 ```yaml
 USE_CONNECTION_POOL: "true"
-MT5_POOL_MIN_CONNECTIONS: "5"   # 最小连接数
+MT5_POOL_MIN_CONNECTIONS: "10"   # 最小连接数
 MT5_POOL_MAX_CONNECTIONS: "20"  # 最大连接数
 ```
 
@@ -401,7 +415,7 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
 | `USE_CONNECTION_POOL` | 启用连接池 | `true` |
-| `MT5_POOL_MIN_CONNECTIONS` | 最小连接数 | `5` |
+| `MT5_POOL_MIN_CONNECTIONS` | 最小连接数 | `10` |
 | `MT5_POOL_MAX_CONNECTIONS` | 最大连接数 | `20` |
 | `MT5_POOL_ACQUIRE_TIMEOUT` | 获取超时(秒) | `30` |
 | `MT5_POOL_MAX_LIFETIME` | 连接最大生命周期(秒) | `1800` |

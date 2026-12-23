@@ -25,16 +25,20 @@ class BatchClosePositionsResponse(_message.Message):
         results: _containers.RepeatedCompositeFieldContainer[BatchClosePositionsResponse.CloseResult]
         def __init__(self, results: _Optional[_Iterable[_Union[BatchClosePositionsResponse.CloseResult, _Mapping]]] = ...) -> None: ...
     class CloseResult(_message.Message):
-        __slots__ = ("position", "success", "error", "profit")
+        __slots__ = ("position", "success", "error", "profit", "deal_id", "profit_confirmed")
         POSITION_FIELD_NUMBER: _ClassVar[int]
         SUCCESS_FIELD_NUMBER: _ClassVar[int]
         ERROR_FIELD_NUMBER: _ClassVar[int]
         PROFIT_FIELD_NUMBER: _ClassVar[int]
+        DEAL_ID_FIELD_NUMBER: _ClassVar[int]
+        PROFIT_CONFIRMED_FIELD_NUMBER: _ClassVar[int]
         position: int
         success: bool
         error: str
         profit: float
-        def __init__(self, position: _Optional[int] = ..., success: bool = ..., error: _Optional[str] = ..., profit: _Optional[float] = ...) -> None: ...
+        deal_id: int
+        profit_confirmed: bool
+        def __init__(self, position: _Optional[int] = ..., success: bool = ..., error: _Optional[str] = ..., profit: _Optional[float] = ..., deal_id: _Optional[int] = ..., profit_confirmed: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]

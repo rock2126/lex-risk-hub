@@ -1,3 +1,5 @@
+import asyncio
+from starlette.concurrency import run_in_threadpool
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -36,6 +38,7 @@ class UpdateOrderReq(BaseModel):
 
 
 class BaseResp(BaseModel):
+    dealer_ms: Optional[float] = None
     ret_code: int
     ret_msg: str
     time_now: int = 0
@@ -43,12 +46,26 @@ class BaseResp(BaseModel):
 
 class SendOrderResp(BaseResp):
     order_id: int = 0
+    deal_id: int = 0
 
 
 class ClosePositionResp(BaseResp):
     order_id: int = 0
+    deal_id: int = 0
     close_price: float = 0.0
     profit: float = 0.0
+    profit_confirmed: bool = False
+
+
+async def _execute(request, method, payload):
+    service = _svc(request)
+    if service.dispatcher is None or (method == "DeleteOrder" and not payload.login):
+        return await run_in_threadpool(getattr(service, method), payload, _Ctx()), None
+    from trade_dispatch import to_proto
+
+    future = service.dispatcher.submit(method, payload, request.headers.get("idempotency-key"))
+    result = await asyncio.wrap_future(future)
+    return to_proto(method, result), result.get("dealer_ms")
 
 
 def _svc(req: Request) -> TradeService:
@@ -60,14 +77,21 @@ def _svc(req: Request) -> TradeService:
 
 
 @router.post("/orders", response_model=SendOrderResp, summary="下单 (SendOrder)")
-def send_order(body: SendOrderReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).SendOrder(_R(**body.model_dump()), _Ctx())
+async def send_order(body: SendOrderReq, request: Request, _=Depends(require_auth)):
+    r, elapsed = await _execute(request, "SendOrder", _R(**body.model_dump()))
     order_id = getattr(getattr(r, "result", None), "order_id", 0) or 0
-    return SendOrderResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, order_id=order_id)
+    return SendOrderResp(
+        dealer_ms=elapsed,
+        deal_id=r.result.deal_id,
+        ret_code=r.ret_code,
+        ret_msg=r.ret_msg,
+        time_now=r.time_now,
+        order_id=order_id,
+    )
 
 
 @router.post("/positions/{position}/close", response_model=ClosePositionResp, summary="平仓 (ClosePosition)")
-def close_position(
+async def close_position(
     position: int,
     body: ClosePositionReq,
     request: Request,
@@ -75,9 +99,12 @@ def close_position(
 ):
     data = body.model_dump()
     data["position"] = position
-    r = _svc(request).ClosePosition(_R(**data), _Ctx())
+    r, elapsed = await _execute(request, "ClosePosition", _R(**data))
     result = getattr(r, "result", None)
     return ClosePositionResp(
+        dealer_ms=elapsed,
+        deal_id=r.result.deal_id,
+        profit_confirmed=r.result.profit_confirmed,
         ret_code=r.ret_code,
         ret_msg=r.ret_msg,
         time_now=r.time_now,
@@ -88,18 +115,18 @@ def close_position(
 
 
 @router.delete("/orders/{order_id}", response_model=BaseResp, summary="删除挂单 (DeleteOrder)")
-def delete_order(
+async def delete_order(
     order_id: int,
     request: Request,
     login: int = Query(0, description="账户 login (可选，用于缓存失效)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).DeleteOrder(_R(order_id=order_id, login=login), _Ctx())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+    r, elapsed = await _execute(request, "DeleteOrder", _R(order_id=order_id, login=login))
+    return BaseResp(dealer_ms=elapsed, ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 @router.put("/orders/{order_id}", response_model=BaseResp, summary="修改挂单/持仓SLTP (UpdateOrder)")
-def update_order(
+async def update_order(
     order_id: int,
     body: UpdateOrderReq,
     request: Request,
@@ -116,8 +143,8 @@ def update_order(
         type_time="",
         comment="",
     )
-    r = _svc(request).UpdateOrder(_R(order_id=order_id, order=order), _Ctx())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+    r, elapsed = await _execute(request, "UpdateOrder", _R(order_id=order_id, order=order))
+    return BaseResp(dealer_ms=elapsed, ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 class RequestConfirmReq(BaseModel):
@@ -160,6 +187,7 @@ def request_first(request: Request, _=Depends(require_auth)):
     if inner:
         try:
             from google.protobuf.json_format import MessageToDict
+
             result = MessageToDict(inner, preserving_proto_field_name=True)
         except Exception:
             result = {}
@@ -174,6 +202,7 @@ def request_lock(req_id: int, request: Request, _=Depends(require_auth)):
     if inner:
         try:
             from google.protobuf.json_format import MessageToDict
+
             result = MessageToDict(inner, preserving_proto_field_name=True)
         except Exception:
             result = {}
@@ -196,6 +225,7 @@ def request_send(body: RequestSendReq, request: Request, _=Depends(require_auth)
     if inner:
         try:
             from google.protobuf.json_format import MessageToDict
+
             result = MessageToDict(inner, preserving_proto_field_name=True)
         except Exception:
             result = {}

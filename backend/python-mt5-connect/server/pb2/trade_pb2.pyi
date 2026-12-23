@@ -31,10 +31,12 @@ class SendOrderRequest(_message.Message):
 class SendOrderResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("order_id",)
+        __slots__ = ("order_id", "deal_id")
         ORDER_ID_FIELD_NUMBER: _ClassVar[int]
+        DEAL_ID_FIELD_NUMBER: _ClassVar[int]
         order_id: int
-        def __init__(self, order_id: _Optional[int] = ...) -> None: ...
+        deal_id: int
+        def __init__(self, order_id: _Optional[int] = ..., deal_id: _Optional[int] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -94,16 +96,20 @@ class ClosePositionRequest(_message.Message):
 class ClosePositionResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("order_id", "close_price", "close_time", "profit")
+        __slots__ = ("order_id", "close_price", "close_time", "profit", "deal_id", "profit_confirmed")
         ORDER_ID_FIELD_NUMBER: _ClassVar[int]
         CLOSE_PRICE_FIELD_NUMBER: _ClassVar[int]
         CLOSE_TIME_FIELD_NUMBER: _ClassVar[int]
         PROFIT_FIELD_NUMBER: _ClassVar[int]
+        DEAL_ID_FIELD_NUMBER: _ClassVar[int]
+        PROFIT_CONFIRMED_FIELD_NUMBER: _ClassVar[int]
         order_id: int
         close_price: float
         close_time: int
         profit: float
-        def __init__(self, order_id: _Optional[int] = ..., close_price: _Optional[float] = ..., close_time: _Optional[int] = ..., profit: _Optional[float] = ...) -> None: ...
+        deal_id: int
+        profit_confirmed: bool
+        def __init__(self, order_id: _Optional[int] = ..., close_price: _Optional[float] = ..., close_time: _Optional[int] = ..., profit: _Optional[float] = ..., deal_id: _Optional[int] = ..., profit_confirmed: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]

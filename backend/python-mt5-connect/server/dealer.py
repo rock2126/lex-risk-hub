@@ -1,6 +1,7 @@
 """Translate a single Manager API dealer request into an immutable callback result."""
 
 import logging
+import time
 from dataclasses import asdict, dataclass
 from threading import Event, Lock
 
@@ -50,6 +51,7 @@ class DealerSink:
 
     def __init__(self):
         self._ready = Event()
+        self.received_at = 0.0
         self._lock = Lock()
         self._answer: DealerAnswer | None = None
 
@@ -65,6 +67,7 @@ class DealerSink:
             answer = None
         with self._lock:
             if not self._ready.is_set():
+                self.received_at = time.perf_counter()
                 self._answer = answer
                 self._ready.set()
 

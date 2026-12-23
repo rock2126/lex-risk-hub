@@ -56,7 +56,7 @@ run-wine:
 
 check:
 	uv lock --check
-	uvx ruff check server --exclude 'server/pb2' --select F,B006,B012,B023,E722,E741
+	uvx ruff@0.17.8 check server --exclude 'server/pb2' --select F,B006,B012,B023,E722,E741
 	.venv/bin/python -m pytest -q tests/unit
 
 grpcui:

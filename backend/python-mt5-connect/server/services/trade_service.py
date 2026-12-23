@@ -2,6 +2,7 @@ import logging
 import math
 import time
 import uuid
+from functools import wraps
 from datetime import datetime
 from typing import Optional
 
@@ -81,6 +82,24 @@ def _order_fields(order, expiration: int) -> dict:
     return fields
 
 
+def trade_entry(method):
+    classic = with_pool_connection(method)
+
+    @wraps(method)
+    def invoke(self, request, context):
+        if self.dispatcher is None or (method.__name__ == "DeleteOrder" and not request.login):
+            return classic(self, request, context)
+        from trade_dispatch import to_proto
+
+        headers = dict(context.invocation_metadata()) if hasattr(context, "invocation_metadata") else {}
+        future = self.dispatcher.submit(method.__name__, request, headers.get("idempotency-key"))
+        if hasattr(context, "add_callback"):
+            context.add_callback(future.cancel)
+        return to_proto(method.__name__, future.result())
+
+    return invoke
+
+
 class TradeService(BaseService, rpc.MT5ManagerServicer):
     METHODS = [
         "SendOrder",
@@ -93,11 +112,21 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         "RequestSend",
     ]
 
-    def __init__(self, pool: MT5ConnectionPool, cache: Optional[RedisCache] = None):
+    def __init__(self, pool: MT5ConnectionPool, cache: Optional[RedisCache] = None, *, lanes=0):
         super().__init__(pool)
         self._cache = cache
+        self.dispatcher = None
+        if lanes:
+            from trade_dispatch import TradeDispatcher
+
+            self.dispatcher = TradeDispatcher(pool, lanes, self._invalidate_user_cache)
         cache_status = "enabled" if cache and cache.enabled else "disabled"
         logger.info("TradeService initialized with %d methods, cache=%s", len(self.METHODS), cache_status)
+
+    def shutdown(self):
+        if self.dispatcher:
+            self.dispatcher.shutdown()
+        super().shutdown()
 
     def _invalidate_user_cache(self, login: int):
         import datetime
@@ -122,7 +151,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             except Exception as e:
                 logger.warning("Failed to invalidate user cache for %d: %s", login, e)
 
-    @with_pool_connection
+    @trade_entry
     def SendOrder(self, request, context):
 
         logger.info(
@@ -224,10 +253,10 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             ret_code=SUCCESS,
             ret_msg="send order success",
             time_now=get_current_timestamp(),
-            result=pb.SendOrderResponse.Result(order_id=result.order_id),
+            result=pb.SendOrderResponse.Result(order_id=result.order_id, deal_id=getattr(result, "deal_id", 0)),
         )
 
-    @with_pool_connection
+    @trade_entry
     def ClosePosition(self, request, context):
         trace_id = uuid.uuid4().hex[:8]
         step = 0
@@ -301,8 +330,6 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             getattr(target_position, "Profit", 0.0),
             getattr(target_position, "Storage", 0.0),
         )
-
-        position_profit = float(getattr(target_position, "Profit", 0.0))
 
         close_type = mt5manager.MTOrder.EnOrderType.OP_SELL
         if target_position.Action == mt5manager.MTPosition.EnPositionAction.POSITION_SELL:
@@ -460,7 +487,13 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.ClosePositionResponse.Result(),
             )
 
-        profit = position_profit
+        from dealer_batch import close_evidence
+
+        evidence = dict(
+            login=request.login, order_id=result.order_id, deal_id=result.deal_id, volume_ext=close_volume_ext
+        )
+        close_evidence(api, [evidence])
+        profit = evidence.get("profit", 0)
 
         _log(
             "info",
@@ -478,12 +511,14 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             result=pb.ClosePositionResponse.Result(
                 order_id=result.order_id,
                 close_price=result.price,
-                close_time=get_current_timestamp(),
+                close_time=evidence.get("close_time", 0),
+                deal_id=result.deal_id,
+                profit_confirmed=evidence.get("profit_confirmed", False),
                 profit=profit,
             ),
         )
 
-    @with_pool_connection
+    @trade_entry
     def DeleteOrder(self, request, context):
 
         logger.info("DeleteOrder request order_id=%s login=%s", request.order_id, getattr(request, "login", 0))
@@ -719,7 +754,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             result=pb.DealerResponse(order=result.order_id),
         )
 
-    @with_pool_connection
+    @trade_entry
     def UpdateOrder(self, request, context):
         logger.info("UpdateOrder request order_id=%s", request.order_id)
 

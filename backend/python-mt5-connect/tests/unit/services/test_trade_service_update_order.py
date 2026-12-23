@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import asyncio
 import os
 import sys
 from contextlib import nullcontext
@@ -45,7 +46,7 @@ def test_sltp_presence_matches_for_http_and_grpc(monkeypatch, transport, positio
         if sl is not None:
             values["sl"] = sl
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(trade_service=service)))
-        response = update_order(1001, UpdateOrderReq(**values), request)
+        response = asyncio.run(update_order(1001, UpdateOrderReq(**values), request))
 
     assert response.ret_code == 0
     if position:

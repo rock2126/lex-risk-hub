@@ -10,6 +10,7 @@ from threading import Lock
 import MT5Manager as mt5manager
 import pb2 as pb
 from cache import CacheKeys
+from execution_journal import configured_journal
 from connection_pool import MT5ConnectionPool
 from mt5_utils import (
     ERROR_GENERIC,
@@ -84,6 +85,7 @@ class BalanceService(BaseService, rpc.MT5ManagerServicer):
     def __init__(self, pool: MT5ConnectionPool, cache=None):
         super().__init__(pool)
         self._cache = cache
+        self._journal = configured_journal()
         self._locks = [Lock() for _ in range(128)]
         self._receipts = [{} for _ in self._locks]
 
@@ -108,6 +110,8 @@ class BalanceService(BaseService, rpc.MT5ManagerServicer):
         except ValueError as exc:
             return op.reply(login, ERROR_INVALID_PARAM, str(exc))
 
+        if self._journal and not tag:
+            return op.reply(login, ERROR_INVALID_PARAM, "资金操作需要唯一的业务备注")
         index = login % len(self._locks)
         key = (login, op.credit, op.negative, tag)
         lock = self._locks[index]
@@ -175,6 +179,16 @@ class BalanceService(BaseService, rpc.MT5ManagerServicer):
     def _write(self, conn, op, request, tag, receipts, key):
         login, amount = request.login, request.amount
         value = -amount if op.negative else amount
+        if self._journal:
+            record_key = self._journal.key("balance", *key)
+            payload = dict(kind="balance", login=login, action=op.action, amount=value, tag=tag)
+            existing = self._journal.reserve([(record_key, payload)])[0]
+            if existing:
+                if existing["payload"] != payload:
+                    raise ReferenceConflict("业务键已用于不同金额")
+                if existing["state"] == "pending":
+                    return op.reply(login, ERROR_TIMEOUT, "资金操作处理中或待对账，未重复提交")
+                return self._duplicate(op, login, existing["result"]["deal_id"])
         if tag:
             receipts[key] = Receipt(amount, None, time.monotonic() + HISTORY_SECONDS)
         try:
@@ -193,6 +207,11 @@ class BalanceService(BaseService, rpc.MT5ManagerServicer):
 
         if tag:
             receipts[key] = Receipt(amount, deal_id, time.monotonic() + HISTORY_SECONDS)
+        if self._journal:
+            try:
+                self._journal.resolve([(record_key, payload, {"deal_id": deal_id})])
+            except Exception:
+                logger.exception("Deal %s executed, durable confirmation pending", deal_id)
         message = f"资金操作成功，deal_id={deal_id}"
         if op is DEPOSIT and request.enable_trading:
             try:

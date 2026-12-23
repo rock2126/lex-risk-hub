@@ -38,6 +38,12 @@ def register_compound_op(name: str):
     return _decorator
 
 
+@register_compound_op("dealer_batch")
+def _dealer_batch(api, commands):
+    from dealer_batch import execute_batch
+    return execute_batch(api, commands)
+
+
 @register_compound_op("dealer_send")
 def _op_dealer_send(api, fields: dict, wait_timeout: float = 20.0):
     from dealer import send_dealer_request

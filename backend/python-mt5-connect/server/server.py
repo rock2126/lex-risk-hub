@@ -172,7 +172,7 @@ def serve():
     pump_mode = os.environ.get("MT5_PUMPING_MODE", "orders")
     use_pool = os.environ.get("USE_CONNECTION_POOL", "true").lower() in ("true", "1", "yes")
     
-    pool_min = os.environ.get("MT5_POOL_MIN_CONNECTIONS", "5")
+    pool_min = os.environ.get("MT5_POOL_MIN_CONNECTIONS", "10")
     pool_max = os.environ.get("MT5_POOL_MAX_CONNECTIONS", "20")
     
     auth_enabled = os.environ.get("AUTH_ENABLED", "false").lower() in ("true", "1", "yes")
@@ -247,7 +247,7 @@ def serve():
     quotes_service = None
     
     if SERVICE_MODE in ("all", "trade"):
-        trade_service = TradeService(_manager_pool, cache=_redis_cache)
+        trade_service = TradeService(_manager_pool, cache=_redis_cache, lanes=int(os.getenv("MT5_TRADE_LANES","0")))
         _services.append(trade_service)
         logger.info("  - TradeService created (%d methods, cache=%s)", 
                     len(TradeService.METHODS),

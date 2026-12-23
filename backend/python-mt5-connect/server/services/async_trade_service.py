@@ -170,7 +170,6 @@ class AsyncTradeService(BaseService, rpc.MT5ManagerServicer):
         failed_count = 0
 
         def close_single_position(position_id: int, position_info: Any):
-            position_profit = float(getattr(position_info, "Profit", 0.0))
 
             def _do_close():
                 with self._pool.get_connection(timeout=self.DEFAULT_TIMEOUT) as conn_wrapper:
@@ -218,13 +217,24 @@ class AsyncTradeService(BaseService, rpc.MT5ManagerServicer):
                     if send_result.status == "sink_exception":
                         raise Exception(send_result.message)
 
-                    profit = position_profit
+                    from dealer_batch import close_evidence
+
+                    evidence = dict(
+                        login=request.login,
+                        order_id=getattr(send_result, "order_id", 0),
+                        deal_id=getattr(send_result, "deal_id", 0),
+                        volume_ext=close_volume_ext,
+                    )
+                    close_evidence(api, [evidence])
+                    profit = evidence.get("profit", 0)
 
                     return pb.BatchClosePositionsResponse.CloseResult(
                         position=position_id,
                         success=True,
                         error="",
                         profit=profit,
+                        deal_id=evidence["deal_id"],
+                        profit_confirmed=evidence.get("profit_confirmed", False),
                     )
 
             try:

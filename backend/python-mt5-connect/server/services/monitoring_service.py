@@ -496,12 +496,12 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
                         with self._timezone_cache_lock:
                             if self._timezone_cache:
                                 timezone_name = self._timezone_cache['timezone_name']
-                except MT5TimeoutError as e:
-                    pool_conn._poisoned = True
-                    logger.error("GetServerTime MT5 call timeout: %s", e)
-            
-            if server_time is None:
-                server_time = int(time.time())
+                except TimeoutError:
+                    pool_conn.mark_poisoned("TimeServer")
+                    raise
+
+            if not server_time:
+                raise RuntimeError("MT5 server time is unavailable")
             
             if hasattr(server_time, 'timestamp'):
                 server_time = int(server_time.timestamp())

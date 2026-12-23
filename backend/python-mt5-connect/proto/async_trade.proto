@@ -35,6 +35,8 @@ message BatchClosePositionsResponse {
         bool success = 2;
         string error = 3;
         double profit = 4;
+        int64 deal_id = 5;
+        bool profit_confirmed = 6;
     }
 }
 

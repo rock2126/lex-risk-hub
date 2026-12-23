@@ -191,7 +191,7 @@ class MT5ConnectionPool:
         password: str,
         pump_mode: int = 0,
         timeout_ms: int = 120000,
-        min_connections: int = 5,
+        min_connections: int = 10,
         max_connections: int = 20,
         max_connection_age: float = 3600,
         max_idle_time: float = 300,
@@ -286,23 +286,23 @@ class MT5ConnectionPool:
         logger.info("Initializing connection pool with %d connections...", 
                     self.min_connections)
         
-        for i in range(self.min_connections):
-            try:
-                conn = self._create_connection()
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        parallelism = max(1, min(self.min_connections, int(os.getenv("MT5_POOL_STARTUP_PARALLELISM", "4"))))
+        with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="mt5-init") as executor:
+            futures = [executor.submit(self._create_connection) for _ in range(self.min_connections)]
+            for future in as_completed(futures):
+                try:
+                    conn = future.result()
+                except Exception as exc:
+                    logger.warning("Initial MT5 connection failed: %s", exc)
+                    continue
                 with self._lock:
                     self._all_connections.append(conn)
                     self._connection_count += 1
                 self._pool.put(conn)
-                logger.info("Created initial connection %d/%d", i + 1, self.min_connections)
-                if i < self.min_connections - 1:
-                    time.sleep(random.uniform(0.5, 1.0))
-            except Exception as e:
-                logger.warning(
-                    "Failed to create initial connection %d/%d: %s, will create on demand",
-                    i + 1, self.min_connections, e
-                )
-                time.sleep(random.uniform(0.8, 1.6))
-        
+                logger.info("Created initial connection %d/%d", self._connection_count, self.min_connections)
+
         self._update_metrics()
         
         if self._connection_count == 0:

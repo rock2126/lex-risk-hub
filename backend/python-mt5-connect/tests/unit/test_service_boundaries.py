@@ -101,3 +101,14 @@ def test_partial_copy_close_failure_does_not_repeat_the_first_close(batch):
     assert response.ret_code != 0
     assert response.result.results[0].order_id == 81
     assert [c.args[0].position for c in batch._trade.ClosePosition.call_args_list] == [11, 12]
+
+
+def test_local_time_is_not_substituted_when_mt5_clock_is_unavailable():
+    from services.monitoring_service import MonitoringService
+
+    pool = Mock()
+    api = Mock()
+    api.has_real_method.return_value = False
+    pool.get_connection.side_effect = lambda **kw: nullcontext(Row(api=api))
+    result = MonitoringService(pool).GetServerTime(pb.GetServerTimeRequest(), None)
+    assert result.ret_code != 0 and not result.HasField("result")
