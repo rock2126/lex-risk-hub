@@ -4,6 +4,7 @@
 
 环境变量:
     HTTP_ENABLED    是否启用 HTTP 服务 (default: true)
+    HTTP_HOST       HTTP 监听地址 (default: 0.0.0.0)
     HTTP_PORT       HTTP 监听端口 (default: 8080)
 
 Swagger UI:   http://host:8080/docs
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 HTTP_ENABLED = os.environ.get("HTTP_ENABLED", "true").lower() in ("true", "1", "yes")
 HTTP_PORT = int(os.environ.get("HTTP_PORT", 8080))
-HTTP_HOST = "0.0.0.0"
+HTTP_HOST = os.environ.get("HTTP_HOST", "0.0.0.0")
 
 
 def create_app(pool, cache=None, pumping=None, admin_service=None, quotes_service=None) -> FastAPI:

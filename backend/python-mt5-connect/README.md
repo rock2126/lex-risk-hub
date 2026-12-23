@@ -284,6 +284,30 @@ push → GitHub Actions → Build Docker → Deploy to K8s
 
 ## 快速开始
 
+### macOS 通过 Wine 启动完整服务
+
+在 `backend/python-mt5-connect` 目录运行 `make run-wine`。脚本直接执行当前仓库的 `server/server.py`，以 `MT5_SERVICE_MODE=all` 同时启动 gRPC、HTTP 和 WebSocket。该入口包含交易、资金和管理接口，请使用目标测试环境的账号并保护内部令牌。只需风控采集时参见 [RISK_READER.md](RISK_READER.md)。
+
+默认使用 MetaTrader 5 Manager.app 内置的 Wine。可通过 `MT5_WINE_BIN` 指定其他 Wine 可执行文件。运行目录 `MT5_RUNTIME_DIR` 默认为 `~/.config/lex-risk/st/connect`，保存独立的 Wine 前缀、SDK 缓存和本地凭据。
+
+首次使用时，将 Windows x64 Python 3.13 的完整安装目录放到运行目录的 `py/` 下，确认存在 `py/python.exe`。在干净的 Python 环境中用 macOS 上的 uv 安装 Windows 依赖。
+
+```bash
+export MT5_RUNTIME_DIR="${MT5_RUNTIME_DIR:-$HOME/.config/lex-risk/st/connect}"
+uv pip install --python-platform x86_64-pc-windows-msvc --python-version 3.13 \
+  --only-binary :all: --target "$MT5_RUNTIME_DIR/py/Lib/site-packages" -r requirements.txt
+```
+
+在运行目录创建权限为 `600` 的 `connect.env`，逐行填写 `KEY=value`，值按原文读取，无需引号。必填项为 `MT5_ACCESS_SERVER`、`MANAGER_LOGIN`、`MANAGER_PASSWORD` 和 `AUTH_INTERNAL_TOKEN`。客户端使用 `X-Internal-Token` 请求头。脚本限定本机回环地址，默认 HTTP/WS 端口为 `18183`，gRPC 端口为 `19001`，可在配置中修改端口。
+
+```bash
+make run-wine
+# 另开终端检查进程，服务名应为 python-mt5-connect
+curl -fsS http://127.0.0.1:18183/health
+```
+
+若本机已通过后台任务启动此服务，先停止该任务再使用前台命令，避免端口和 Manager 连接重复占用。
+
 ### 本地开发（Windows 或 Wine 环境）
 
 ```bash
@@ -362,10 +386,12 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
+| `GRPC_HOST` | gRPC 监听地址 | `0.0.0.0` |
 | `GRPC_PORT` | gRPC 端口 | `9001` |
 | `GRPC_MAX_WORKERS` | 线程池大小 | `20` |
 | `MT5_SERVICE_MODE` | 服务模式 | `all` |
 | `HTTP_ENABLED` | 启用 HTTP/WS 服务 | `true` |
+| `HTTP_HOST` | HTTP/WS 监听地址 | `0.0.0.0` |
 | `HTTP_PORT` | HTTP/WS 监听端口 | `8080` |
 
 ### 连接池配置

@@ -50,7 +50,7 @@ from telemetry import init_telemetry, configure_trace_logging, TelemetryManager
 from auth import AuthInterceptor
 from lark_notify import init_notifier, LarkLogHandler, LarkNotifier
 
-HOST = "0.0.0.0"
+HOST = os.environ.get("GRPC_HOST", "0.0.0.0")
 PORT = int(os.environ.get("GRPC_PORT", 9001))
 
 

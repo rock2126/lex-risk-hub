@@ -1155,16 +1155,16 @@ wheels = [
 
 [[package]]
 name = "mt5manager"
-version = "5.0.5488"
+version = "5.0.6231"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/bc/92faed3bf4057c8274f2ee6c3580f73cb5b9885951137d49dcbb3ae48b31/mt5manager-5.0.5488-cp311-cp311-win_amd64.whl", hash = "sha256:326ef0af79ad18fff642c48e76d2c141ddfbacd75304a3bc531f13a8de2dea58", size = 4306122, upload-time = "2026-01-05T06:05:25.458Z" },
-    { url = "https://files.pythonhosted.org/packages/30/6d/b93b8e4018358d321b8c06d16af7f9e5603f067898c4fa383b560801e0dd/mt5manager-5.0.5488-cp312-cp312-win_amd64.whl", hash = "sha256:4c64d9b210ed2bccd68bbcc0af8e5b13a8cd917d81e9d202d916eee8246cd9f4", size = 4135304, upload-time = "2026-01-05T06:05:27.054Z" },
-    { url = "https://files.pythonhosted.org/packages/ca/4a/64c16b0666e67f28ac2f2afa0824301fdaab1d2eff1e5b60fc3a42a6ef61/mt5manager-5.0.5488-cp313-cp313-win_amd64.whl", hash = "sha256:aea700f1035705e30ce1c2bbd39c049e790a01c68c3548686af84d0a91f3e525", size = 4135311, upload-time = "2026-01-05T06:05:28.417Z" },
-    { url = "https://files.pythonhosted.org/packages/79/67/170adb5fcb427e6f26ef358d473ba5dc7cf4b5e9f7606db4f26b54cafcb2/mt5manager-5.0.5488-cp314-cp314-win_amd64.whl", hash = "sha256:bd75f404e24c2f2c13de627b4691ad40b9663911fa8caedba75de7328439a5d4", size = 4252356, upload-time = "2026-01-05T06:05:29.972Z" },
+    { url = "https://files.pythonhosted.org/packages/66/9c/d643fc82f518a0799491a1bb61eadbd32e94862db6b290692f6694b66e36/mt5manager-5.0.6231-cp311-cp311-win_amd64.whl", hash = "sha256:18e6249cce5bc77769bde146205687bb1900ebecd6043281a2ab822fb9c7d975", size = 7093921, upload-time = "2026-09-27T13:19:43.406Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/40/f21cab44e73466137fb18637247ec2fd0796e8b52527683de25c6fa76549/mt5manager-5.0.6231-cp312-cp312-win_amd64.whl", hash = "sha256:a9b9951cefd0020fe2ab738d8f91ec8070a680d4721795662b154afa6c361409", size = 7037450, upload-time = "2026-09-27T13:19:45.208Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/2d/945cccef32879481838b6c372cdbb3ce52642f403cf6c858141f18ab4983/mt5manager-5.0.6231-cp313-cp313-win_amd64.whl", hash = "sha256:fb4d734b5eb31876d376dd8a57457a0883de405340cc34ebc70109fa000752a7", size = 7042541, upload-time = "2026-09-27T13:19:46.75Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/a1/14b0fcd30263e1649f609175f2dea818f866387e81f6c9f2214ac414ee14/mt5manager-5.0.6231-cp314-cp314-win_amd64.whl", hash = "sha256:dd18402c2c6eb96788f366876ed1cdbc36a903f05c4b543f90b5aa96e1747c39", size = 7189860, upload-time = "2026-09-27T13:19:48.313Z" },
 ]
 
 [[package]]
@@ -1788,7 +1788,7 @@ requires-dist = [
     { name = "kafka-python", marker = "extra == 'all'", specifier = ">=2.0.2" },
     { name = "kafka-python", marker = "extra == 'kafka'", specifier = ">=2.0.2" },
     { name = "locust", marker = "extra == 'test'", specifier = ">=2.43.1" },
-    { name = "mt5manager", marker = "sys_platform == 'win32'" },
+    { name = "mt5manager", marker = "sys_platform == 'win32'", specifier = "==5.0.6231" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.14.0" },
     { name = "numpy", specifier = ">=2.2.1" },
     { name = "opentelemetry-api", specifier = ">=1.39.1" },

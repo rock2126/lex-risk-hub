@@ -24,7 +24,7 @@ PROTO_FILES = \
 	$(PROTO_DIR)/reports.proto \
 	$(PROTO_DIR)/mt5_service.proto
 
-.PHONY: api run clean grpcui
+.PHONY: api run run-wine clean grpcui
 
 api:
 	@echo "Generating gRPC Python code from proto files..."
@@ -58,6 +58,9 @@ api:
 run:
 	@echo "Starting gRPC server..."
 	python3 $(SERVER_DIR)/server.py
+
+run-wine:
+	@./run-wine.sh
 
 grpcui:
 	@echo "Starting grpcui on http://127.0.0.1:$(GRPCUI_PORT) ..."
