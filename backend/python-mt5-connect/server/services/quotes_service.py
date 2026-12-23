@@ -5,19 +5,18 @@ import uuid
 import threading
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Set
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import grpc
-import MT5Manager as mt5manager
 import pb2 as pb
 from pb2 import mt5_service_pb2_grpc as rpc
 
-from .base_service import BaseService, with_pool_connection
+from .base_service import BaseService
 from connection_pool import MT5ConnectionPool
 from mt5_utils import SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, get_current_timestamp
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
-from mt5_utils import get_mt5_tz, set_mt5_timezone, get_mt5_error_code, mt5_error
+from mt5_utils import get_mt5_tz, get_mt5_error_code, mt5_error
 from mt5_worker import RemoteAPI
 
 logger = logging.getLogger(__name__)
@@ -213,7 +212,6 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
             return len(self._active_streams)
     
     def _timeout_error_response(self, method_name: str, error_msg: str):
-        from mt5_utils import ERROR_TIMEOUT
         response_map = {
             "GetKlines": lambda: pb.GetKlinesResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp()),
             "GetHistoryKlines": lambda: pb.GetHistoryKlinesResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp()),

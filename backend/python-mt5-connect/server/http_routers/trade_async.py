@@ -114,12 +114,12 @@ def batch_close_positions(body: BatchCloseReq, request: Request, _=Depends(requi
 
 
 @router.post("/copy-trade", response_model=BatchCloseResp, summary="跟单交易 (CopyTrade)")
-async def copy_trade(body: CopyTradeReq, request: Request, _=Depends(require_auth)):
+def copy_trade(body: CopyTradeReq, request: Request, _=Depends(require_auth)):
     return _batch_resp(_svc(request).CopyTrade(_R(**body.model_dump()), _Ctx()))
 
 
 @router.post("/copy-close", response_model=BatchCloseResp, summary="跟随平仓 (CopyClose)")
-async def copy_close(body: CopyCloseReq, request: Request, _=Depends(require_auth)):
+def copy_close(body: CopyCloseReq, request: Request, _=Depends(require_auth)):
     return _batch_resp(_svc(request).CopyClose(_R(**body.model_dump()), _Ctx()))
 
 
@@ -130,5 +130,5 @@ def batch_send_orders(body: BatchSendOrdersReq, request: Request, _=Depends(requ
 
 
 @router.delete("/orders/batch", response_model=BatchCloseResp, summary="批量删除挂单 (BatchDeleteOrders)")
-async def batch_delete_orders(request: Request, body: BatchDeleteOrdersReq = Body(...), _=Depends(require_auth)):
+def batch_delete_orders(request: Request, body: BatchDeleteOrdersReq = Body(...), _=Depends(require_auth)):
     return _batch_resp(_svc(request).BatchDeleteOrders(_R(**body.model_dump()), _Ctx()))

@@ -1,14 +1,11 @@
 import logging
-import os
 import time
 import uuid
 import json
 import threading
-from typing import Optional, Callable, Dict, Any, Set
-from queue import Queue, Empty
+from typing import Optional, Callable, Dict, Any, Set, Protocol, TYPE_CHECKING
 
 import grpc
-import MT5Manager as mt5manager
 import pb2 as pb
 from pb2 import mt5_service_pb2_grpc as rpc
 
@@ -23,6 +20,14 @@ try:
 except ImportError:
     PUMPING_AVAILABLE = False
     logger.warning("Pumping module not available")
+
+
+if TYPE_CHECKING:
+    from mq_manager import MQManager
+
+
+class WebSocketManager(Protocol):
+    def broadcast(self, notification_type: str, data: dict, user_id: int | None) -> None: ...
 
 
 class NotificationService(BaseService, rpc.MT5ManagerServicer):

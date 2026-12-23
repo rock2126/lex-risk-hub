@@ -1,9 +1,7 @@
 import logging
 import time
 import threading
-from typing import Dict, Optional
 
-import MT5Manager as mt5manager
 import pb2 as pb
 from pb2 import mt5_service_pb2_grpc as rpc
 
@@ -477,18 +475,12 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
     def GetServerTime(self, request, context):
         try:
             server_time = None
-            timezone_offset = 0
             timezone_name = "UTC"
-            daylight_offset = 0
-            daylight_active = False
             
             use_cache = False
             with self._timezone_cache_lock:
                 if self._timezone_cache and (time.time() - self._timezone_cache_time) < self._TIMEZONE_CACHE_DURATION:
-                    timezone_offset = self._timezone_cache['timezone_offset']
                     timezone_name = self._timezone_cache['timezone_name']
-                    daylight_offset = self._timezone_cache['daylight_offset']
-                    daylight_active = self._timezone_cache['daylight_active']
                     use_cache = True
             
             with self._pool.get_connection(timeout=5.0) as pool_conn:
@@ -503,10 +495,7 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
                         self._update_timezone_cache(api)
                         with self._timezone_cache_lock:
                             if self._timezone_cache:
-                                timezone_offset = self._timezone_cache['timezone_offset']
                                 timezone_name = self._timezone_cache['timezone_name']
-                                daylight_offset = self._timezone_cache['daylight_offset']
-                                daylight_active = self._timezone_cache['daylight_active']
                 except MT5TimeoutError as e:
                     pool_conn._poisoned = True
                     logger.error("GetServerTime MT5 call timeout: %s", e)

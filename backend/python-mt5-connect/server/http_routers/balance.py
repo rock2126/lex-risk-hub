@@ -29,24 +29,24 @@ def _svc(req: Request) -> BalanceService:
 
 
 @router.post("/deposit", response_model=BaseResp, summary="入金 (Deposit)")
-async def deposit(body: FundReq, request: Request, _=Depends(require_auth)):
+def deposit(body: FundReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).Deposit(_R(**body.model_dump()), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 @router.post("/withdraw", response_model=BaseResp, summary="出金 (Withdraw)")
-async def withdraw(body: FundReq, request: Request, _=Depends(require_auth)):
+def withdraw(body: FundReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).Withdraw(_R(**body.model_dump()), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 @router.post("/credit-deposit", response_model=BaseResp, summary="信用增加 (CreditDeposit)")
-async def credit_deposit(body: FundReq, request: Request, _=Depends(require_auth)):
+def credit_deposit(body: FundReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).CreditDeposit(_R(**body.model_dump()), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 @router.post("/credit-withdraw", response_model=BaseResp, summary="信用减少 (CreditWithdraw)")
-async def credit_withdraw(body: FundReq, request: Request, _=Depends(require_auth)):
+def credit_withdraw(body: FundReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).CreditWithdraw(_R(**body.model_dump()), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)

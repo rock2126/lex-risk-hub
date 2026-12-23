@@ -63,7 +63,7 @@ def _svc(req: Request) -> QuotesService:
 
 
 @router.get("/klines", response_model=KlinesResp, summary="K线数据 (GetKlines)")
-async def get_klines(
+def get_klines(
     request: Request,
     symbol: str = Query(..., description="品种, 如 EURUSD"),
     interval: str = Query("M1", description="周期: M1/M5/M15/M30/H1/H4/D1/W1"),
@@ -81,7 +81,7 @@ async def get_klines(
 
 
 @router.get("/klines/history", response_model=KlinesResp, summary="历史K线 (GetHistoryKlines)")
-async def get_history_klines(
+def get_history_klines(
     request: Request,
     symbol: str = Query(..., description="品种"),
     interval: str = Query("1m", description="周期: 1m (目前仅支持 1m)"),
@@ -101,7 +101,7 @@ async def get_history_klines(
 
 
 @router.get("/ticks", response_model=TicksResp, summary="Tick数据 (GetTicks)")
-async def get_ticks(
+def get_ticks(
     request: Request,
     symbol: str = Query(..., description="品种"),
     from_timestamp: int = Query(0, description="起始时间戳 (0=内存缓存)"),
@@ -116,7 +116,7 @@ async def get_ticks(
 
 
 @router.get("/latest", response_model=QuoteResp, summary="最新报价 (GetLatestQuote)")
-async def get_latest_quote(
+def get_latest_quote(
     request: Request,
     symbol: str = Query(..., description="品种"),
     _=Depends(require_auth),
@@ -127,7 +127,7 @@ async def get_latest_quote(
 
 
 @router.get("/latest-batch", response_model=QuotesResp, summary="批量最新报价 (GetLatestQuotes)")
-async def get_latest_quotes(
+def get_latest_quotes(
     request: Request,
     symbols: str = Query(..., description="品种列表, 逗号分隔, 如 EURUSD,GBPUSD"),
     _=Depends(require_auth),
@@ -139,7 +139,7 @@ async def get_latest_quotes(
 
 
 @router.get("/tick-stat", response_model=TickStatResp, summary="Tick 统计-日K (GetTickStat)")
-async def get_tick_stat(
+def get_tick_stat(
     request: Request,
     symbol: str = Query(..., description="品种, 如 EURUSD"),
     _=Depends(require_auth),

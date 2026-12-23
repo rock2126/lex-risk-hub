@@ -1,552 +1,222 @@
+"""Balance and credit operations share one write path across both transports."""
+
 import logging
-from typing import Optional
+import math
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from threading import Lock
 
 import MT5Manager as mt5manager
 import pb2 as pb
-
-from .base_service import BaseService, with_pool_connection
+from cache import CacheKeys
 from connection_pool import MT5ConnectionPool
 from mt5_utils import (
-    SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, ERROR_GENERIC,
+    ERROR_GENERIC,
+    ERROR_INVALID_PARAM,
+    ERROR_TIMEOUT,
     ERROR_USER_NOT_FOUND,
-    get_current_timestamp, get_mt5_error_code, get_mt5_error_message,
-    get_mt5_tz, mt5_error,
+    SUCCESS,
+    get_current_timestamp,
+    get_mt5_error_code,
+    get_mt5_error_message,
+    get_mt5_tz,
 )
-from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
-from cache import RedisCache, CacheKeys
+from pb2 import mt5_service_pb2_grpc as rpc
+
+from .base_service import BaseService
 
 logger = logging.getLogger(__name__)
+HISTORY_SECONDS = 600
+CLOCK_SKEW_SECONDS = 60
 
 
-def idempotency_window(now_epoch: float) -> tuple:
-    offset = int(get_mt5_tz().utcoffset(None).total_seconds())
-    to_time = int(now_epoch) + offset + 60
-    return to_time - 660, to_time
+def idempotency_window(now_epoch: float) -> tuple[int, int]:
+    now = int(now_epoch) + int(get_mt5_tz().utcoffset(None).total_seconds())
+    return now - HISTORY_SECONDS, now + CLOCK_SKEW_SECONDS
 
 
-class BalanceService(BaseService):
+@dataclass(frozen=True, slots=True)
+class Operation:
+    response: type
+    credit: bool
+    negative: bool
 
-    METHODS = [
-        "Deposit",
-        "Withdraw",
-        "CreditDeposit",
-        "CreditWithdraw",
-    ]
+    @property
+    def action(self):
+        actions = mt5manager.MTDeal.EnDealAction
+        return int(actions.DEAL_CREDIT if self.credit else actions.DEAL_BALANCE)
 
-    def __init__(self, pool: MT5ConnectionPool, cache: Optional[RedisCache] = None):
+    def reply(self, login, code, message):
+        return self.response(
+            ret_code=code, ret_msg=message, time_now=get_current_timestamp(), result=pb.AccountDetail(login=login)
+        )
+
+
+DEPOSIT = Operation(pb.DepositResponse, False, False)
+WITHDRAW = Operation(pb.WithdrawResponse, False, True)
+CREDIT_DEPOSIT = Operation(pb.CreditDepositResponse, True, False)
+CREDIT_WITHDRAW = Operation(pb.CreditWithdrawResponse, True, True)
+
+
+@dataclass(frozen=True, slots=True)
+class Receipt:
+    amount: float
+    deal_id: int | None
+    expires: float
+
+
+class ReferenceConflict(ValueError):
+    pass
+
+
+def reference_tag(comment: str) -> str:
+    # MT5 历史中的业务键沿用首个空格之前的标识，说明文字不参与查重。
+    tag = comment.partition(" ")[0]
+    if comment and (not tag.strip() or "\x00" in tag or len(tag.encode("utf-16-le")) > 62):
+        raise ValueError("资金备注首段需为 1–31 个 UTF-16 单元的唯一标识")
+    return tag
+
+
+class BalanceService(BaseService, rpc.MT5ManagerServicer):
+    METHODS = ["Deposit", "Withdraw", "CreditDeposit", "CreditWithdraw"]
+
+    def __init__(self, pool: MT5ConnectionPool, cache=None):
         super().__init__(pool)
         self._cache = cache
-        cache_status = "enabled" if cache and cache.enabled else "disabled"
-        logger.info("BalanceService initialized with %d methods, cache=%s", len(self.METHODS), cache_status)
+        self._locks = [Lock() for _ in range(128)]
+        self._receipts = [{} for _ in self._locks]
 
+    def Deposit(self, request, context):
+        return self._execute(DEPOSIT, request)
 
-    def _timeout_error_response(self, method_name: str, error_msg: str):
-        response_map = {
-            "Deposit": lambda: pb.DepositResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-            "Withdraw": lambda: pb.WithdrawResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-            "CreditDeposit": lambda: pb.CreditDepositResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-            "CreditWithdraw": lambda: pb.CreditWithdrawResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-        }
-        if method_name not in response_map:
-            raise ValueError(f"Unknown method: {method_name}")
-        return response_map[method_name]()
+    def Withdraw(self, request, context):
+        return self._execute(WITHDRAW, request)
 
-    def _unknown_error_response(self, method_name: str, error_msg: str):
-        response_map = {
-            "Deposit": lambda: pb.DepositResponse(
-                ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-            "Withdraw": lambda: pb.WithdrawResponse(
-                ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-            "CreditDeposit": lambda: pb.CreditDepositResponse(
-                ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-            "CreditWithdraw": lambda: pb.CreditWithdrawResponse(
-                ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}",
-                time_now=get_current_timestamp(), result=pb.AccountDetail(),
-            ),
-        }
-        if method_name not in response_map:
-            raise ValueError(f"Unknown method: {method_name}")
-        return response_map[method_name]()
+    def CreditDeposit(self, request, context):
+        return self._execute(CREDIT_DEPOSIT, request)
 
+    def CreditWithdraw(self, request, context):
+        return self._execute(CREDIT_WITHDRAW, request)
 
-    def _invalidate_user_cache(self, login: int):
-        import datetime
-        import time
-        if self._cache and self._cache.enabled:
-            try:
-                self._cache.delete(CacheKeys.user(login))
-                self._cache.delete(CacheKeys.account(login))
-                self._cache.delete(CacheKeys.orders(login, "Opened"))
-                self._cache.delete(CacheKeys.orders(login, "PendingOnly"))
-                self._cache.delete(CacheKeys.positions(login))
-                today_str = datetime.datetime.utcfromtimestamp(time.time()).strftime("%Y%m%d")
-                self._cache.delete(CacheKeys.deals_daily(login, today_str))
-                self._cache.delete(CacheKeys.orders_history_daily(login, today_str))
-            except Exception as e:
-                logger.warning("Failed to invalidate cache for login=%s: %s", login, e)
+    def _execute(self, op, request):
+        login, amount = request.login, request.amount
+        if login <= 0 or not math.isfinite(amount) or not 0 < amount <= 1_000_000_000:
+            return op.reply(login, ERROR_INVALID_PARAM, "login/amount 参数无效")
+        try:
+            tag = reference_tag(request.comment)
+        except ValueError as exc:
+            return op.reply(login, ERROR_INVALID_PARAM, str(exc))
 
-    def _check_deal_exists_by_comment(self, api, login: int, comment: str, deal_action: int,
-                                       negative: bool = False):
+        index = login % len(self._locks)
+        key = (login, op.credit, op.negative, tag)
+        lock = self._locks[index]
+        if not lock.acquire(timeout=10):
+            return op.reply(login, ERROR_TIMEOUT, "账户操作排队超时，未提交资金请求")
+        try:
+            receipts = self._receipts[index]
+            now = time.monotonic()
+            for expired in [k for k, v in receipts.items() if v.expires <= now]:
+                del receipts[expired]
+            previous = receipts.get(key) if tag else None
+            if previous and previous.amount != amount:
+                raise ReferenceConflict("业务键已用于不同金额")
+            if previous and previous.deal_id:
+                return self._duplicate(op, login, previous.deal_id)
+
+            with self._pool.get_connection() as conn:
+                if tag:
+                    match = self._check_deal_exists_by_comment(
+                        conn.api, login, tag, op.action, negative=op.negative, amount=amount
+                    )
+                    if match:
+                        return self._duplicate(op, login, match)
+                    if previous:
+                        return op.reply(login, ERROR_TIMEOUT, "前次资金结果未知，未重复提交，请核对 MT5 流水")
+                return self._write(conn, op, request, tag, receipts, key)
+        except ReferenceConflict as exc:
+            return op.reply(login, ERROR_INVALID_PARAM, str(exc))
+        except Exception as exc:
+            logger.exception("Balance lookup or connection failed for login=%s", login)
+            return op.reply(
+                login,
+                ERROR_TIMEOUT if isinstance(exc, TimeoutError) else ERROR_GENERIC,
+                "资金查重或连接失败，未提交新请求",
+            )
+        finally:
+            lock.release()
+
+    @staticmethod
+    def _duplicate(op, login, deal):
+        return op.reply(login, SUCCESS, f"该资金操作已完成，deal_id={deal}")
+
+    @staticmethod
+    def _check_deal_exists_by_comment(api, login, comment, deal_action, negative=False, amount=None):
         if not comment:
             return None
-
-        try:
-            import time as time_module
-            from_time, to_time = idempotency_window(time_module.time())
-
-            deals = mt5_call_with_timeout(
-                lambda: api.DealRequest(login, from_time, to_time),
-                timeout=15,
-                operation="DealRequest(idempotency_check)"
-            )
-
-            if not deals:
+        deals = api.DealRequest(login, *idempotency_window(time.time()))
+        if not isinstance(deals, (list, tuple)):
+            if deals is False and get_mt5_error_code(mt5manager.LastError()) == ERROR_USER_NOT_FOUND:
                 return None
+            raise RuntimeError("DealRequest did not return history")
+        for deal in deals:
+            if deal.Comment != comment or deal.Action != deal_action:
+                continue
+            profit = float(deal.Profit)
+            if profit == 0 or (profit < 0) != negative:
+                continue
+            if amount is not None and abs(profit) != amount:
+                raise ReferenceConflict("同一业务键的历史金额不一致")
+            if int(deal.Deal) <= 0:
+                raise RuntimeError("Missing balance deal ticket")
+            return int(deal.Deal)
+        return None
 
-            for deal in deals:
-                if deal.Comment != comment or deal.Action != deal_action:
-                    continue
-                profit = float(getattr(deal, "Profit", 0.0))
-                if negative and profit > 0:
-                    continue
-                if not negative and profit < 0:
-                    continue
-                logger.warning(
-                    "[IDEMPOTENT] Found existing deal: login=%s comment=%s deal_id=%s profit=%s",
-                    login, comment, deal.Deal, profit
-                )
-                return deal.Deal
-
-            return None
-
-        except MT5TimeoutError:
-            self._mark_conn_poisoned("timeout")
-            logger.error("[IDEMPOTENT] Check timeout: login=%s comment=%s", login, comment)
-            return -1
-        except Exception as e:
-            logger.warning("[IDEMPOTENT] Check failed: login=%s comment=%s err=%s", login, comment, e)
-            return None
-
-
-    @with_pool_connection
-    def Deposit(self, request, context):
-        logger.info("Deposit request login=%s amount=%s", request.login, request.amount)
-
-        if request.login <= 0 or request.amount <= 0:
-            return pb.DepositResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="login/amount 参数无效",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        api = self.api
-
-        if request.comment:
-            existing_deal_id = self._check_deal_exists_by_comment(
-                api, request.login, request.comment,
-                mt5manager.MTDeal.EnDealAction.DEAL_BALANCE
-            )
-            if existing_deal_id == -1:
-                return pb.DepositResponse(
-                    ret_code=ERROR_TIMEOUT,
-                    ret_msg="幂等检查超时，请查询交易记录确认状态后再决定是否重试",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-            if existing_deal_id:
-                logger.info("[IDEMPOTENT] Deposit already executed: login=%s deal_id=%s", request.login, existing_deal_id)
-                self._invalidate_user_cache(request.login)
-                return pb.DepositResponse(
-                    ret_code=SUCCESS,
-                    ret_msg=f"充值已完成 (幂等响应, deal_id={existing_deal_id})",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-
+    def _write(self, conn, op, request, tag, receipts, key):
+        login, amount = request.login, request.amount
+        value = -amount if op.negative else amount
+        if tag:
+            receipts[key] = Receipt(amount, None, time.monotonic() + HISTORY_SECONDS)
         try:
-            mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
-            # DealerBalance 调用后立即在同一线程捕获模块级 LastError。
-            _deposit_last_error = [None]
-            def _do_deposit():
-                result = api.DealerBalance(request.login, request.amount,
-                    int(mt5manager.MTDeal.EnDealAction.DEAL_BALANCE), mt5_comment_tag)
-                if result is False:
-                    _deposit_last_error[0] = mt5manager.LastError()
-                return result
-            deal_id = mt5_call_with_timeout(
-                _do_deposit,
-                timeout=10,
-                operation=f"DealerBalance(Deposit, login={request.login})"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("Deposit timeout login=%s: %s", request.login, e)
-            return pb.DepositResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg="充值超时: MT5 服务器响应慢",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
+            deal_id = conn.api.DealerBalance(login, value, op.action, tag)
+            if deal_id is False:
+                err = mt5manager.LastError()
+                code = get_mt5_error_code(err) or ERROR_GENERIC
+                return op.reply(login, code, f"资金操作未确认，请核对流水。{get_mt5_error_message(err)}")
+            if type(deal_id) is not int or deal_id <= 0:
+                raise RuntimeError("Missing DealerBalance deal ticket")
+        except Exception:
+            logger.exception("Unknown DealerBalance outcome for login=%s", login)
+            return op.reply(login, ERROR_TIMEOUT, "资金执行结果未知，请核对 MT5 流水，勿直接重试")
+        finally:
+            self._invalidate_user_cache(login)
 
-        if deal_id is False:
-            raw_last_error = _deposit_last_error[0]
-            error_desc = raw_last_error[2] if raw_last_error and len(raw_last_error) >= 3 else ''
-            pool_stats = self._pool.stats() if self._pool else {}
-
-            if error_desc == 'Invalid data':
-                try:
-                    user_check = mt5_call_with_timeout(
-                        lambda: api.UserRequest(request.login),
-                        timeout=5,
-                        operation=f"UserRequest(deposit_diag, login={request.login})"
-                    )
-                    if user_check is False or user_check is None:
-                        logger.error(
-                            "Deposit failed: login=%s does NOT exist on this MT5 server. "
-                            "raw_last_error=%s pool_total=%s pool_available=%s",
-                            request.login, raw_last_error,
-                            pool_stats.get('total_connections', '?'),
-                            pool_stats.get('available_connections', '?'),
-                        )
-                        return pb.DepositResponse(
-                            ret_code=ERROR_USER_NOT_FOUND,
-                            ret_msg=f"充值失败: MT5 账号 {request.login} 不存在",
-                            time_now=get_current_timestamp(),
-                            result=pb.AccountDetail(login=request.login),
-                        )
-                except Exception as _diag_err:
-                    logger.warning("Deposit diagnostic UserRequest failed: login=%s err=%s", request.login, _diag_err)
-
-            logger.error(
-                "Deposit DealerBalance returned False: login=%s amount=%s comment='%s' "
-                "raw_last_error=%s pool_total=%s pool_available=%s",
-                request.login, request.amount, request.comment,
-                raw_last_error,
-                pool_stats.get('total_connections', '?'),
-                pool_stats.get('available_connections', '?'),
-            )
-            return pb.DepositResponse(
-                ret_code=get_mt5_error_code(raw_last_error),
-                ret_msg=f"充值失败: {get_mt5_error_message(raw_last_error)}",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        logger.info("Deposit success login=%s amount=%s deal_id=%s", request.login, request.amount, deal_id)
-
-        if request.enable_trading:
+        if tag:
+            receipts[key] = Receipt(amount, deal_id, time.monotonic() + HISTORY_SECONDS)
+        message = f"资金操作成功，deal_id={deal_id}"
+        if op is DEPOSIT and request.enable_trading:
             try:
-                rights = (
-                    int(mt5manager.MTUser.EnUsersRights.USER_RIGHT_ENABLED) |
-                    int(mt5manager.MTUser.EnUsersRights.USER_RIGHT_PASSWORD) |
-                    int(mt5manager.MTUser.EnUsersRights.USER_RIGHT_EXPERT)
-                )
-                enable_result = mt5_call_with_timeout(
-                    lambda: api.user_update(request.login, {"Rights": rights}),
-                    timeout=10,
-                    operation="UserUpdate(enable_trading)"
-                )
-                if enable_result is not None and enable_result.ok:
-                    logger.info("Deposit: enabled trading rights for login=%s", request.login)
-                else:
-                    logger.warning("Deposit: enable trading rights returned failure for login=%s", request.login)
-            except Exception as e:
-                logger.warning("Deposit: failed to enable trading rights: %s", e)
+                if not conn.api.enable_trading(login):
+                    raise RuntimeError("UserUpdate failed")
+            except Exception:
+                logger.exception("Trading enablement failed after deal=%s", deal_id)
+                message += "，交易权限未确认，请单独核对权限，勿重复入金"
+        return op.reply(login, SUCCESS, message)
 
-        self._invalidate_user_cache(request.login)
-        return pb.DepositResponse(
-            ret_code=SUCCESS,
-            ret_msg="deposit success",
-            time_now=get_current_timestamp(),
-            result=pb.AccountDetail(login=request.login),
-        )
-
-    @with_pool_connection
-    def Withdraw(self, request, context):
-        logger.info("Withdraw request login=%s amount=%s", request.login, request.amount)
-
-        if request.login <= 0 or request.amount <= 0:
-            return pb.WithdrawResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="login/amount 参数无效",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        api = self.api
-
-        if request.comment:
-            existing_deal_id = self._check_deal_exists_by_comment(
-                api, request.login, request.comment,
-                mt5manager.MTDeal.EnDealAction.DEAL_BALANCE, negative=True
-            )
-            if existing_deal_id == -1:
-                return pb.WithdrawResponse(
-                    ret_code=ERROR_TIMEOUT,
-                    ret_msg="幂等检查超时，请查询交易记录确认状态后再决定是否重试",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-            if existing_deal_id:
-                logger.info("[IDEMPOTENT] Withdraw already executed: login=%s deal_id=%s", request.login, existing_deal_id)
-                self._invalidate_user_cache(request.login)
-                return pb.WithdrawResponse(
-                    ret_code=SUCCESS,
-                    ret_msg=f"提现已完成 (幂等响应, deal_id={existing_deal_id})",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-
+    def _invalidate_user_cache(self, login):
+        if not self._cache or not self._cache.enabled:
+            return
         try:
-            mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
-            _withdraw_last_error = [None]
-            def _do_withdraw():
-                result = api.DealerBalance(request.login, -request.amount,
-                    int(mt5manager.MTDeal.EnDealAction.DEAL_BALANCE), mt5_comment_tag)
-                if result is False:
-                    _withdraw_last_error[0] = mt5manager.LastError()
-                return result
-            deal_id = mt5_call_with_timeout(
-                _do_withdraw,
-                timeout=10,
-                operation=f"DealerBalance(Withdraw, login={request.login})"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("Withdraw timeout login=%s: %s", request.login, e)
-            return pb.WithdrawResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg="提现超时: MT5 服务器响应慢",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        if deal_id is False:
-            raw_last_error = _withdraw_last_error[0]
-            error_desc = raw_last_error[2] if raw_last_error and len(raw_last_error) >= 3 else ''
-            pool_stats = self._pool.stats() if self._pool else {}
-
-            if error_desc == 'Invalid data':
-                try:
-                    user_check = mt5_call_with_timeout(
-                        lambda: api.UserRequest(request.login),
-                        timeout=5,
-                        operation=f"UserRequest(withdraw_diag, login={request.login})"
-                    )
-                    if user_check is False or user_check is None:
-                        logger.error(
-                            "Withdraw failed: login=%s does NOT exist on this MT5 server. "
-                            "raw_last_error=%s pool_total=%s pool_available=%s",
-                            request.login, raw_last_error,
-                            pool_stats.get('total_connections', '?'),
-                            pool_stats.get('available_connections', '?'),
-                        )
-                        return pb.WithdrawResponse(
-                            ret_code=ERROR_USER_NOT_FOUND,
-                            ret_msg=f"提现失败: MT5 账号 {request.login} 不存在",
-                            time_now=get_current_timestamp(),
-                            result=pb.AccountDetail(login=request.login),
-                        )
-                except Exception as _diag_err:
-                    logger.warning("Withdraw diagnostic UserRequest failed: login=%s err=%s", request.login, _diag_err)
-
-            logger.error(
-                "Withdraw DealerBalance returned False: login=%s amount=%s comment='%s' "
-                "raw_last_error=%s pool_total=%s pool_available=%s",
-                request.login, request.amount, request.comment,
-                raw_last_error,
-                pool_stats.get('total_connections', '?'),
-                pool_stats.get('available_connections', '?'),
-            )
-            return pb.WithdrawResponse(
-                ret_code=get_mt5_error_code(raw_last_error),
-                ret_msg=f"提现失败: {get_mt5_error_message(raw_last_error)}",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        logger.info("Withdraw success login=%s amount=%s deal_id=%s", request.login, request.amount, deal_id)
-        self._invalidate_user_cache(request.login)
-        return pb.WithdrawResponse(
-            ret_code=SUCCESS,
-            ret_msg="withdraw success",
-            time_now=get_current_timestamp(),
-            result=pb.AccountDetail(login=request.login),
-        )
-
-    @with_pool_connection
-    def CreditDeposit(self, request, context):
-        logger.info("CreditDeposit request login=%s amount=%s", request.login, request.amount)
-
-        if request.login <= 0 or request.amount <= 0:
-            return pb.CreditDepositResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="login/amount 参数无效",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        api = self.api
-
-        if request.comment:
-            existing_deal_id = self._check_deal_exists_by_comment(
-                api, request.login, request.comment,
-                mt5manager.MTDeal.EnDealAction.DEAL_CREDIT
-            )
-            if existing_deal_id == -1:
-                return pb.CreditDepositResponse(
-                    ret_code=ERROR_TIMEOUT,
-                    ret_msg="幂等检查超时，请查询交易记录确认状态后再决定是否重试",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-            if existing_deal_id:
-                logger.info("[IDEMPOTENT] CreditDeposit already executed: login=%s deal_id=%s", request.login, existing_deal_id)
-                self._invalidate_user_cache(request.login)
-                return pb.CreditDepositResponse(
-                    ret_code=SUCCESS,
-                    ret_msg=f"信用充值已完成 (幂等响应, deal_id={existing_deal_id})",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-
-        try:
-            mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
-            deal_id = mt5_call_with_timeout(
-                lambda: api.DealerBalance(request.login, request.amount,
-                    int(mt5manager.MTDeal.EnDealAction.DEAL_CREDIT), mt5_comment_tag),
-                timeout=10,
-                operation=f"DealerBalance(CreditDeposit, login={request.login})"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("CreditDeposit timeout login=%s: %s", request.login, e)
-            return pb.CreditDepositResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg="信用充值超时: MT5 服务器响应慢",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        if deal_id is False:
-            raw_last_error = mt5manager.LastError()
-            error = mt5_error()
-            logger.error(
-                "CreditDeposit DealerBalance returned False: login=%s amount=%s comment='%s' "
-                "raw_last_error=%s desc=%s",
-                request.login, request.amount, request.comment,
-                raw_last_error, get_mt5_error_message(error),
-            )
-            return pb.CreditDepositResponse(
-                ret_code=get_mt5_error_code(error),
-                ret_msg=f"信用充值失败: {get_mt5_error_message(error)}",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        logger.info("CreditDeposit success login=%s amount=%s deal_id=%s", request.login, request.amount, deal_id)
-        self._invalidate_user_cache(request.login)
-        return pb.CreditDepositResponse(
-            ret_code=SUCCESS,
-            ret_msg="credit deposit success",
-            time_now=get_current_timestamp(),
-            result=pb.AccountDetail(login=request.login),
-        )
-
-    @with_pool_connection
-    def CreditWithdraw(self, request, context):
-        logger.info("CreditWithdraw request login=%s amount=%s", request.login, request.amount)
-
-        if request.login <= 0 or request.amount <= 0:
-            return pb.CreditWithdrawResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="login/amount 参数无效",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        api = self.api
-
-        if request.comment:
-            existing_deal_id = self._check_deal_exists_by_comment(
-                api, request.login, request.comment,
-                mt5manager.MTDeal.EnDealAction.DEAL_CREDIT, negative=True
-            )
-            if existing_deal_id == -1:
-                return pb.CreditWithdrawResponse(
-                    ret_code=ERROR_TIMEOUT,
-                    ret_msg="幂等检查超时，请查询交易记录确认状态后再决定是否重试",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-            if existing_deal_id:
-                logger.info("[IDEMPOTENT] CreditWithdraw already executed: login=%s deal_id=%s", request.login, existing_deal_id)
-                self._invalidate_user_cache(request.login)
-                return pb.CreditWithdrawResponse(
-                    ret_code=SUCCESS,
-                    ret_msg=f"信用提现已完成 (幂等响应, deal_id={existing_deal_id})",
-                    time_now=get_current_timestamp(),
-                    result=pb.AccountDetail(login=request.login),
-                )
-
-        try:
-            mt5_comment_tag = (request.comment or "").split(" ")[0][:31]
-            deal_id = mt5_call_with_timeout(
-                lambda: api.DealerBalance(request.login, -request.amount,
-                    int(mt5manager.MTDeal.EnDealAction.DEAL_CREDIT), mt5_comment_tag),
-                timeout=10,
-                operation=f"DealerBalance(CreditWithdraw, login={request.login})"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("CreditWithdraw timeout login=%s: %s", request.login, e)
-            return pb.CreditWithdrawResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg="信用提现超时: MT5 服务器响应慢",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        if deal_id is False:
-            raw_last_error = mt5manager.LastError()
-            error = mt5_error()
-            logger.error(
-                "CreditWithdraw DealerBalance returned False: login=%s amount=%s comment='%s' "
-                "raw_last_error=%s desc=%s",
-                request.login, request.amount, request.comment,
-                raw_last_error, get_mt5_error_message(error),
-            )
-            return pb.CreditWithdrawResponse(
-                ret_code=get_mt5_error_code(error),
-                ret_msg=f"信用提现失败: {get_mt5_error_message(error)}",
-                time_now=get_current_timestamp(),
-                result=pb.AccountDetail(login=request.login),
-            )
-
-        logger.info("CreditWithdraw success login=%s amount=%s deal_id=%s", request.login, request.amount, deal_id)
-        self._invalidate_user_cache(request.login)
-        return pb.CreditWithdrawResponse(
-            ret_code=SUCCESS,
-            ret_msg="credit withdraw success",
-            time_now=get_current_timestamp(),
-            result=pb.AccountDetail(login=request.login),
-        )
+            today = datetime.now(timezone.utc).strftime("%Y%m%d")
+            for key in (
+                CacheKeys.user(login),
+                CacheKeys.account(login),
+                CacheKeys.orders(login, "Opened"),
+                CacheKeys.orders(login, "PendingOnly"),
+                CacheKeys.positions(login),
+                CacheKeys.deals_daily(login, today),
+                CacheKeys.orders_history_daily(login, today),
+            ):
+                self._cache.delete(key)
+        except Exception:
+            logger.exception("Cache invalidation failed for login=%s", login)

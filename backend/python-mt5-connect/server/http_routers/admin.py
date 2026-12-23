@@ -86,7 +86,7 @@ def _svc(req: Request) -> AdminService:
 
 
 @router.post("/users", response_model=AddUserResp, summary="创建账户 (AddUser)")
-async def add_user(body: AddUserReq, request: Request, _=Depends(require_auth)):
+def add_user(body: AddUserReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).AddUser(_R(**body.model_dump()), _Ctx())
     result = None
     if r.ret_code == 0:
@@ -99,7 +99,7 @@ async def add_user(body: AddUserReq, request: Request, _=Depends(require_auth)):
 
 
 @router.put("/users/{login}", response_model=BaseResp, summary="更新账户 (UpdateUser)")
-async def update_user(login: int, body: UpdateUserReq, request: Request, _=Depends(require_auth)):
+def update_user(login: int, body: UpdateUserReq, request: Request, _=Depends(require_auth)):
     data = body.model_dump()
     data["login"] = login
     r = _svc(request).UpdateUser(_R(**data), _Ctx())
@@ -107,14 +107,14 @@ async def update_user(login: int, body: UpdateUserReq, request: Request, _=Depen
 
 
 @router.post("/symbols", response_model=BaseResp, summary="创建/更新品种 (CreateOrUpdateSymbol)")
-async def create_or_update_symbol(body: SymbolReq, request: Request, _=Depends(require_auth)):
+def create_or_update_symbol(body: SymbolReq, request: Request, _=Depends(require_auth)):
     symbol = pb2.MTConSymbol(**body.model_dump())
     r = _svc(request).CreateOrUpdateSymbol(pb2.CreateOrUpdateSymbolRequest(symbol=symbol), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 @router.delete("/symbols/{symbol}", response_model=BaseResp, summary="删除品种 (DeleteSymbol)")
-async def delete_symbol(symbol: str, request: Request, _=Depends(require_auth)):
+def delete_symbol(symbol: str, request: Request, _=Depends(require_auth)):
     r = _svc(request).DeleteSymbol(_R(symbol=symbol), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
@@ -125,7 +125,7 @@ class UpdateSpreadReq(BaseModel):
 
 
 @router.get("/spread-config", response_model=SpreadConfigResp, summary="获取品种点差配置 (GetSpreadConfig)")
-async def get_spread_config(
+def get_spread_config(
     request: Request,
     symbol: str = Query(..., description="品种名称, 如 EURUSD"),
     _=Depends(require_auth),
@@ -140,6 +140,6 @@ async def get_spread_config(
 
 
 @router.put("/spread", response_model=BaseResp, summary="更新品种点差 (UpdateSpread)")
-async def update_spread(body: UpdateSpreadReq, request: Request, _=Depends(require_auth)):
+def update_spread(body: UpdateSpreadReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).UpdateSpread(_R(**body.model_dump()), _Ctx())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)

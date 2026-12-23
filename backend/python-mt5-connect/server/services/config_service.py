@@ -1,9 +1,7 @@
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Optional
 
-import grpc
 import MT5Manager as mt5manager
 import pb2 as pb
 from pb2 import mt5_service_pb2_grpc as rpc
@@ -12,7 +10,7 @@ from .base_service import BaseService
 from cache import CacheKeys, CacheTTL
 from connection_pool import MT5ConnectionPool
 from mt5_singleflight import Singleflight
-from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
+from mt5_timeout import mt5_call_with_timeout
 from mt5_utils import get_current_timestamp
 
 logger = logging.getLogger(__name__)
@@ -31,7 +29,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         "GetDataSources",
     ]
 
-    def __init__(self, pool, admin_service=None, cache=None):
+    def __init__(self, pool: MT5ConnectionPool, admin_service=None, cache=None):
         super().__init__(pool)
         self._admin_service = admin_service
         self._cache = cache

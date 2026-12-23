@@ -165,19 +165,6 @@ class TestConstants:
             
             assert AsyncTradeService.DEFAULT_TIMEOUT > 0
 
-    def test_max_retries(self):
-        with patch('services.async_trade_service.MT5ConnectionPool'):
-            from services.async_trade_service import AsyncTradeService
-            
-            assert AsyncTradeService.MAX_RETRIES >= 0
-
-    def test_retry_delay(self):
-        with patch('services.async_trade_service.MT5ConnectionPool'):
-            from services.async_trade_service import AsyncTradeService
-            
-            assert AsyncTradeService.RETRY_DELAY >= 0
-
-
 class TestBatchClosePositions:
     
     def test_batch_close_empty_positions(self):

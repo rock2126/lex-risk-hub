@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -60,14 +60,14 @@ def _svc(req: Request) -> TradeService:
 
 
 @router.post("/orders", response_model=SendOrderResp, summary="下单 (SendOrder)")
-async def send_order(body: SendOrderReq, request: Request, _=Depends(require_auth)):
+def send_order(body: SendOrderReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).SendOrder(_R(**body.model_dump()), _Ctx())
     order_id = getattr(getattr(r, "result", None), "order_id", 0) or 0
     return SendOrderResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, order_id=order_id)
 
 
 @router.post("/positions/{position}/close", response_model=ClosePositionResp, summary="平仓 (ClosePosition)")
-async def close_position(
+def close_position(
     position: int,
     body: ClosePositionReq,
     request: Request,
@@ -88,7 +88,7 @@ async def close_position(
 
 
 @router.delete("/orders/{order_id}", response_model=BaseResp, summary="删除挂单 (DeleteOrder)")
-async def delete_order(
+def delete_order(
     order_id: int,
     request: Request,
     login: int = Query(0, description="账户 login (可选，用于缓存失效)"),
@@ -99,7 +99,7 @@ async def delete_order(
 
 
 @router.put("/orders/{order_id}", response_model=BaseResp, summary="修改挂单/持仓SLTP (UpdateOrder)")
-async def update_order(
+def update_order(
     order_id: int,
     body: UpdateOrderReq,
     request: Request,

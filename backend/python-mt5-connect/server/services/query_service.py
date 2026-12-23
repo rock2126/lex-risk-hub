@@ -3,7 +3,6 @@ import time as time_module
 import threading
 from typing import Optional
 
-import grpc
 import MT5Manager as mt5manager
 import pb2 as pb
 from pb2 import mt5_service_pb2_grpc as rpc
@@ -14,10 +13,9 @@ from cache import RedisCache, CacheKeys, CacheTTL
 from mt5_utils import (
     SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, ERROR_GENERIC,
     ERROR_USER_NOT_FOUND,
-    get_current_timestamp, mt5_error,
-    build_user_detail, build_mt_user, build_mt_account,
+    get_current_timestamp, build_user_detail, build_mt_user, build_mt_account,
     build_mt_order, build_mt_position, build_mt_deal, build_mt_request,
-    build_mt_tick_short, build_mt_con_symbol,
+    build_mt_con_symbol,
 )
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
 from mt5_singleflight import Singleflight, TooManyWaitersError
@@ -615,7 +613,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
         today_str = datetime.datetime.utcfromtimestamp(now).strftime("%Y%m%d")
         
         all_deals = []
-        api = self.api
         
         if from_time < today_start:
             historical_deals = self._get_deals_historical(
@@ -747,7 +744,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
         return all_deals
     
     def GetAllOrders(self, request, context):
-        import datetime
         
         from_time = getattr(request, 'from', 0) if getattr(request, 'from', 0) > 0 else 0
         to_time = request.to if request.to > 0 else 0

@@ -53,7 +53,6 @@ class RabbitMQPublisher(MQPublisher):
         try:
             import pika
             self.pika = pika
-            PIKA_AVAILABLE = True
         except ImportError:
             logger.error("pika library not installed. Install with: pip install pika")
             raise RuntimeError("pika library required for RabbitMQ")
@@ -114,8 +113,8 @@ class RabbitMQPublisher(MQPublisher):
             logger.error("RabbitMQ publish error: %s", e, exc_info=True)
             try:
                 self._connect()
-            except:
-                pass
+            except Exception:
+                logger.exception("RabbitMQ reconnect failed")
     
     def close(self):
         if self.connection and not self.connection.is_closed:
@@ -186,7 +185,7 @@ class KafkaMQPublisher(MQPublisher):
     def publish(self, topic: str, message: Dict[str, Any]):
         try:
             kafka_topic = f"mt5-{topic}"
-            future = self.producer.send(kafka_topic, value=message)
+            self.producer.send(kafka_topic, value=message)
             self._messages_sent += 1
             logger.debug("Published to Kafka topic '%s'", kafka_topic)
         except Exception as e:

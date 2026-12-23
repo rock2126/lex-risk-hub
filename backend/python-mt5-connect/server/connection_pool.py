@@ -458,8 +458,8 @@ class MT5ConnectionPool:
             logger.warning("Releasing unknown connection, ignoring")
             return
 
-        if not conn._worker_conn.is_alive():
-            logger.warning("Worker died during use, discarding instead of releasing: %s", conn)
+        if conn._poisoned or not conn._worker_conn.is_alive():
+            logger.warning("Discarding an unhealthy worker: %s", conn)
             self._close_connection(conn)
             return
 

@@ -37,7 +37,7 @@ from services import (
 )
 from cache import RedisCache
 from pumping import PumpingManager
-from mq_manager import MQManager, create_mq_manager_from_env
+from mq_manager import create_mq_manager_from_env
 
 from telemetry import init_telemetry, configure_trace_logging, TelemetryManager
 from auth import AuthInterceptor
@@ -65,6 +65,7 @@ SERVICE_MODE = os.environ.get("MT5_SERVICE_MODE", "all")
 _services = []
 admin_service = None
 _grpc_server = None
+_http_server = None
 _manager_pool = None
 _redis_cache = None
 _pumping_manager = None
@@ -80,7 +81,13 @@ def _shutdown_handler(signum, frame):
         _notifier.service_stop(f"Signal {signum}")
     
     if _grpc_server:
-        _grpc_server.stop(grace=10)
+        stopped = _grpc_server.stop(grace=10)
+    if _http_server:
+        server, thread = _http_server
+        server.should_exit = True
+        thread.join(timeout=12)
+    if _grpc_server:
+        stopped.wait(timeout=11)
     
     for svc in _services:
         try:
@@ -114,10 +121,9 @@ def _shutdown_handler(signum, frame):
 
 
 def serve():
-    global _grpc_server, _services, _manager_pool, _redis_cache, _pumping_manager, _telemetry, _notifier, _mq_manager, admin_service
+    global _grpc_server, _http_server, _services, _manager_pool, _redis_cache, _pumping_manager, _telemetry, _notifier, _mq_manager, admin_service
     
     
-    from telemetry import configure_trace_logging
     configure_trace_logging()
     
     _telemetry = init_telemetry()
@@ -340,6 +346,7 @@ def serve():
         logger.info("  - ReportsService created (%d methods)", len(ReportsService.METHODS))
     
     methods_subset_str = os.environ.get("MT5_METHODS_SUBSET", "").strip()
+    allowed_methods = None
     if methods_subset_str:
         allowed_methods = set(m.strip() for m in methods_subset_str.split(",") if m.strip())
         for svc in _services:
@@ -385,7 +392,8 @@ def serve():
         reflection.SERVICE_NAME
     )
     reflection.enable_server_reflection(SERVICE_NAMES, _grpc_server)
-    _grpc_server.add_insecure_port(f"{HOST}:{PORT}")
+    if not _grpc_server.add_insecure_port(f"{HOST}:{PORT}"):
+        raise RuntimeError(f"Cannot bind gRPC server to {HOST}:{PORT}")
     logger.info("MT5 Manager gRPC server listening on %s:%s", HOST, PORT)
     _grpc_server.start()
     
@@ -396,8 +404,11 @@ def serve():
     if http_enabled:
         try:
             from http_server import start_http_server
-            start_http_server(_manager_pool, _redis_cache, _pumping_manager,
-                              admin_service=admin_service, quotes_service=quotes_service)
+            _http_server = start_http_server(
+                _manager_pool, _redis_cache, _pumping_manager,
+                admin_service=admin_service, quotes_service=quotes_service,
+                services=_services, subset=allowed_methods,
+            )
         except Exception as e:
             logger.error("Failed to start HTTP server: %s", e)
     

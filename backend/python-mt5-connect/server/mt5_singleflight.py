@@ -1,7 +1,6 @@
 import logging
 import os
 import threading
-import time
 from typing import Any, Callable, Optional, TypeVar
 
 logger = logging.getLogger(__name__)

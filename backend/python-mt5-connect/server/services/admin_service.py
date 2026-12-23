@@ -1,7 +1,6 @@
 import logging
 import threading
 import time
-from contextlib import contextmanager
 from typing import Optional
 
 import MT5Manager as mt5manager
@@ -14,11 +13,10 @@ from cache import RedisCache, CacheKeys
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
 from mt5_utils import (
     SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, ERROR_GENERIC,
-    ERROR_USER_EXISTS, ERROR_USER_NOT_FOUND, GOOD_RET_CODES,
+    ERROR_USER_EXISTS, ERROR_USER_NOT_FOUND,
     get_current_timestamp, mt5_error, get_mt5_error_code, get_mt5_error_message,
-    build_user_detail, build_mt_con_symbol, validate_password, get_mt5_retcode_desc,
+    build_user_detail, build_mt_con_symbol, validate_password,
 )
-from .trade_service import DealerSink
 
 logger = logging.getLogger(__name__)
 

@@ -7,10 +7,9 @@ import threading
 import time
 import uuid
 from collections import deque
-from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, Iterator, List, Optional, Set
+from typing import Any, Dict, Iterator, List, Optional, Set
 
 DEFAULT_QUEUE_SIZE = int(os.getenv("MT5_PUMPING_QUEUE_SIZE", "1000"))
 

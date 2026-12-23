@@ -69,7 +69,7 @@ def _svc(req: Request) -> MonitoringService:
 
 
 @router.get("/online-users", response_model=OnlineUsersResp, summary="在线用户 (GetOnlineUsers)")
-async def get_online_users(request: Request, _=Depends(require_auth)):
+def get_online_users(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetOnlineUsers(_R(), _Ctx())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(u) for u in inner]
@@ -78,7 +78,7 @@ async def get_online_users(request: Request, _=Depends(require_auth)):
 
 
 @router.get("/health", response_model=HealthResp, summary="服务健康检查 (HealthCheck)")
-async def health_check(request: Request, _=Depends(require_auth)):
+def health_check(request: Request, _=Depends(require_auth)):
     r = _svc(request).HealthCheck(_R(), _Ctx())
     healthy = r.ret_code == 0
     details = _proto_to_dict(getattr(r, "result", None))
@@ -86,14 +86,14 @@ async def health_check(request: Request, _=Depends(require_auth)):
 
 
 @router.get("/server-time", response_model=ServerTimeResp, summary="获取服务器时间 (GetServerTime)")
-async def get_server_time(request: Request, _=Depends(require_auth)):
+def get_server_time(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetServerTime(_R(), _Ctx())
     server_time = getattr(getattr(r, "result", None), "server_time", 0) or 0
     return ServerTimeResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, server_time=server_time)
 
 
 @router.get("/pool-stats", response_model=PoolStatsResp, summary="连接池统计 (GetConnectionPoolStats)")
-async def get_pool_stats(request: Request, _=Depends(require_auth)):
+def get_pool_stats(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetConnectionPoolStats(_R(), _Ctx())
     stats = _proto_to_dict(getattr(r, "result", None))
     return PoolStatsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, stats=stats)
@@ -112,14 +112,14 @@ def get_server_info(request: Request, _=Depends(require_auth)):
 
 
 @router.get("/system-metrics", response_model=SystemMetricsResp, summary="系统指标 (GetSystemMetrics)")
-async def get_system_metrics(request: Request, _=Depends(require_auth)):
+def get_system_metrics(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetSystemMetrics(_R(), _Ctx())
     result = _proto_to_dict(getattr(r, "result", None))
     return SystemMetricsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
 @router.get("/subscriber-stats", response_model=SubscriberStatsResp, summary="订阅者统计 (GetSubscriberStats)")
-async def get_subscriber_stats(request: Request, _=Depends(require_auth)):
+def get_subscriber_stats(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetSubscriberStats(_R(), _Ctx())
     result = _proto_to_dict(getattr(r, "result", None))
     return SubscriberStatsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)

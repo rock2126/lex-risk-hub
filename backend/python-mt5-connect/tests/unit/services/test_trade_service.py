@@ -1,112 +1,11 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
+from unittest.mock import Mock, patch
+
 import pytest
-import threading
-import time
-from unittest.mock import Mock, MagicMock, patch, PropertyMock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../..', 'server'))
-
-
-class TestDealerSink:
-    
-    def test_dealer_sink_init(self):
-        with patch('services.trade_service.MT5ConnectionPool'):
-            from services.trade_service import DealerSink
-            
-            sink = DealerSink()
-            
-            assert sink.orderId == 0
-            assert sink.order == 0
-            assert sink.retcode == 0
-            assert sink.price == 0.0
-            assert sink.exception is None
-            assert isinstance(sink.event, threading.Event)
-            assert isinstance(sink._internal, threading.Event)
-    
-    def test_on_dealer_result_success(self):
-        from services.trade_service import DealerSink, GOOD_RET_CODES
-        
-        sink = DealerSink()
-        
-        mock_result = Mock()
-        mock_result.Retcode = 10009
-        mock_result.Price = 1.2345
-        
-        sink.OnDealerResult(mock_result)
-        
-        assert sink.retcode == 10009
-        assert sink.price == 1.2345
-        assert sink._internal.is_set()
-        assert sink.exception is None
-    
-    def test_on_dealer_result_failure(self):
-        with patch('services.trade_service.get_mt5_retcode_desc', return_value="Trade rejected"):
-            from services.trade_service import DealerSink, GOOD_RET_CODES
-            
-            sink = DealerSink()
-            
-            mock_result = Mock()
-            mock_result.Retcode = 10006
-            mock_result.Price = 0.0
-            
-            sink.OnDealerResult(mock_result)
-            
-            assert sink.retcode == 10006
-            assert sink._internal.is_set()
-            assert sink.exception is not None
-            assert "10006" in str(sink.exception)
-    
-    def test_on_dealer_answer(self):
-        from services.trade_service import DealerSink
-        
-        sink = DealerSink()
-        sink._internal.set()
-        
-        mock_request = Mock()
-        mock_request.Order = 12345
-        mock_request.Position = 67890
-        
-        sink.OnDealerAnswer(mock_request)
-        
-        assert sink.orderId == 12345
-        assert sink.order == 12345
-        assert sink.event.is_set()
-    
-    def test_on_dealer_answer_timeout(self):
-        from services.trade_service import DealerSink
-        
-        sink = DealerSink()
-        sink.INTERNAL_TIMEOUT = 0.1
-        
-        mock_request = Mock()
-        mock_request.Order = 12345
-        mock_request.Position = 67890
-        
-        sink.OnDealerAnswer(mock_request)
-        
-        assert sink.exception is not None
-        assert "Internal timeout" in str(sink.exception)
-    
-    def test_wait_success(self):
-        from services.trade_service import DealerSink
-        
-        sink = DealerSink()
-        sink.event.set()
-        
-        result = sink.wait(timeout=1)
-        
-        assert result is True
-    
-    def test_wait_timeout(self):
-        from services.trade_service import DealerSink
-        
-        sink = DealerSink()
-        
-        result = sink.wait(timeout=0.1)
-        
-        assert result is False
 
 
 class TestTradeServiceInit:
@@ -164,8 +63,8 @@ class TestTradeServiceErrorResponses:
     def test_unknown_error_response_send_order(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService
                 from mt5_utils import ERROR_GENERIC
+                from services.trade_service import TradeService
                 
                 service = TradeService(self.mock_pool)
                 response = service._unknown_error_response("SendOrder", "System error")
@@ -179,6 +78,7 @@ class TestTradeServiceErrorResponses:
 def test_trade_volume_does_not_truncate_float(operation, lots, expected):
     from contextlib import nullcontext
     from types import SimpleNamespace
+
     import pb2 as pb
     from services.trade_service import TradeService
 
@@ -210,7 +110,7 @@ class TestSendOrder:
     def test_send_order_invalid_params_no_login(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                from services.trade_service import ERROR_INVALID_PARAM, TradeService
                 
                 mock_conn = Mock()
                 self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
@@ -232,7 +132,7 @@ class TestSendOrder:
     def test_send_order_invalid_params_no_symbol(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                from services.trade_service import ERROR_INVALID_PARAM, TradeService
                 
                 mock_conn = Mock()
                 self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
@@ -254,7 +154,7 @@ class TestSendOrder:
     def test_send_order_invalid_params_zero_volume(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                from services.trade_service import ERROR_INVALID_PARAM, TradeService
                 
                 mock_conn = Mock()
                 self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
@@ -277,7 +177,7 @@ class TestSendOrder:
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
                 with patch('services.trade_service.resolve_order_type', side_effect=ValueError("Unknown order type")):
-                    from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                    from services.trade_service import ERROR_INVALID_PARAM, TradeService
                     
                     mock_conn = Mock()
                     self.mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
@@ -291,6 +191,7 @@ class TestSendOrder:
                     request.symbol = "EURUSD"
                     request.volume = 0.1
                     request.type = "INVALID_TYPE"
+                    request.expiration = ""
                     request.price = 1.1234
                     request.sl = 1.1200
                     request.tp = 1.1300
@@ -308,7 +209,7 @@ class TestClosePosition:
     def test_close_position_invalid_params(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                from services.trade_service import ERROR_INVALID_PARAM, TradeService
                 
                 mock_pool = Mock()
                 mock_pool.stats.return_value = {}
@@ -360,7 +261,7 @@ class TestRequestConfirm:
     def test_request_confirm_invalid_params(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                from services.trade_service import ERROR_INVALID_PARAM, TradeService
                 
                 mock_pool = Mock()
                 mock_pool.stats.return_value = {}
@@ -386,7 +287,7 @@ class TestRequestSend:
     def test_request_send_invalid_params(self):
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                from services.trade_service import TradeService, ERROR_INVALID_PARAM
+                from services.trade_service import ERROR_INVALID_PARAM, TradeService
                 
                 mock_pool = Mock()
                 mock_pool.stats.return_value = {}

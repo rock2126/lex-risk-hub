@@ -16,7 +16,7 @@ PROTO_FILES = \
 	$(PROTO_DIR)/reports.proto \
 	$(PROTO_DIR)/mt5_service.proto
 
-.PHONY: api run run-wine clean grpcui
+.PHONY: api run run-wine check clean grpcui
 
 api:
 	@echo "Generating gRPC Python code from proto files..."
@@ -53,6 +53,11 @@ run:
 
 run-wine:
 	@./run-wine.sh
+
+check:
+	uv lock --check
+	uvx ruff check server --exclude 'server/pb2' --select F,B006,B012,B023,E722,E741
+	.venv/bin/python -m pytest -q tests/unit
 
 grpcui:
 	@echo "Starting grpcui on http://127.0.0.1:$(GRPCUI_PORT) ..."

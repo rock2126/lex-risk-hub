@@ -16,11 +16,13 @@ try:
     from metrics import observe_worker_call as _observe_worker_call
     from metrics import observe_worker_kill as _observe_worker_kill
 except Exception:
+
     def _observe_worker_call(method, status, duration):
         pass
 
     def _observe_worker_kill():
         pass
+
 
 DEFAULT_TIMEOUT = float(os.getenv("MT5_API_CALL_TIMEOUT", "10"))
 
@@ -32,70 +34,15 @@ def register_compound_op(name: str):
     def _decorator(fn: Callable) -> Callable:
         _COMPOUND_OPS[name] = fn
         return fn
+
     return _decorator
-
-
-class _WorkerDealerSink:
-    INTERNAL_TIMEOUT = 60
-
-    def __init__(self):
-        self.order_id = 0
-        self.deal_id = 0
-        self.retcode = 0
-        self.price = 0.0
-        self.event = threading.Event()
-        self._internal = threading.Event()
-        self.exception_str = None
-
-    def OnDealerResult(self, result):
-        from mt5_utils import GOOD_RET_CODES, get_mt5_retcode_desc
-        self.retcode = result.Retcode
-        self.price = getattr(result, "Price", 0.0)
-        self.deal_id = getattr(result, "DealID", 0)
-        if result.Retcode in GOOD_RET_CODES:
-            self._internal.set()
-            return
-        desc = get_mt5_retcode_desc(result.Retcode)
-        self.exception_str = f"MT5 Error {result.Retcode}: {desc}"
-        self._internal.set()
-
-    def OnDealerAnswer(self, request):
-        self.order_id = request.Order
-        if not self._internal.wait(timeout=self.INTERNAL_TIMEOUT):
-            self.exception_str = "Internal timeout waiting for dealer result"
-        self.event.set()
-
-    def wait(self, timeout):
-        return self.event.wait(timeout=timeout)
 
 
 @register_compound_op("dealer_send")
 def _op_dealer_send(api, fields: dict, wait_timeout: float = 20.0):
-    order = mt5manager.MTRequest(api)
-    for k, v in fields.items():
-        setattr(order, k, v)
+    from dealer import send_dealer_request
 
-    sink = _WorkerDealerSink()
-    if not api.DealerSend(order, sink):
-        return {"status": "send_failed"}
-
-    if not sink.wait(timeout=wait_timeout):
-        return {"status": "wait_timeout"}
-
-    if sink.exception_str:
-        return {
-            "status": "sink_exception",
-            "retcode": sink.retcode,
-            "message": sink.exception_str,
-        }
-
-    return {
-        "status": "ok",
-        "order_id": sink.order_id,
-        "deal_id": sink.deal_id,
-        "retcode": sink.retcode,
-        "price": sink.price,
-    }
+    return send_dealer_request(api, fields, wait_timeout)
 
 
 @register_compound_op("dealer_answer")
@@ -115,6 +62,16 @@ def _op_user_add(api, fields: dict, master_password: str, investor_password: str
     if ok is False:
         return {"ok": False}
     return {"ok": True, "assigned_login": user.Login}
+
+
+@register_compound_op("enable_trading")
+def _enable_trading(api, login):
+    user = api.UserRequest(login)
+    if not user:
+        return False
+    rights = mt5manager.MTUser.EnUsersRights
+    user.Rights = (int(user.Rights) | int(rights.USER_RIGHT_ENABLED)) & ~int(rights.USER_RIGHT_TRADE_DISABLED)
+    return bool(api.UserUpdate(user))
 
 
 @register_compound_op("user_update")
@@ -151,23 +108,23 @@ def _op_group_request_array(api, pattern: str):
     for group in groups:
         raw_symbols = None
         try:
-            raw_symbols = getattr(group, 'Symbols', None)
+            raw_symbols = getattr(group, "Symbols", None)
             if callable(raw_symbols):
                 raw_symbols = raw_symbols()
         except Exception:
             raw_symbols = None
         if raw_symbols is None:
             try:
-                raw_symbols = getattr(group, 'symbols', None)
+                raw_symbols = getattr(group, "symbols", None)
             except Exception:
                 raw_symbols = None
-        if raw_symbols is None and hasattr(group, 'SymbolTotal') and hasattr(group, 'SymbolNext'):
+        if raw_symbols is None and hasattr(group, "SymbolTotal") and hasattr(group, "SymbolNext"):
             try:
                 total = group.SymbolTotal()
                 raw_symbols = [group.SymbolNext(i) for i in range(total)] if total else []
             except Exception:
                 raw_symbols = None
-        if raw_symbols is None and hasattr(group, 'SymbolGet'):
+        if raw_symbols is None and hasattr(group, "SymbolGet"):
             try:
                 raw_symbols = group.SymbolGet()
                 if not isinstance(raw_symbols, (list, tuple)):
@@ -239,16 +196,22 @@ def _snapshot_rows(api, operation, *args):
         return rows
     if len(rows) > 20000:
         raise ValueError(f"{operation} returned an oversized collection")
-    return [{name: getattr(row, name, "") if name == "Country" else getattr(row, name) for name in fields}
-            for row in rows]
+    return [
+        {name: getattr(row, name, "") if name == "Country" else getattr(row, name) for name in fields} for row in rows
+    ]
 
 
 def _serialize_result(value: Any) -> Any:
     if value is None or isinstance(value, (bool, int, float, str, bytes)):
         return value
     if type(value).__name__ == "MTLogRecordPy":
-        return SimpleNamespace(code=int(value.code), datetime=int(value.datetime),
-                               datetime_msc=int(value.datetime_msc), source=value.source, message=value.message)
+        return SimpleNamespace(
+            code=int(value.code),
+            datetime=int(value.datetime),
+            datetime_msc=int(value.datetime_msc),
+            source=value.source,
+            message=value.message,
+        )
     if isinstance(value, (list, tuple)):
         return [_serialize_result(v) for v in value]
     if isinstance(value, dict):
@@ -256,7 +219,7 @@ def _serialize_result(value: Any) -> Any:
 
     result: Dict[str, Any] = {}
     for name in dir(value):
-        if name.startswith('_'):
+        if name.startswith("_"):
             continue
         try:
             attr = getattr(value, name)
@@ -296,9 +259,18 @@ def _worker_main(
         conn.send(("__connect_error__", str(mt5manager.LastError())))
         return
 
-    available_methods = [name for name in dir(api) if not name.startswith('_')]
-    conn.send(("__connected__", available_methods))
+    try:
+        available_methods = [name for name in dir(api) if not name.startswith("_")]
+        conn.send(("__connected__", available_methods))
+        _serve_calls(api, conn)
+    finally:
+        try:
+            api.Disconnect()
+        finally:
+            conn.close()
 
+
+def _serve_calls(api, conn):
     while True:
         try:
             msg = conn.recv()
@@ -321,13 +293,13 @@ def _worker_main(
                 method = getattr(api, method_name)
                 result = method(*args, **kwargs)
             # LastError 属于执行调用的进程，随结果一起回传。
-            conn.send((req_id, "ok", _serialize_result(result), _serialize_result(mt5manager.LastError())))
+            last_error = mt5manager.LastError()
+            conn.send((req_id, "ok", _serialize_result(result), _serialize_result(last_error)))
         except Exception as e:
             conn.send((req_id, "error", str(e), _serialize_result(mt5manager.LastError())))
 
 
 class WorkerConnection:
-
     def __init__(
         self,
         host: str,
@@ -347,6 +319,7 @@ class WorkerConnection:
         self.timeout_ms = timeout_ms
         self.api_type = api_type
         self._req_counter = 0
+        self._call_lock = threading.Lock()
         self._parent_conn: Optional[Connection] = None
         self._process: Optional[multiprocessing.Process] = None
         self.last_error: Any = None
@@ -357,37 +330,52 @@ class WorkerConnection:
         parent_conn, child_conn = multiprocessing.Pipe(duplex=True)
         proc = multiprocessing.Process(
             target=_worker_main,
-            args=(child_conn, self.host, self.port, self.login, self.password,
-                  self.pump_mode, self.timeout_ms, self.api_type),
+            args=(
+                child_conn,
+                self.host,
+                self.port,
+                self.login,
+                self.password,
+                self.pump_mode,
+                self.timeout_ms,
+                self.api_type,
+            ),
             daemon=True,
         )
         proc.start()
         child_conn.close()
 
-        if not parent_conn.poll(timeout=connect_timeout):
-            proc.terminate()
-            proc.join(timeout=5)
-            raise TimeoutError(f"Worker did not respond within {connect_timeout}s during connect")
-
-        tag, payload = parent_conn.recv()
-        if tag == "__connect_error__":
-            proc.terminate()
-            proc.join(timeout=5)
-            raise ConnectionError(f"Worker failed to connect to MT5: {payload}")
-
         self._parent_conn = parent_conn
         self._process = proc
+        try:
+            if not parent_conn.poll(timeout=connect_timeout):
+                raise TimeoutError(f"Worker did not connect within {connect_timeout}s")
+            tag, payload = parent_conn.recv()
+            if tag != "__connected__":
+                raise ConnectionError(f"Worker failed to connect to MT5: {payload}")
+        except Exception:
+            self._kill()
+            raise
         self.available_methods = frozenset(payload or ())
         logger.info(
             "Worker process spawned: pid=%s api_type=%s start_method=%s",
-            proc.pid, self.api_type, multiprocessing.get_start_method(),
+            proc.pid,
+            self.api_type,
+            multiprocessing.get_start_method(),
         )
 
-    def call(self, method_name: str, args: tuple = (), kwargs: Optional[dict] = None,
-              timeout: float = DEFAULT_TIMEOUT) -> Any:
+    def call(
+        self, method_name: str, args: tuple = (), kwargs: Optional[dict] = None, timeout: float = DEFAULT_TIMEOUT
+    ) -> Any:
         _start = time.monotonic()
         try:
-            result = self._call_inner(method_name, args, kwargs, timeout)
+            if not self._call_lock.acquire(blocking=False):
+                raise RuntimeError("A worker cannot serve concurrent SDK calls")
+            try:
+                self.last_error = None
+                result = self._call_inner(method_name, args, kwargs, timeout)
+            finally:
+                self._call_lock.release()
             _observe_worker_call(method_name, "ok", time.monotonic() - _start)
             return result
         except TimeoutError:
@@ -398,8 +386,7 @@ class WorkerConnection:
             _observe_worker_call(method_name, status, time.monotonic() - _start)
             raise
 
-    def _call_inner(self, method_name: str, args: tuple, kwargs: Optional[dict],
-                    timeout: float) -> Any:
+    def _call_inner(self, method_name: str, args: tuple, kwargs: Optional[dict], timeout: float) -> Any:
         if self._process is None or not self._process.is_alive():
             raise RuntimeError("Worker process is not alive")
         kwargs = kwargs or {}
@@ -421,6 +408,9 @@ class WorkerConnection:
             self._kill()
             raise RuntimeError(f"Worker pipe broken while receiving '{method_name}' response: {e}")
 
+        if _resp_id != req_id or status not in ("ok", "error"):
+            self._kill()
+            raise RuntimeError(f"Unexpected worker reply for {method_name} (request {req_id})")
         self.last_error = last_error
         if status == "error":
             raise RuntimeError(f"Worker call '{method_name}' failed: {payload}")
@@ -441,6 +431,7 @@ class WorkerConnection:
         except Exception as e:
             logger.warning("Error killing worker: %s", e)
         self._process = None
+        self._parent_conn.close()
         self._parent_conn = None
 
     def is_alive(self) -> bool:
@@ -458,6 +449,7 @@ class WorkerConnection:
             self._kill()
         else:
             self._process = None
+            self._parent_conn.close()
             self._parent_conn = None
 
 
@@ -484,7 +476,7 @@ def install_last_error_shim() -> None:
     _real_last_error = mt5manager.LastError
 
     def _shimmed_last_error():
-        conn = getattr(_current_worker_conn, 'conn', None)
+        conn = getattr(_current_worker_conn, "conn", None)
         if conn is not None:
             return conn.last_error
         return _real_last_error()
@@ -495,14 +487,17 @@ def install_last_error_shim() -> None:
 
 
 class RemoteAPI:
-
     def __init__(self, worker_conn: WorkerConnection, default_timeout: float = DEFAULT_TIMEOUT):
         self._worker_conn = worker_conn
         self._default_timeout = default_timeout
 
     def snapshot_call(self, operation, args, timeout):
-        if (operation == "SymbolRequestArray" and args == ("*", "")
-                and self._worker_conn.pump_mode & 0x200 and self.has_real_method("SymbolGetArray")):
+        if (
+            operation == "SymbolRequestArray"
+            and args == ("*", "")
+            and self._worker_conn.pump_mode & 0x200
+            and self.has_real_method("SymbolGetArray")
+        ):
             return self._worker_conn.call("snapshot_rows", ("SymbolGetArray",), timeout=timeout)
         if operation in _SNAPSHOT_COLUMNS:
             return self._worker_conn.call("snapshot_rows", (operation, *args), timeout=timeout)
@@ -512,6 +507,7 @@ class RemoteAPI:
         def _call(*args, **kwargs):
             timeout = kwargs.pop("_timeout", self._default_timeout)
             return self._worker_conn.call(method_name, args, kwargs, timeout=timeout)
+
         return _call
 
     def has_real_method(self, method_name: str) -> bool:

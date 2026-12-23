@@ -6,11 +6,9 @@ import math
 import os
 import threading
 import time
-from typing import Optional
 from datetime import datetime, timezone
 from mt5_utils import get_mt5_error_code, get_mt5_tz, mt5_error
 
-import grpc
 import MT5Manager as mt5manager
 import pb2 as pb
 from pb2 import mt5_service_pb2_grpc as rpc
@@ -44,7 +42,7 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         "GetMarketSummary",
     ]
 
-    def __init__(self, pool):
+    def __init__(self, pool: MT5ConnectionPool):
         super().__init__(pool)
         self._flight = Singleflight()
         self._report_cache = {}
@@ -115,7 +113,7 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         for login in logins:
             try:
                 account = mt5_call_with_timeout(
-                    lambda l=login: conn.api.UserAccountGet(l),
+                    lambda number=login: conn.api.UserAccountGet(number),
                     timeout=10,
                     operation="UserAccountGet"
                 )

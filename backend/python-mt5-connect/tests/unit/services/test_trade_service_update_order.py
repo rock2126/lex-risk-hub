@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
-import asyncio
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -21,10 +20,10 @@ def test_sltp_presence_matches_for_http_and_grpc(monkeypatch, transport, positio
 
     api = Mock()
     target = SimpleNamespace(
-        Position=1001, Symbol="EURUSD", Action=0, Volume=10000,
+        Login=101, Position=1001, Symbol="EURUSD", Action=0, Volume=10000,
         VolumeExt=100000000, PriceOpen=1.1, PriceSL=1.05, PriceTP=1.3,
     )
-    api.OrderRequest.return_value = None if position else SimpleNamespace(State=1)
+    api.OrderRequest.return_value = None if position else SimpleNamespace(State=1, Login=101)
     api.PositionRequestByTickets.return_value = [target]
     api.order_update.return_value = SimpleNamespace(ok=True)
     api.dealer_send.return_value = SimpleNamespace(status="done", retcode=10009)
@@ -46,7 +45,7 @@ def test_sltp_presence_matches_for_http_and_grpc(monkeypatch, transport, positio
         if sl is not None:
             values["sl"] = sl
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(trade_service=service)))
-        response = asyncio.run(update_order(1001, UpdateOrderReq(**values), request))
+        response = update_order(1001, UpdateOrderReq(**values), request)
 
     assert response.ret_code == 0
     if position:
@@ -87,6 +86,7 @@ class TestUpdateOrderExpiration:
                     from services.trade_service import TradeService, SUCCESS
 
                     existing_order = SimpleNamespace(
+                        Login=123456,
                         State=1,
                         PriceOrder=1.1,
                         PriceSL=0.0,
@@ -124,6 +124,7 @@ class TestUpdateOrderExpiration:
                     from services.trade_service import TradeService, ERROR_INVALID_PARAM
 
                     existing_order = SimpleNamespace(
+                        Login=123456,
                         State=1,
                         PriceOrder=1.1,
                         PriceSL=0.0,
@@ -159,6 +160,7 @@ class TestUpdateOrderExpiration:
                     from services.trade_service import TradeService, SUCCESS
 
                     existing_order = SimpleNamespace(
+                        Login=123456,
                         State=1,
                         PriceOrder=1.1,
                         PriceSL=0.0,
