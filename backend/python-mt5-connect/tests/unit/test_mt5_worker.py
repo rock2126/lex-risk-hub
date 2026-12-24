@@ -170,6 +170,64 @@ class TestCompoundOpRegistry(unittest.TestCase):
         self.assertEqual(stats["new_accounts"], 1)
         self.assertEqual(stats["total_volume_lots"], 0.01)
 
+    def test_projection_and_aggregation_compound_ops(self):
+        api = Mock()
+        api.TickHistoryRequest.return_value = [
+            SimpleNamespace(datetime=100 + i, bid=1.1 + i * 0.001, ask=1.101 + i * 0.001, volume=10, flags=2)
+            for i in range(5)
+        ]
+        ticks = mt5_worker._COMPOUND_OPS["tick_history_rows"](api, "EURUSD", 100, 200, 2)
+        self.assertEqual(len(ticks), 2)
+        self.assertEqual(ticks[0][0], 103)
+        self.assertEqual(ticks[1][0], 104)
+
+        api.UserRequestByGroup.return_value = [
+            SimpleNamespace(Login=1, Group="demo\\USD", Balance=50.0, FirstName="A", LastName="B", Registration=100),
+            SimpleNamespace(Login=2, Group="demo\\EUR", Balance=80.0, FirstName="C", LastName="D", Registration=200),
+        ]
+        api.UserAccountRequestArray.return_value = [
+            SimpleNamespace(Login=1, Balance=50.0, Equity=55.0, Profit=5.0, Margin=10.0, MarginFree=45.0),
+            SimpleNamespace(Login=2, Balance=80.0, Equity=78.0, Profit=-2.0, Margin=20.0, MarginFree=58.0),
+        ]
+        api.PositionRequestByGroup.return_value = [
+            SimpleNamespace(Login=1, Symbol="EURUSD", Action=0, Volume=100, VolumeExt=1000000, PriceOpen=1.1, Profit=5.0, Digits=5),
+            SimpleNamespace(Login=2, Symbol="EURUSD", Action=1, Volume=200, VolumeExt=2000000, PriceOpen=1.2, Profit=-2.0, Digits=5),
+        ]
+        users = mt5_worker._COMPOUND_OPS["users_by_group_rows"](api, "demo\\*")
+        self.assertEqual(len(users), 2)
+        self.assertEqual(users[0]["Login"], 1)
+
+        accs = mt5_worker._COMPOUND_OPS["accounts_by_group_rows"](api, "demo\\*", 0)
+        self.assertEqual(len(accs), 2)
+        self.assertEqual(accs[1]["Equity"], 78.0)
+
+        acc_sum = mt5_worker._COMPOUND_OPS["account_summary_stats"](api, "demo\\*")
+        self.assertEqual(acc_sum["total_accounts"], 2)
+        self.assertEqual(acc_sum["active_positions"], 2)
+        self.assertEqual(acc_sum["total_balance"], 130.0)
+
+        ccy_sum = dict((c, (b, n)) for c, b, n in mt5_worker._COMPOUND_OPS["currency_summary_stats"](api, "demo\\*"))
+        self.assertEqual(ccy_sum["USD"], (50.0, 1))
+        self.assertEqual(ccy_sum["EUR"], (80.0, 1))
+
+        mkt_sum = mt5_worker._COMPOUND_OPS["market_summary_stats"](api, "*", "EURUSD")
+        self.assertEqual(len(mkt_sum), 1)
+        self.assertEqual(mkt_sum[0][0], "EURUSD")
+        self.assertEqual(mkt_sum[0][2], 2)  # 2 clients
+
+        api.DealRequestByGroup.return_value = [
+            SimpleNamespace(Login=1, Action=0, Profit=12.5, Commission=-1.5, Volume=100, VolumeExt=1000000),
+            SimpleNamespace(Login=1, Action=2, Profit=500.0, Commission=0.0, Volume=0, VolumeExt=0),
+        ]
+        gen = mt5_worker._COMPOUND_OPS["generate_report_stats"](api, "profit_loss", "demo\\*", 0, 1000, 0)
+        self.assertEqual(gen, {"total_deals": 1, "total_profit": 12.5, "total_commission": -1.5})
+
+        d_stats = mt5_worker._COMPOUND_OPS["daily_deals_stats"](api, "demo\\*", 0, 1000)
+        self.assertEqual(d_stats["total_deals"], 2)
+        self.assertEqual(d_stats["total_deposit"], 500.0)
+        self.assertEqual(d_stats["total_profit"], 12.5)
+        self.assertEqual(mt5_worker._COMPOUND_OPS["daily_users_count"](api, "demo\\*", 90, 150), 1)
+
 
 class TestRemoteAPI(unittest.TestCase):
     def test_getattr_forwards_to_worker_conn_call(self):

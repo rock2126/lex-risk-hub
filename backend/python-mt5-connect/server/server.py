@@ -361,7 +361,7 @@ def serve():
                     len(ConfigService.METHODS), "enabled" if _redis_cache and _redis_cache.enabled else "disabled")
     
     if SERVICE_MODE in ("all", "reports"):
-        reports_service = ReportsService(_manager_pool)
+        reports_service = ReportsService(_manager_pool, pumping_manager=_pumping_manager)
         _services.append(reports_service)
         logger.info("  - ReportsService created (%d methods)", len(ReportsService.METHODS))
     

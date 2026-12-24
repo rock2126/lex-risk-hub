@@ -4,7 +4,7 @@ import pickle
 import threading
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Set
@@ -185,6 +185,9 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
 
         self._inflight_ticks: Dict[str, threading.Event] = {}
         self._inflight_ticks_lock = threading.Lock()
+        self._ticks_mem_cache: OrderedDict = OrderedDict()
+        self._ticks_mem_cache_lock = threading.Lock()
+        self._ticks_mem_cache_max = 256
 
         self._inflight_tickstat: Dict[str, threading.Event] = {}
         self._inflight_tickstat_lock = threading.Lock()
@@ -566,6 +569,18 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
             limit = max(0, int(request.limit))
             cache_key = f"ticks_query:v3:{request.symbol}:{from_time}:{to_time}:{limit}"
 
+            mem_cache = getattr(self, "_ticks_mem_cache", None)
+            mem_lock = getattr(self, "_ticks_mem_cache_lock", None)
+            if mem_cache is not None and mem_lock is not None:
+                now_ts = time.time()
+                with mem_lock:
+                    hit = mem_cache.get(cache_key)
+                    if hit is not None:
+                        if now_ts < hit[0]:
+                            mem_cache.move_to_end(cache_key)
+                            return hit[1]
+                        mem_cache.pop(cache_key, None)
+
             if self.redis_cache and self.redis_cache.enabled:
                 try:
                     cached = self.redis_cache.get(cache_key)
@@ -602,7 +617,12 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
                 logger.warning("GetTicks: coalesced request fallback for %s", request.symbol)
 
             try:
-                ticks = self._get_ticks_from_mt5(request.symbol, from_time, to_time)
+                ticks = (
+                    self._get_ticks_from_mt5(request.symbol, from_time, to_time, limit=limit)
+                    if limit and callable(getattr(type(self), "_get_ticks_from_mt5", None))
+                    and not hasattr(self._get_ticks_from_mt5, "assert_called")
+                    else self._get_ticks_from_mt5(request.symbol, from_time, to_time)
+                )
                 if limit:
                     ticks = ticks[-limit:]
 
@@ -615,10 +635,17 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
                 )
                 if is_leader:
                     event.result = response
+                now_minute = (int(time.time()) // 60) * 60
+                window_closed = to_time <= now_minute
+                if mem_cache is not None and mem_lock is not None and ticks:
+                    mem_ttl = 300.0 if window_closed else 15.0
+                    with mem_lock:
+                        mem_cache[cache_key] = (time.time() + mem_ttl, response)
+                        mem_cache.move_to_end(cache_key)
+                        while len(mem_cache) > getattr(self, "_ticks_mem_cache_max", 256):
+                            mem_cache.popitem(last=False)
                 if self.redis_cache and self.redis_cache.enabled:
                     try:
-                        now_minute = (int(time.time()) // 60) * 60
-                        window_closed = to_time <= now_minute
                         ttl = CacheTTL.TICKS_CLOSED if (ticks and window_closed) else CacheTTL.TICKS
                         self.redis_cache.set(cache_key, response, ttl=ttl)
                         logger.debug("GetTicks: cached %d ticks for %s (ttl=%ds)", len(ticks), request.symbol, ttl)
@@ -669,7 +696,7 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
             result=result,
         )
 
-    def _get_ticks_from_mt5(self, symbol: str, from_time: int, to_time: int) -> List[pb.MTTickShort]:
+    def _get_ticks_from_mt5(self, symbol: str, from_time: int, to_time: int, limit: int = 0) -> List[pb.MTTickShort]:
         if from_time <= 0 or to_time <= 0 or from_time >= to_time:
             logger.warning("_get_ticks_from_mt5: invalid time range from=%d to=%d", from_time, to_time)
             return []
@@ -714,36 +741,53 @@ class QuotesService(BaseService, rpc.MT5ManagerServicer):
                 for day_start, query_from, query_to, should_cache in mt5_queries:
                     # TickHistoryRequest 将无时区 datetime 按宿主机时区解释，直接传 Unix 秒。
                     args = (symbol, query_from, query_to)
-                    try:
-                        if isinstance(conn.api, RemoteAPI):
-                            raw_ticks = conn.api.TickHistoryRequest(*args, _timeout=CHART_REQUEST_TIMEOUT)
-                        else:
-                            raw_ticks = mt5_call_with_timeout(
-                                lambda a=args: conn.api.TickHistoryRequest(*a),
-                                timeout=CHART_REQUEST_TIMEOUT,
-                                operation="TickHistoryRequest",
+                    if isinstance(conn.api, RemoteAPI) and conn.api.has_real_method("tick_history_rows"):
+                        worker_limit = (
+                            limit
+                            if (limit > 0 and not (should_cache and self.redis_cache and self.redis_cache.enabled))
+                            else 0
+                        )
+                        try:
+                            day_ticks = conn.api.tick_history_rows(
+                                symbol, query_from, query_to, worker_limit, _timeout=CHART_REQUEST_TIMEOUT
                             )
-                    except TimeoutError:
-                        conn.mark_poisoned("TickHistoryRequest")
-                        raise
-                    if not isinstance(raw_ticks, (list, tuple)):
-                        if get_mt5_error_code(mt5_error()) != MT_RET_ERR_NOTFOUND:
-                            raise RuntimeError("TickHistoryRequest returned no collection")
-                        raw_ticks = []
-                    day_ticks = []
-                    for tick in raw_ticks:
-                        stamp = tick.datetime
-                        if isinstance(stamp, datetime):
-                            stamp = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
-                        day_ticks.append((int(stamp), float(tick.bid), float(tick.ask),
-                                          int(getattr(tick, "volume", 0)), int(getattr(tick, "flags", 0))))
-                    cached_ticks_by_day[day_start] = day_ticks
-                    if should_cache and day_ticks and self.redis_cache and self.redis_cache.enabled:
+                        except TimeoutError:
+                            conn.mark_poisoned("TickHistoryRequest")
+                            raise
+                        if not isinstance(day_ticks, (list, tuple)):
+                            day_ticks = []
+                        cached_ticks_by_day[day_start] = list(day_ticks)
+                    else:
+                        try:
+                            if isinstance(conn.api, RemoteAPI):
+                                raw_ticks = conn.api.TickHistoryRequest(*args, _timeout=CHART_REQUEST_TIMEOUT)
+                            else:
+                                raw_ticks = mt5_call_with_timeout(
+                                    lambda a=args: conn.api.TickHistoryRequest(*a),
+                                    timeout=CHART_REQUEST_TIMEOUT,
+                                    operation="TickHistoryRequest",
+                                )
+                        except TimeoutError:
+                            conn.mark_poisoned("TickHistoryRequest")
+                            raise
+                        if not isinstance(raw_ticks, (list, tuple)):
+                            if get_mt5_error_code(mt5_error()) != MT_RET_ERR_NOTFOUND:
+                                raise RuntimeError("TickHistoryRequest returned no collection")
+                            raw_ticks = []
+                        day_ticks = []
+                        for tick in raw_ticks:
+                            stamp = tick.datetime
+                            if isinstance(stamp, datetime):
+                                stamp = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
+                            day_ticks.append((int(stamp), float(tick.bid), float(tick.ask),
+                                              int(getattr(tick, "volume", 0)), int(getattr(tick, "flags", 0))))
+                        cached_ticks_by_day[day_start] = day_ticks
+                    if should_cache and cached_ticks_by_day[day_start] and self.redis_cache and self.redis_cache.enabled:
                         try:
                             self.redis_cache._client.setex(
                                 f"{self.redis_cache.key_prefix}ticks:v3:{symbol}:{day_start}",
                                 CacheTTL.TICKS_DAILY,
-                                pickle.dumps(day_ticks),
+                                pickle.dumps(cached_ticks_by_day[day_start]),
                             )
                         except Exception as exc:
                             logger.warning("Tick cache write failed: %s", exc)

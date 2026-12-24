@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _HEARTBEAT_INTERVAL = 15
+_WS_QUEUE_SIZE = int(os.getenv("MT5_WS_QUEUE_SIZE", "8192"))
+_WS_MARGIN_QUEUE_SIZE = int(os.getenv("MT5_WS_MARGIN_QUEUE_SIZE", "2048"))
 
 
 def _check_auth(token: Optional[str]) -> bool:
@@ -31,10 +33,11 @@ def _ts() -> int:
     return int(time.time() * 1000)
 
 
-async def _send_json(ws: WebSocket, data: dict) -> bool:
+async def _send_json(ws: WebSocket, data) -> bool:
     try:
         if ws.client_state == WebSocketState.CONNECTED:
-            await ws.send_text(json.dumps(data))
+            text = data if isinstance(data, str) else json.dumps(data, separators=(",", ":"))
+            await ws.send_text(text)
             return True
     except Exception as e:
         logger.debug("WS send failed: %s", e)
@@ -91,7 +94,7 @@ _ET_UNSUBSCRIBED = "system.unsubscribed"
 _ET_HEARTBEAT    = "system.heartbeat"
 
 
-def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload: dict) -> None:
+def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload) -> None:
     def _put():
         try:
             queue.put_nowait(payload)
@@ -111,85 +114,138 @@ def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload: dict) -> None:
         pass
 
 
+def _enqueue_batch_threadsafe(loop, queue: asyncio.Queue, payloads: list) -> None:
+    if not payloads:
+        return
+
+    def _put_batch():
+        for payload in payloads:
+            try:
+                queue.put_nowait(payload)
+            except asyncio.QueueFull:
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+                try:
+                    queue.put_nowait(payload)
+                except asyncio.QueueFull:
+                    pass
+
+    try:
+        loop.call_soon_threadsafe(_put_batch)
+    except RuntimeError:
+        pass
+
+
 def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=None,
                             *, invalidations_only=False):
     import threading
 
     stop = threading.Event()
 
+    def _build_payload(event):
+        et = getattr(event, "event_type", "")
+        if et == _ET_UNSUBSCRIBED:
+            return None, True
+        if et == _ET_HEARTBEAT or not et:
+            return None, False
+        # 只读采集器收到变更通知后会重新查询，无需向它推送完整账户数据。
+        if invalidations_only:
+            return {
+                "type": "event",
+                "event_type": et,
+                "timestamp": getattr(event, "timestamp", _ts()),
+            }, False
+
+        data = dict(event.data) if isinstance(event.data, dict) else {}
+
+        if login and data.get("login") and data["login"] != login:
+            return None, False
+
+        if symbols and data.get("symbol") and data["symbol"] not in symbols:
+            return None, False
+
+        if et in _TRADE_SNAPSHOT_TYPES:
+            login_id = data.get("login", 0)
+            if login_id:
+                try:
+                    if callable(getattr(type(pumping), "get_login_snapshot", None)):
+                        positions, orders, acc = pumping.get_login_snapshot(login_id)
+                    else:
+                        with pumping._snapshot_lock:
+                            positions = [
+                                p for p in list(pumping._last_positions.values())
+                                if p.get("login") == login_id
+                            ]
+                            orders = [
+                                o for o in list(pumping._last_orders.values())
+                                if o.get("login") == login_id
+                            ]
+                            acc = pumping._last_account.get(login_id)
+
+                    data["_positions"] = positions
+                    data["_orders"] = orders
+                    if acc:
+                        data["_account"] = acc
+
+                    missing = []
+                    if not positions:
+                        missing.append("positions")
+                    if not orders:
+                        missing.append("orders")
+                    if not acc:
+                        missing.append("account")
+                    data["snapshot_complete"] = len(missing) == 0
+                    if missing:
+                        data["snapshot_missing"] = missing
+                except Exception:
+                    pass
+
+        return {
+            "type": "event",
+            "event_type": et,
+            "data": data,
+            "timestamp": getattr(event, "timestamp", _ts()),
+        }, False
+
     def _run():
         subscriber_id = None
         try:
             subscriber_id = pumping.dispatcher.subscribe(event_types=event_types)
+            has_batches = callable(getattr(type(pumping.dispatcher), "get_event_batches", None))
             while not stop.is_set():
                 _should_exit = False
-                for event in pumping.dispatcher.get_events(subscriber_id, timeout=5.0):
-                    if stop.is_set():
-                        _should_exit = True
-                        break
-                    et = getattr(event, "event_type", "")
-
-                    if et == _ET_UNSUBSCRIBED:
-                        _should_exit = True
-                        break
-                    if et == _ET_HEARTBEAT or not et:
-                        continue
-                    # 只读采集器收到变更通知后会重新查询，无需向它推送完整账户数据。
-                    if invalidations_only:
-                        _enqueue_threadsafe(loop, queue, {
-                            "type": "event", "event_type": et,
-                            "timestamp": getattr(event, "timestamp", _ts()),
-                        })
-                        continue
-
-                    data = dict(event.data) if isinstance(event.data, dict) else {}
-
-                    if login and data.get("login") and data["login"] != login:
-                        continue
-
-                    if symbols and data.get("symbol") and data["symbol"] not in symbols:
-                        continue
-
-                    if et in _TRADE_SNAPSHOT_TYPES:
-                        login_id = data.get("login", 0)
-                        if login_id:
-                            try:
-                                with pumping._snapshot_lock:
-                                    positions = [
-                                        p for p in list(pumping._last_positions.values())
-                                        if p.get("login") == login_id
-                                    ]
-                                    orders = [
-                                        o for o in list(pumping._last_orders.values())
-                                        if o.get("login") == login_id
-                                    ]
-                                    acc = pumping._last_account.get(login_id)
-
-                                data["_positions"] = positions
-                                data["_orders"] = orders
-                                if acc:
-                                    data["_account"] = acc
-
-                                missing = []
-                                if not positions:
-                                    missing.append("positions")
-                                if not orders:
-                                    missing.append("orders")
-                                if not acc:
-                                    missing.append("account")
-                                data["snapshot_complete"] = len(missing) == 0
-                                if missing:
-                                    data["snapshot_missing"] = missing
-                            except Exception:
-                                pass
-
-                    payload = {
-                        "type": "event",
-                        "event_type": et,
-                        "data": data,
-                        "timestamp": getattr(event, "timestamp", _ts()),
-                    }
-                    _enqueue_threadsafe(loop, queue, payload)
+                if has_batches:
+                    for batch in pumping.dispatcher.get_event_batches(
+                        subscriber_id, timeout=5.0, max_batch=64, max_batches=32
+                    ):
+                        if stop.is_set():
+                            _should_exit = True
+                            break
+                        out = []
+                        for event in batch:
+                            payload, unsub = _build_payload(event)
+                            if unsub:
+                                _should_exit = True
+                                break
+                            if payload is not None:
+                                out.append(payload)
+                        if out:
+                            _enqueue_batch_threadsafe(loop, queue, out)
+                        if _should_exit:
+                            break
+                else:
+                    for event in pumping.dispatcher.get_events(subscriber_id, timeout=5.0, max_events=500):
+                        if stop.is_set():
+                            _should_exit = True
+                            break
+                        payload, unsub = _build_payload(event)
+                        if unsub:
+                            _should_exit = True
+                            break
+                        if payload is not None:
+                            _enqueue_threadsafe(loop, queue, payload)
 
                 if _should_exit:
                     break
@@ -251,7 +307,7 @@ async def ws_stream_events(
     })
 
     loop  = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=512)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_QUEUE_SIZE)
 
     t, stop = _make_dispatcher_thread(
         ws.app.state.pumping, et_list, loop, queue, login=login, symbols=sym_set,
@@ -281,7 +337,7 @@ async def ws_orders(
     await _send_json(ws, {"type": "welcome", "message": "Order notification stream", "timestamp": _ts()})
 
     loop  = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_QUEUE_SIZE)
 
     ORDER_TYPES = ["order.add", "order.update", "order.delete"]
     t, stop = _make_dispatcher_thread(ws.app.state.pumping, ORDER_TYPES, loop, queue, login=login)
@@ -309,7 +365,7 @@ async def ws_deals(
     await _send_json(ws, {"type": "welcome", "message": "Deal notification stream", "timestamp": _ts()})
 
     loop  = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_QUEUE_SIZE)
 
     DEAL_TYPES = ["deal.add"]
     t, stop = _make_dispatcher_thread(ws.app.state.pumping, DEAL_TYPES, loop, queue, login=login)
@@ -337,7 +393,7 @@ async def ws_positions(
     await _send_json(ws, {"type": "welcome", "message": "Position notification stream", "timestamp": _ts()})
 
     loop  = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_QUEUE_SIZE)
 
     POS_TYPES = ["position.add", "position.update", "position.delete"]
     t, stop = _make_dispatcher_thread(ws.app.state.pumping, POS_TYPES, loop, queue, login=login)
@@ -365,7 +421,7 @@ async def ws_margin_calls(
     await _send_json(ws, {"type": "welcome", "message": "Margin call notification stream", "timestamp": _ts()})
 
     loop  = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=128)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_MARGIN_QUEUE_SIZE)
 
     MARGIN_TYPES = ["margin.call", "margin.stopout"]
     t, stop = _make_dispatcher_thread(ws.app.state.pumping, MARGIN_TYPES, loop, queue, login=login)
@@ -404,7 +460,7 @@ async def ws_quotes(
     })
 
     loop  = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_QUEUE_SIZE)
 
     QUOTE_TYPES = ["tick"]
     t, stop = _make_dispatcher_thread(ws.app.state.pumping, QUOTE_TYPES, loop, queue, symbols=sym_set)
@@ -433,7 +489,7 @@ async def ws_users(
     await _send_json(ws, {"type": "welcome", "message": "User notification stream", "timestamp": _ts()})
 
     loop = asyncio.get_running_loop()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=_WS_QUEUE_SIZE)
 
     USER_TYPES = ["user.add", "user.update", "user.delete"]
     t, stop = _make_dispatcher_thread(ws.app.state.pumping, USER_TYPES, loop, queue)

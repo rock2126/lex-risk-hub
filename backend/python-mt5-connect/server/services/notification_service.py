@@ -147,8 +147,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                     if subscriber_id:
                         try:
                             for event in self.pumping_manager.dispatcher.get_events(
-                                subscriber_id, timeout=self.STREAM_TIMEOUT
+                                subscriber_id, timeout=self.STREAM_TIMEOUT, max_events=500
                             ):
+                                if not context.is_active():
+                                    return
                                 if event.event_type == EventType.UNSUBSCRIBED:
                                     logger.info("Stream %s received UNSUBSCRIBED, exiting", stream_id)
                                     return
@@ -160,7 +162,6 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                                 if request.login == 0 or event_login == request.login:
                                     yield self._convert_order_event_to_notification(event)
                                     last_heartbeat = time.time()
-                                    break
                         except Exception as e:
                             logger.debug("Get event error: %s", e)
 
@@ -214,8 +215,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                     if subscriber_id:
                         try:
                             for event in self.pumping_manager.dispatcher.get_events(
-                                subscriber_id, timeout=self.STREAM_TIMEOUT
+                                subscriber_id, timeout=self.STREAM_TIMEOUT, max_events=500
                             ):
+                                if not context.is_active():
+                                    return
                                 if event.event_type == EventType.UNSUBSCRIBED:
                                     logger.info("Stream %s received UNSUBSCRIBED, exiting", stream_id)
                                     return
@@ -227,7 +230,6 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                                 if request.login == 0 or event_login == request.login:
                                     yield self._convert_deal_event_to_notification(event)
                                     last_heartbeat = time.time()
-                                    break
                         except Exception as e:
                             logger.debug("Get event error: %s", e)
 
@@ -285,8 +287,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                     if subscriber_id:
                         try:
                             for event in self.pumping_manager.dispatcher.get_events(
-                                subscriber_id, timeout=self.STREAM_TIMEOUT
+                                subscriber_id, timeout=self.STREAM_TIMEOUT, max_events=500
                             ):
+                                if not context.is_active():
+                                    return
                                 if event.event_type == EventType.UNSUBSCRIBED:
                                     logger.info("Stream %s received UNSUBSCRIBED, exiting", stream_id)
                                     return
@@ -298,7 +302,6 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                                 if request.login == 0 or event_login == request.login:
                                     yield self._convert_position_event_to_notification(event)
                                     last_heartbeat = time.time()
-                                    break
                         except Exception as e:
                             logger.debug("Get event error: %s", e)
 
@@ -355,8 +358,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                     if subscriber_id:
                         try:
                             for event in self.pumping_manager.dispatcher.get_events(
-                                subscriber_id, timeout=self.STREAM_TIMEOUT
+                                subscriber_id, timeout=self.STREAM_TIMEOUT, max_events=500
                             ):
+                                if not context.is_active():
+                                    return
                                 if event.event_type == EventType.UNSUBSCRIBED:
                                     logger.info("Stream margin_%s received UNSUBSCRIBED, exiting", request.login)
                                     return
@@ -368,7 +373,6 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                                 if request.login == 0 or event_login == request.login:
                                     yield self._convert_margin_event_to_notification(event)
                                     last_heartbeat = time.time()
-                                    break
                         except Exception as e:
                             logger.debug("Get event error: %s", e)
 
@@ -425,8 +429,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
                     if subscriber_id:
                         try:
                             for event in self.pumping_manager.dispatcher.get_events(
-                                subscriber_id, timeout=self.STREAM_TIMEOUT
+                                subscriber_id, timeout=self.STREAM_TIMEOUT, max_events=500
                             ):
+                                if not context.is_active():
+                                    return
                                 if event.event_type == EventType.UNSUBSCRIBED:
                                     logger.info("Stream %s received UNSUBSCRIBED, exiting", stream_id)
                                     return
@@ -436,7 +442,6 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
 
                                 yield self._convert_user_event_to_notification(event)
                                 last_heartbeat = time.time()
-                                break
                         except Exception as e:
                             logger.debug("Get event error: %s", e)
 
@@ -470,6 +475,45 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
         }
         data = event.data or {}
         order_ticket = int(data.get('order_ticket', 0))
+        login = int(data.get('login', 0))
+        symbol = str(data.get('symbol', ''))
+
+        order = pb.MTOrder(
+            order=order_ticket,
+            login=login,
+            symbol=symbol,
+            type=str(data.get('type', '')),
+            type_fill=str(data.get('type_fill', '')),
+            type_time=str(data.get('type_time', '')),
+            volume_initial=int(data.get('volume_initial', 0)),
+            volume_current=int(data.get('volume_current', 0)),
+            volume_initial_ext=int(data.get('volume_initial_ext', 0)),
+            volume_current_ext=int(data.get('volume_current_ext', 0)),
+            volume_initial_lots=float(data.get('volume_initial_lots', 0.0)),
+            volume_current_lots=float(data.get('volume_current_lots', 0.0)),
+            price_order=float(data.get('price_order', 0.0)),
+            price_trigger=float(data.get('price_trigger', 0.0)),
+            price_current=float(data.get('price_current', 0.0)),
+            price_sl=float(data.get('price_sl', 0.0)),
+            price_tp=float(data.get('price_tp', 0.0)),
+            state=str(data.get('state', '')),
+            time_setup=int(data.get('time_setup', 0)),
+            time_setup_msc=int(data.get('time_setup_msc', 0)),
+            time_expiration=int(data.get('time_expiration', 0)),
+            time_done=int(data.get('time_done', 0)),
+            time_done_msc=int(data.get('time_done_msc', 0)),
+            digits=int(data.get('digits', 0)),
+            digits_currency=int(data.get('digits_currency', 0)),
+            contract_size=float(data.get('contract_size', 0.0)),
+            dealer=int(data.get('dealer', 0)),
+            reason=str(data.get('reason', '')),
+            expert_id=int(data.get('expert_id', 0)),
+            external_id=str(data.get('external_id', '')),
+            rate_margin=float(data.get('rate_margin', 0.0)),
+            comment=str(data.get('comment', '')),
+            position_id=int(data.get('position_id', 0)),
+            position_by_id=int(data.get('position_by_id', 0)),
+        )
 
         return pb.OrderNotification(
             notification_type=notification_type_map.get(
@@ -478,9 +522,10 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
             ),
             timestamp=event.timestamp,
             order_ticket=order_ticket,
-            login=int(data.get('login', 0)),
-            symbol=str(data.get('symbol', '')),
-            message=f"{event.event_type}: {data.get('symbol', '')}",
+            login=login,
+            symbol=symbol,
+            message=f"{event.event_type}: {symbol}",
+            order=order,
         )
 
     def _convert_user_event_to_notification(self, event) -> pb.UserNotification:
@@ -619,21 +664,42 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
             context.set_details("Real-time streaming not enabled")
             return
 
+        stream_id = f"events_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
+        if not self._register_stream(stream_id):
+            context.abort(grpc.StatusCode.ALREADY_EXISTS, "订阅已存在")
+            return
+
         event_types = list(request.event_types) if request.event_types else None
+        symbols_filter = set(request.symbols) if getattr(request, "symbols", None) else None
         subscriber_id = self.pumping_manager.dispatcher.subscribe(event_types=event_types)
 
         try:
-            for event in self.pumping_manager.dispatcher.get_events(subscriber_id, timeout=5.0):
-                if context.is_active():
+            while context.is_active():
+                for event in self.pumping_manager.dispatcher.get_events(
+                    subscriber_id, timeout=5.0, max_events=500
+                ):
+                    if not context.is_active():
+                        logger.info("Client disconnected, stopping stream for subscriber %s", subscriber_id)
+                        return
+
+                    if event.event_type == EventType.UNSUBSCRIBED:
+                        logger.info("StreamEvents %s received UNSUBSCRIBED, exiting", stream_id)
+                        return
+
+                    if symbols_filter and event.event_type != EventType.HEARTBEAT:
+                        sym = event.data.get("symbol", "") if isinstance(event.data, dict) else ""
+                        if sym and sym not in symbols_filter:
+                            continue
+
                     yield pb.PumpingEvent(
                         event_id=event.event_id,
                         event_type=event.event_type,
                         timestamp=event.timestamp,
                         data_json=event.to_json(),
                     )
-                else:
-                    logger.info("Client disconnected, stopping stream for subscriber %s", subscriber_id)
-                    break
+
+                    if event.event_type == EventType.HEARTBEAT:
+                        break
 
         except Exception as e:
             logger.exception("StreamEvents error: %s", e)
@@ -641,4 +707,5 @@ class NotificationService(BaseService, rpc.MT5ManagerServicer):
             context.set_details(f"Stream error: {str(e)}")
         finally:
             self.pumping_manager.dispatcher.unsubscribe(subscriber_id)
+            self._unregister_stream(stream_id)
             logger.info("StreamEvents ended for subscriber %s", subscriber_id)

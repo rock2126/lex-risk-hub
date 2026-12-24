@@ -2,18 +2,40 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import pb2 as pb
 from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
+from mt5_utils import (
+    account_pb_to_dict,
+    deal_pb_to_dict,
+    order_pb_to_dict,
+    position_pb_to_dict,
+    symbol_pb_to_dict,
+    user_pb_to_dict,
+)
 from services.query_service import QueryService
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+_FAST_PB_CONVERTERS = {
+    pb.MTAccount: account_pb_to_dict,
+    pb.MTUser: user_pb_to_dict,
+    pb.MTPosition: position_pb_to_dict,
+    pb.MTOrder: order_pb_to_dict,
+    pb.MTDeal: deal_pb_to_dict,
+    pb.MTConSymbol: symbol_pb_to_dict,
+}
+
 
 def _proto_to_dict(msg) -> Dict[str, Any]:
     if msg is None:
         return {}
+    conv = _FAST_PB_CONVERTERS.get(type(msg))
+    if conv is not None:
+        return conv(msg)
     try:
         from google.protobuf.json_format import MessageToDict
         return MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=False)
@@ -90,7 +112,7 @@ class DealerRequestResp(BaseResp):
     result: Optional[Dict[str, Any]] = None
 
 
-@router.get("/source-snapshot", response_model=SourceSnapshotResp, summary="风控批量实时快照")
+@router.get("/source-snapshot", summary="风控批量实时快照")
 def get_source_snapshot(
     request: Request,
     group: str = Query("*", min_length=1, max_length=128),
@@ -102,20 +124,22 @@ def get_source_snapshot(
     from source_snapshot import read_source_snapshot
 
     try:
-        result = read_source_snapshot(request.app.state.pool, group, from_time, to_time)
-        return SourceSnapshotResp(
-            ret_code=0,
-            ret_msg="Snapshot retrieved",
-            time_now=get_current_timestamp(),
-            result=result,
-        )
+        pumping = getattr(request.app.state, "pumping", None)
+        result = read_source_snapshot(request.app.state.pool, group, from_time, to_time, pumping=pumping)
+        return JSONResponse({
+            "ret_code": 0,
+            "ret_msg": "Snapshot retrieved",
+            "time_now": get_current_timestamp(),
+            "result": result,
+        })
     except Exception as error:
         logger.error("Source snapshot failed (%s)", type(error).__name__, exc_info=True)
-        return SourceSnapshotResp(
-            ret_code=9 if isinstance(error, TimeoutError) else 2,
-            ret_msg="Source snapshot unavailable",
-            time_now=get_current_timestamp(),
-        )
+        return JSONResponse({
+            "ret_code": 9 if isinstance(error, TimeoutError) else 2,
+            "ret_msg": "Source snapshot unavailable",
+            "time_now": get_current_timestamp(),
+            "result": None,
+        })
 
 
 def _svc(req: Request) -> QueryService:
@@ -140,7 +164,7 @@ def get_user(login: int, request: Request, _=Depends(require_auth)):
     return UserResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.get("/users", response_model=UsersResp, summary="按组查询用户 (GetUsersByGroup)")
+@router.get("/users", summary="按组查询用户 (GetUsersByGroup)")
 def get_users_by_group(
     request: Request,
     group: str = Query("", description="组名 (空=获取所有组用户)"),
@@ -148,8 +172,8 @@ def get_users_by_group(
 ):
     r = _svc(request).GetUsersByGroup(RpcRequestProxy(group=group), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
-    data = [_proto_to_dict(u) for u in inner]
-    return UsersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+    data = [user_pb_to_dict(u) for u in inner]
+    return JSONResponse({"ret_code": r.ret_code, "ret_msg": r.ret_msg, "time_now": r.time_now, "data": data})
 
 
 @router.get("/accounts/{login}", response_model=AccountResp, summary="账户资金信息 (GetAccount)")
@@ -164,7 +188,7 @@ def get_account(
     return AccountResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.get("/accounts", response_model=AccountsResp, summary="账户资金列表 (GetAccounts)")
+@router.get("/accounts", summary="账户资金列表 (GetAccounts)")
 def get_accounts(
     request: Request,
     group: str = Query("", description="组名过滤"),
@@ -173,8 +197,8 @@ def get_accounts(
 ):
     r = _svc(request).GetAccounts(RpcRequestProxy(group=group, filter=filter), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
-    data = [_proto_to_dict(a) for a in inner]
-    return AccountsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+    data = [account_pb_to_dict(a) for a in inner]
+    return JSONResponse({"ret_code": r.ret_code, "ret_msg": r.ret_msg, "time_now": r.time_now, "data": data})
 
 
 @router.get("/positions/{login}", response_model=PositionsResp, summary="账户持仓 (GetPositions)")
@@ -254,12 +278,12 @@ def get_deals(
     return DealsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 
 
-@router.get("/symbols", response_model=SymbolsResp, summary="所有品种 (GetAllSymbols)")
+@router.get("/symbols", summary="所有品种 (GetAllSymbols)")
 def get_all_symbols(request: Request, _=Depends(require_auth)):
     r = _svc(request).GetAllSymbols(RpcRequestProxy(), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
-    data = [_proto_to_dict(s) for s in inner]
-    return SymbolsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+    data = [symbol_pb_to_dict(s) for s in inner]
+    return JSONResponse({"ret_code": r.ret_code, "ret_msg": r.ret_msg, "time_now": r.time_now, "data": data})
 
 
 @router.get("/symbols/{symbol}", response_model=SymbolResp, summary="单品种信息 (GetSymbol)")

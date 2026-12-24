@@ -6,6 +6,7 @@ import math
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import MT5Manager as mt5manager
@@ -54,8 +55,9 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         "GetMarketSummary",
     ]
 
-    def __init__(self, pool: MT5ConnectionPool):
+    def __init__(self, pool: MT5ConnectionPool, pumping_manager=None):
         super().__init__(pool)
+        self._pumping = pumping_manager
         self._report_cache = {}
         self._report_cache_lock = threading.Lock()
 
@@ -172,20 +174,62 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         raise RuntimeError(f"{method} did not return a collection")
 
     def _get_account_summary_impl(self, request):
+        from mt5_worker import RemoteAPI
+
         group = request.group or "*"
         try:
-            with self._pool.get_connection() as conn:
-                accounts = self._rows(conn.api, "UserAccountRequestArray", group, 0)
-                positions = self._rows(conn.api, "PositionRequestByGroup", group)
-            totals = pb.GetAccountSummaryResponse.Result(
-                total_accounts=len(accounts),
-                active_positions=len(positions),
-                total_balance=math.fsum(a.Balance for a in accounts),
-                total_equity=math.fsum(a.Equity for a in accounts),
-                total_profit=math.fsum(a.Profit for a in accounts),
-                total_margin=math.fsum(a.Margin for a in accounts),
-                total_margin_free=math.fsum(a.MarginFree for a in accounts),
-            )
+            accounts = None
+            positions = None
+            pumping = getattr(self, "_pumping", None)
+            if (
+                pumping is not None
+                and callable(getattr(type(pumping), "get_accounts_by_group", None))
+                and callable(getattr(type(pumping), "get_positions_by_group", None))
+            ):
+                p_acc = pumping.get_accounts_by_group(group)
+                p_pos = pumping.get_positions_by_group(group)
+                if isinstance(p_acc, (list, tuple)) and isinstance(p_pos, (list, tuple)):
+                    accounts, positions = p_acc, p_pos
+
+            if accounts is not None and positions is not None:
+                totals = pb.GetAccountSummaryResponse.Result(
+                    total_accounts=len(accounts),
+                    active_positions=len(positions),
+                    total_balance=math.fsum(a.Balance for a in accounts),
+                    total_equity=math.fsum(a.Equity for a in accounts),
+                    total_profit=math.fsum(a.Profit for a in accounts),
+                    total_margin=math.fsum(a.Margin for a in accounts),
+                    total_margin_free=math.fsum(a.MarginFree for a in accounts),
+                )
+            else:
+                with self._pool.get_connection() as conn:
+                    if isinstance(conn.api, RemoteAPI) and conn.api.has_real_method("account_summary_stats"):
+                        st = mt5_call_with_timeout(
+                            lambda: conn.api.account_summary_stats(group),
+                            timeout=30,
+                            operation="account_summary_stats",
+                        )
+                        totals = pb.GetAccountSummaryResponse.Result(
+                            total_accounts=int(st.total_accounts),
+                            active_positions=int(st.active_positions),
+                            total_balance=float(st.total_balance),
+                            total_equity=float(st.total_equity),
+                            total_profit=float(st.total_profit),
+                            total_margin=float(st.total_margin),
+                            total_margin_free=float(st.total_margin_free),
+                        )
+                    else:
+                        accounts = self._rows(conn.api, "UserAccountRequestArray", group, 0)
+                        positions = self._rows(conn.api, "PositionRequestByGroup", group)
+                        totals = pb.GetAccountSummaryResponse.Result(
+                            total_accounts=len(accounts),
+                            active_positions=len(positions),
+                            total_balance=math.fsum(a.Balance for a in accounts),
+                            total_equity=math.fsum(a.Equity for a in accounts),
+                            total_profit=math.fsum(a.Profit for a in accounts),
+                            total_margin=math.fsum(a.Margin for a in accounts),
+                            total_margin_free=math.fsum(a.MarginFree for a in accounts),
+                        )
             return pb.GetAccountSummaryResponse(
                 ret_code=SUCCESS,
                 ret_msg="OK",
@@ -207,10 +251,74 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         )
 
     def _get_currency_summary_impl(self, request):
+        from mt5_worker import RemoteAPI
+
         group = request.group or "*"
         try:
+            logger.info("Getting currency summary (group=%s)", group)
+            pumping = getattr(self, "_pumping", None)
+            pumped_users = None
+            pumped_accounts = None
+            if (
+                pumping is not None
+                and callable(getattr(type(pumping), "get_users_by_group", None))
+                and callable(getattr(type(pumping), "get_accounts_by_group", None))
+            ):
+                pu = pumping.get_users_by_group(group)
+                pa = pumping.get_accounts_by_group(group)
+                if isinstance(pu, (list, tuple)) and isinstance(pa, (list, tuple)):
+                    pumped_users, pumped_accounts = pu, pa
+
+            if pumped_users is not None and pumped_accounts is not None:
+                balance_by_login = {
+                    int(getattr(a, "Login", 0)): float(getattr(a, "Balance", 0.0))
+                    for a in pumped_accounts
+                    if getattr(a, "Login", 0)
+                }
+                currency_stats = {}
+                for user in pumped_users:
+                    login = int(getattr(user, "Login", 0))
+                    if not login:
+                        continue
+                    currency = self._extract_currency_from_group(str(getattr(user, "Group", "")))
+                    entry = currency_stats.get(currency)
+                    if entry is None:
+                        currency_stats[currency] = [balance_by_login.get(login, 0.0), 1]
+                    else:
+                        entry[0] += balance_by_login.get(login, 0.0)
+                        entry[1] += 1
+                stats_list = [
+                    pb.GetCurrencySummaryResponse.CurrencyStats(
+                        currency=c, total_balance=v[0], account_count=v[1]
+                    )
+                    for c, v in currency_stats.items()
+                ]
+                return pb.GetCurrencySummaryResponse(
+                    ret_code=SUCCESS,
+                    ret_msg=f"Currency summary retrieved ({len(stats_list)} currencies)",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetCurrencySummaryResponse.Result(stats=stats_list),
+                )
+
             with self._pool.get_connection() as conn:
-                logger.info("Getting currency summary (group=%s)", group)
+                if isinstance(conn.api, RemoteAPI) and conn.api.has_real_method("currency_summary_stats"):
+                    rows = mt5_call_with_timeout(
+                        lambda: conn.api.currency_summary_stats(group),
+                        timeout=30,
+                        operation="currency_summary_stats",
+                    )
+                    stats_list = [
+                        pb.GetCurrencySummaryResponse.CurrencyStats(
+                            currency=str(c), total_balance=float(bal), account_count=int(cnt)
+                        )
+                        for c, bal, cnt in (rows or ())
+                    ]
+                    return pb.GetCurrencySummaryResponse(
+                        ret_code=SUCCESS,
+                        ret_msg=f"Currency summary retrieved ({len(stats_list)} currencies)",
+                        time_now=get_current_timestamp(),
+                        result=pb.GetCurrencySummaryResponse.Result(stats=stats_list),
+                    )
 
                 currency_stats = {}
 
@@ -319,8 +427,48 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         from mt5_worker import RemoteAPI
 
         end = day + 86399
+        pumping = getattr(self, "_pumping", None)
+        pumped_new_accounts = None
+        if pumping is not None and callable(getattr(type(pumping), "get_users_by_group", None)):
+            p_users = pumping.get_users_by_group(group)
+            if isinstance(p_users, (list, tuple)):
+                pumped_new_accounts = sum(day <= int(getattr(u, "Registration", 0)) <= end for u in p_users)
+
+        max_conns = getattr(self._pool, "max_connections", 1)
+        if not isinstance(max_conns, int):
+            max_conns = 1
+
+        # Probe whether the pool uses RemoteAPI workers with split daily ops
         with self._pool.get_connection() as conn:
-            if isinstance(conn.api, RemoteAPI) and conn.api.has_real_method("daily_report_stats"):
+            is_remote = isinstance(conn.api, RemoteAPI)
+            has_split = is_remote and conn.api.has_real_method("daily_deals_stats") and conn.api.has_real_method("daily_orders_count")
+            if not is_remote:
+                deals = self._rows(conn.api, "DealRequestByGroup", group, day, end)
+                orders = self._rows(conn.api, "HistoryRequestByGroup", group, day, end)
+                if pumped_new_accounts is not None:
+                    new_accounts = pumped_new_accounts
+                else:
+                    users = self._rows(conn.api, "UserRequestByGroup", group)
+                    new_accounts = sum(day <= u.Registration <= end for u in users)
+                trades = [d for d in deals if d.Action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL)]
+                cash = [d.Profit for d in deals if d.Action == DEAL_ACTION_BALANCE]
+                result = pb.GetDailyReportResponse.Result(
+                    date=day,
+                    total_orders=len(orders),
+                    total_deals=len(deals),
+                    total_profit=math.fsum(d.Profit for d in trades),
+                    total_deposit=math.fsum(v for v in cash if v > 0),
+                    total_withdrawal=math.fsum(-v for v in cash if v < 0),
+                    new_accounts=new_accounts,
+                    total_volume_lots=math.fsum(self._lots(d) for d in trades),
+                )
+                return pb.GetDailyReportResponse(
+                    ret_code=SUCCESS,
+                    ret_msg="OK",
+                    time_now=get_current_timestamp(),
+                    result=result,
+                )
+            if not has_split or max_conns < 2:
                 stats = mt5_call_with_timeout(
                     lambda: conn.api.daily_report_stats(group, day, end),
                     timeout=60,
@@ -342,20 +490,35 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                     time_now=get_current_timestamp(),
                     result=result,
                 )
-            deals = self._rows(conn.api, "DealRequestByGroup", group, day, end)
-            orders = self._rows(conn.api, "HistoryRequestByGroup", group, day, end)
-            users = self._rows(conn.api, "UserRequestByGroup", group)
-        trades = [d for d in deals if d.Action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL)]
-        cash = [d.Profit for d in deals if d.Action == DEAL_ACTION_BALANCE]
+
+        # Run deals, orders, and (if needed) users in parallel across separate subprocess workers
+        # without slicing a single history RPC into many streams (avoids VPN/server lock contention).
+        def _run_op(op_name, *args):
+            with self._pool.get_connection() as c:
+                return mt5_call_with_timeout(
+                    lambda: getattr(c.api, op_name)(*args),
+                    timeout=60,
+                    operation=op_name,
+                )
+
+        worker_count = 2 if pumped_new_accounts is not None else 3
+        with ThreadPoolExecutor(max_workers=worker_count) as ex:
+            deal_fut = ex.submit(_run_op, "daily_deals_stats", group, day, end)
+            order_fut = ex.submit(_run_op, "daily_orders_count", group, day, end)
+            user_fut = None if pumped_new_accounts is not None else ex.submit(_run_op, "daily_users_count", group, day, end)
+            deal_stats = deal_fut.result()
+            total_orders = int(order_fut.result())
+            new_accounts = pumped_new_accounts if user_fut is None else int(user_fut.result())
+
         result = pb.GetDailyReportResponse.Result(
             date=day,
-            total_orders=len(orders),
-            total_deals=len(deals),
-            total_profit=math.fsum(d.Profit for d in trades),
-            total_deposit=math.fsum(v for v in cash if v > 0),
-            total_withdrawal=math.fsum(-v for v in cash if v < 0),
-            new_accounts=sum(day <= u.Registration <= end for u in users),
-            total_volume_lots=math.fsum(self._lots(d) for d in trades),
+            total_orders=total_orders,
+            total_deals=int(deal_stats.total_deals),
+            total_profit=float(deal_stats.total_profit),
+            total_deposit=float(deal_stats.total_deposit),
+            total_withdrawal=float(deal_stats.total_withdrawal),
+            new_accounts=new_accounts,
+            total_volume_lots=float(deal_stats.total_volume_lots),
         )
         return pb.GetDailyReportResponse(
             ret_code=SUCCESS,
@@ -365,6 +528,8 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         )
 
     def GenerateReport(self, request, context):
+        from mt5_worker import RemoteAPI
+
         try:
             end = request.to_time or self._server_now()
             start = request.from_time or end - 86400
@@ -374,21 +539,45 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             if request.report_type not in ("profit_loss", "trading_volume") or fmt not in ("json", "csv"):
                 raise ValueError("Unsupported report type or format")
             group = request.group or "*"
-            with self._pool.get_connection() as conn:
-                deals = self._rows(conn.api, "DealRequestByGroup", group, start, end)
             login = getattr(request, "login", 0)
-            trades = [
-                d for d in deals
-                if d.Action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL) and (not login or d.Login == login)
-            ]
-            row = dict(report_type=request.report_type, total_deals=len(trades))
-            if request.report_type == "profit_loss":
-                row.update(
-                    total_profit=math.fsum(d.Profit for d in trades),
-                    total_commission=math.fsum(d.Commission for d in trades),
+
+            use_worker_op = False
+            with self._pool.get_connection() as conn:
+                if isinstance(conn.api, RemoteAPI) and conn.api.has_real_method("generate_report_stats"):
+                    use_worker_op = True
+                    st = mt5_call_with_timeout(
+                        lambda: conn.api.generate_report_stats(request.report_type, group, start, end, login),
+                        timeout=60,
+                        operation="generate_report_stats",
+                    )
+                else:
+                    deals = self._rows(conn.api, "DealRequestByGroup", group, start, end)
+
+            if use_worker_op:
+                row = dict(
+                    report_type=request.report_type,
+                    total_deals=int(st.total_deals),
                 )
+                if request.report_type == "profit_loss":
+                    row.update(
+                        total_profit=float(st.total_profit),
+                        total_commission=float(st.total_commission),
+                    )
+                else:
+                    row.update(total_volume_lots=float(st.total_volume_lots))
             else:
-                row.update(total_volume_lots=math.fsum(self._lots(d) for d in trades))
+                trades = [
+                    d for d in deals
+                    if d.Action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL) and (not login or d.Login == login)
+                ]
+                row = dict(report_type=request.report_type, total_deals=len(trades))
+                if request.report_type == "profit_loss":
+                    row.update(
+                        total_profit=math.fsum(d.Profit for d in trades),
+                        total_commission=math.fsum(d.Commission for d in trades),
+                    )
+                else:
+                    row.update(total_volume_lots=math.fsum(self._lots(d) for d in trades))
             if fmt == "csv":
                 buf = io.StringIO()
                 writer = csv.DictWriter(buf, fieldnames=list(row))
@@ -470,84 +659,124 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             )
 
     def GetMarketSummary(self, request, context):
+        from mt5_worker import RemoteAPI
+
         try:
-            with self._pool.get_connection() as conn:
-                api = conn.api
+            symbol_filter = request.symbol if request.symbol else None
+            group = getattr(request, "group", "") or "*"
+            logger.info("GetMarketSummary request (symbol=%s)", symbol_filter or "all")
 
-                symbol_filter = request.symbol if request.symbol else None
-                logger.info("GetMarketSummary request (symbol=%s)", symbol_filter or "all")
+            positions = None
+            pumping = getattr(self, "_pumping", None)
+            if pumping is not None and callable(getattr(type(pumping), "get_positions_by_group", None)):
+                p_pos = pumping.get_positions_by_group(group)
+                if isinstance(p_pos, (list, tuple)):
+                    positions = p_pos
 
-                positions = self._rows(api, "PositionRequestByGroup", getattr(request, "group", "") or "*")
-                symbol_stats = {}
-                for pos in positions:
-                    symbol = getattr(pos, 'Symbol', '')
-                    if not symbol:
-                        continue
-                    if symbol_filter and symbol != symbol_filter:
-                        continue
-                
-                    if symbol not in symbol_stats:
-                        symbol_stats[symbol] = {
-                            'clients': set(),
-                            'buy_volume': 0.0,
-                            'sell_volume': 0.0,
-                            'buy_value': 0.0,
-                            'sell_value': 0.0,
-                            'profit': 0.0,
-                            'digits': getattr(pos, 'Digits', 5),
-                        }
-                
-                    stats = symbol_stats[symbol]
-                    login = getattr(pos, 'Login', 0)
-                    if login:
-                        stats['clients'].add(login)
-                
-                    vol_ext = int(getattr(pos, 'VolumeExt', 0) or 0)
-                    volume = (
-                        vol_ext / float(MT5_VOLUME_EXT_SCALE)
-                        if vol_ext > 0
-                        else float(getattr(pos, 'Volume', 0)) / float(MT5_VOLUME_SCALE)
-                    )
-                    price = float(getattr(pos, 'PriceOpen', 0))
-                    action = getattr(pos, 'Action', POSITION_ACTION_BUY)
-                
-                    if action == POSITION_ACTION_BUY or str(action) == 'POSITION_BUY':
-                        stats['buy_volume'] += volume
-                        stats['buy_value'] += price * volume
-                    else:
-                        stats['sell_volume'] += volume
-                        stats['sell_value'] += price * volume
-                
-                    stats['profit'] += float(getattr(pos, 'Profit', 0))
-            
-                summaries = []
-                for symbol, stats in symbol_stats.items():
-                    buy_avg = stats['buy_value'] / stats['buy_volume'] if stats['buy_volume'] > 0 else 0
-                    sell_avg = stats['sell_value'] / stats['sell_volume'] if stats['sell_volume'] > 0 else 0
-                
-                    summaries.append(pb.SymbolSummary(
-                        symbol=symbol,
-                        digits=int(stats['digits']),
-                        position_clients=len(stats['clients']),
-                        volume_buy_clients=stats['buy_volume'],
-                        volume_sell_clients=stats['sell_volume'],
-                        volume_net=stats['buy_volume'] - stats['sell_volume'],
-                        price_buy_clients=buy_avg,
-                        price_sell_clients=sell_avg,
-                        profit_clients=stats['profit'],
-                        profit_full_clients=stats['profit'],
-                        profit_uncovered=0,
-                        profit_uncovered_full=0,
-                    ))
-            
-                logger.info("GetMarketSummary success: %d symbols, %d total positions", len(summaries), len(positions))
-                return pb.GetMarketSummaryResponse(
-                    ret_code=SUCCESS,
-                    ret_msg="success",
-                    time_now=get_current_timestamp(),
-                    result=pb.GetMarketSummaryResponse.Result(data=summaries)
+            if positions is None:
+                with self._pool.get_connection() as conn:
+                    api = conn.api
+                    if isinstance(api, RemoteAPI) and api.has_real_method("market_summary_stats"):
+                        rows = mt5_call_with_timeout(
+                            lambda: api.market_summary_stats(group, symbol_filter or ""),
+                            timeout=30,
+                            operation="market_summary_stats",
+                        )
+                        summaries = [
+                            pb.SymbolSummary(
+                                symbol=str(sym),
+                                digits=int(digits),
+                                position_clients=int(clients),
+                                volume_buy_clients=float(buy_vol),
+                                volume_sell_clients=float(sell_vol),
+                                volume_net=float(buy_vol) - float(sell_vol),
+                                price_buy_clients=float(buy_avg),
+                                price_sell_clients=float(sell_avg),
+                                profit_clients=float(profit),
+                                profit_full_clients=float(profit),
+                                profit_uncovered=0,
+                                profit_uncovered_full=0,
+                            )
+                            for sym, digits, clients, buy_vol, sell_vol, buy_avg, sell_avg, profit in (rows or ())
+                        ]
+                        return pb.GetMarketSummaryResponse(
+                            ret_code=SUCCESS,
+                            ret_msg="success",
+                            time_now=get_current_timestamp(),
+                            result=pb.GetMarketSummaryResponse.Result(data=summaries),
+                        )
+                    positions = self._rows(api, "PositionRequestByGroup", group)
+
+            symbol_stats = {}
+            for pos in positions:
+                symbol = getattr(pos, 'Symbol', '')
+                if not symbol:
+                    continue
+                if symbol_filter and symbol != symbol_filter:
+                    continue
+
+                if symbol not in symbol_stats:
+                    symbol_stats[symbol] = {
+                        'clients': set(),
+                        'buy_volume': 0.0,
+                        'sell_volume': 0.0,
+                        'buy_value': 0.0,
+                        'sell_value': 0.0,
+                        'profit': 0.0,
+                        'digits': getattr(pos, 'Digits', 5),
+                    }
+
+                stats = symbol_stats[symbol]
+                login = getattr(pos, 'Login', 0)
+                if login:
+                    stats['clients'].add(login)
+
+                vol_ext = int(getattr(pos, 'VolumeExt', 0) or 0)
+                volume = (
+                    vol_ext / float(MT5_VOLUME_EXT_SCALE)
+                    if vol_ext > 0
+                    else float(getattr(pos, 'Volume', 0)) / float(MT5_VOLUME_SCALE)
                 )
-            
+                price = float(getattr(pos, 'PriceOpen', 0))
+                action = getattr(pos, 'Action', POSITION_ACTION_BUY)
+
+                if action == POSITION_ACTION_BUY or str(action) == 'POSITION_BUY':
+                    stats['buy_volume'] += volume
+                    stats['buy_value'] += price * volume
+                else:
+                    stats['sell_volume'] += volume
+                    stats['sell_value'] += price * volume
+
+                stats['profit'] += float(getattr(pos, 'Profit', 0))
+
+            summaries = []
+            for symbol, stats in symbol_stats.items():
+                buy_avg = stats['buy_value'] / stats['buy_volume'] if stats['buy_volume'] > 0 else 0
+                sell_avg = stats['sell_value'] / stats['sell_volume'] if stats['sell_volume'] > 0 else 0
+
+                summaries.append(pb.SymbolSummary(
+                    symbol=symbol,
+                    digits=int(stats['digits']),
+                    position_clients=len(stats['clients']),
+                    volume_buy_clients=stats['buy_volume'],
+                    volume_sell_clients=stats['sell_volume'],
+                    volume_net=stats['buy_volume'] - stats['sell_volume'],
+                    price_buy_clients=buy_avg,
+                    price_sell_clients=sell_avg,
+                    profit_clients=stats['profit'],
+                    profit_full_clients=stats['profit'],
+                    profit_uncovered=0,
+                    profit_uncovered_full=0,
+                ))
+
+            logger.info("GetMarketSummary success: %d symbols, %d total positions", len(summaries), len(positions))
+            return pb.GetMarketSummaryResponse(
+                ret_code=SUCCESS,
+                ret_msg="success",
+                time_now=get_current_timestamp(),
+                result=pb.GetMarketSummaryResponse.Result(data=summaries)
+            )
+
         except Exception as e:
             logger.error("GetMarketSummary failed: %s", e, exc_info=True)
             return pb.GetMarketSummaryResponse(

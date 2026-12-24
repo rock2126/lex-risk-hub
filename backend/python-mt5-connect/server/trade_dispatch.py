@@ -854,7 +854,7 @@ class TradeDispatcher:
                             "PriceTP": float(fields.get("PriceTP", 0.0)),
                         },
                     )
-        elif op in ("ModifyOrder", "ModifyPosition") and hasattr(pumping, "update_cached_trade_fields"):
+        elif op in ("ModifyOrder", "ModifyPosition", "CancelOrder") and hasattr(pumping, "update_cached_trade_fields"):
             pumping.update_cached_trade_fields(cmd)
 
     def _on_dealer_done(self, job: TradeWorkItem, fut: Future, *, lookup_ms: float = 0.0):

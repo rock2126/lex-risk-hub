@@ -400,3 +400,114 @@ def test_native_edge_proxy_ws_propagates_4401_close_code(monkeypatch):
     assert sent[0] == {"type": "websocket.accept"}
     assert json.loads(sent[1]["text"]) == {"type": "error", "message": "Unauthorized"}
     assert sent[-1] == {"type": "websocket.close", "code": 4401, "reason": ""}
+
+
+def test_stream_events_continues_past_100_frames_and_filters_symbols():
+    from pumping import EventDispatcher, PumpingEvent
+
+    dispatcher = EventDispatcher(max_queue_size=1024)
+    pumping = Row(dispatcher=dispatcher)
+    svc = NotificationService(pool_for(Mock()), pumping_manager=pumping)
+
+    class Ctx:
+        def __init__(self, limit):
+            self.n = 0
+            self.limit = limit
+
+        def is_active(self):
+            return self.n < self.limit
+
+    ctx = Ctx(150)
+    req = pb.StreamEventsRequest(event_types=["order.add"], symbols=["EURUSD"])
+    stream = svc.StreamEvents(req, ctx)
+
+    # First register subscriber by priming generator via background producer after slight delay
+    import threading
+
+    def producer():
+        import time
+
+        deadline = time.time() + 2.0
+        while dispatcher.subscriber_count() == 0 and time.time() < deadline:
+            time.sleep(0.005)
+        for i in range(150):
+            dispatcher.dispatch(PumpingEvent.now("order.add", {"order_ticket": i + 1, "symbol": "GBPUSD"}))
+            dispatcher.dispatch(PumpingEvent.now("order.add", {"order_ticket": 1000 + i, "symbol": "EURUSD"}))
+
+    t = threading.Thread(target=producer, daemon=True)
+    t.start()
+    got = []
+    try:
+        for item in stream:
+            if item.event_type == "order.add":
+                got.append(json.loads(item.data_json))
+                ctx.n += 1
+                if len(got) >= 150:
+                    break
+    finally:
+        stream.close()
+        t.join(timeout=2)
+        dispatcher.stop()
+
+    assert len(got) == 150
+    assert all(ev["data"]["symbol"] == "EURUSD" for ev in got)
+    assert svc.get_active_stream_count() == 0
+
+
+def test_order_notification_populates_mt_order_payload():
+    from pumping import EventType, PumpingEvent
+
+    svc = NotificationService(pool_for(Mock()))
+    ev = PumpingEvent.now(
+        EventType.ORDER_UPDATE,
+        {
+            "order_ticket": 12345,
+            "login": 90820000,
+            "symbol": "EURUSD",
+            "type": 2,
+            "price_order": 1.08123,
+            "price_sl": 1.07,
+            "price_tp": 1.12,
+            "volume_initial_lots": 0.05,
+            "volume_current_lots": 0.05,
+            "state": 1,
+            "comment": "test-order",
+        },
+    )
+    msg = svc._convert_order_event_to_notification(ev)
+    assert msg.HasField("order")
+    assert msg.order.order == 12345
+    assert msg.order.price_order == pytest.approx(1.08123)
+    assert msg.order.price_sl == pytest.approx(1.07)
+    assert msg.order.volume_initial_lots == pytest.approx(0.05)
+    assert msg.order.comment == "test-order"
+
+
+def test_fast_proto_to_dict_matches_message_to_dict():
+    from google.protobuf.json_format import MessageToDict
+    from mt5_utils import (
+        account_pb_to_dict,
+        deal_pb_to_dict,
+        order_pb_to_dict,
+        position_pb_to_dict,
+        symbol_pb_to_dict,
+        user_pb_to_dict,
+    )
+
+    acc = pb.MTAccount(login=90820000, balance=10000.5, equity=10005.25, floating=4.75, margin_leverage=100, so_time=1700000001)
+    usr = pb.MTUser(login=90820000, group="demo\\usd", name="Alice", registration=1700000000, account=acc)
+    pos = pb.MTPosition(position=77, login=90820000, symbol="EURUSD", action="POSITION_BUY", volume_ext=1000000, volume_lots=0.01, profit=3.5)
+    order = pb.MTOrder(order=88, login=90820000, symbol="EURUSD", price_order=1.08, price_sl=0.0, state="1")
+    deal = pb.MTDeal(deal=99, order=88, login=90820000, symbol="EURUSD", price=1.09, profit=-1.2, volume_lots=0.01)
+    sym = pb.MTConSymbol(symbol="EURUSD", digits=5, point=0.00001, contract_size=100000.0, path="Forex\\EURUSD")
+
+    for msg, fn in (
+        (acc, account_pb_to_dict),
+        (usr, user_pb_to_dict),
+        (pos, position_pb_to_dict),
+        (order, order_pb_to_dict),
+        (deal, deal_pb_to_dict),
+        (sym, symbol_pb_to_dict),
+    ):
+        expected = MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=False)
+        assert fn(msg) == expected

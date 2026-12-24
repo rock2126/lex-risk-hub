@@ -503,13 +503,16 @@ def build_mt_con_symbol(symbol, sessions_trade=None, sessions_quote=None) -> pb.
     margin_rate_initial_sell = 0.0
     
     try:
-        if hasattr(symbol, "MarginRateInitial"):
+        if hasattr(symbol, "MarginRateInitial") and callable(getattr(symbol, "MarginRateInitial", None)):
             rate_buy = symbol.MarginRateInitial(0)
             rate_sell = symbol.MarginRateInitial(1)
             if rate_buy is not False and rate_buy is not None:
                 margin_rate_initial_buy = float(rate_buy)
             if rate_sell is not False and rate_sell is not None:
                 margin_rate_initial_sell = float(rate_sell)
+        else:
+            margin_rate_initial_buy = float(getattr(symbol, "MarginRateInitialBuy", 0.0))
+            margin_rate_initial_sell = float(getattr(symbol, "MarginRateInitialSell", 0.0))
     except Exception as e:
         logger.warning("Failed to get margin rates for %s: %s", symbol_name, e)
     
@@ -578,6 +581,259 @@ def build_mt_tick_short(tick) -> pb.MTTickShort:
         volume=int(getattr(tick, "volume", 0)),
         flags=int(getattr(tick, "flags", 0)),
     )
+
+
+def account_pb_to_dict(a: pb.MTAccount) -> dict:
+    d = {}
+    if a.login: d["login"] = str(a.login)
+    if a.currency_digits: d["currency_digits"] = a.currency_digits
+    if a.balance: d["balance"] = a.balance
+    if a.credit: d["credit"] = a.credit
+    if a.margin: d["margin"] = a.margin
+    if a.margin_free: d["margin_free"] = a.margin_free
+    if a.margin_level: d["margin_level"] = a.margin_level
+    if a.margin_leverage: d["margin_leverage"] = a.margin_leverage
+    if a.profit: d["profit"] = a.profit
+    if a.storage: d["storage"] = a.storage
+    if a.floating: d["floating"] = a.floating
+    if a.equity: d["equity"] = a.equity
+    if a.so_activation: d["so_activation"] = a.so_activation
+    if a.so_time: d["so_time"] = str(a.so_time)
+    if a.so_level: d["so_level"] = a.so_level
+    if a.so_equity: d["so_equity"] = a.so_equity
+    if a.so_margin: d["so_margin"] = a.so_margin
+    if a.blocked_commission: d["blocked_commission"] = a.blocked_commission
+    if a.blocked_profit: d["blocked_profit"] = a.blocked_profit
+    if a.margin_initial: d["margin_initial"] = a.margin_initial
+    if a.margin_maintenance: d["margin_maintenance"] = a.margin_maintenance
+    if a.assets: d["assets"] = a.assets
+    if a.liabilities: d["liabilities"] = a.liabilities
+    return d
+
+
+def user_pb_to_dict(u: pb.MTUser) -> dict:
+    d = {}
+    if u.login: d["login"] = str(u.login)
+    if u.group: d["group"] = u.group
+    if u.balance: d["balance"] = u.balance
+    if u.name: d["name"] = u.name
+    if u.email: d["email"] = u.email
+    if u.first_name: d["first_name"] = u.first_name
+    if u.last_name: d["last_name"] = u.last_name
+    if u.middle_name: d["middle_name"] = u.middle_name
+    if u.phone: d["phone"] = u.phone
+    if u.company: d["company"] = u.company
+    if u.city: d["city"] = u.city
+    if u.leverage: d["leverage"] = u.leverage
+    if u.agent: d["agent"] = str(u.agent)
+    if u.rights: d["rights"] = u.rights
+    if u.comment: d["comment"] = u.comment
+    if u.registration: d["registration"] = str(u.registration)
+    if u.credit: d["credit"] = u.credit
+    if u.status: d["status"] = u.status
+    if u.HasField("account"): d["account"] = account_pb_to_dict(u.account)
+    return d
+
+
+def position_pb_to_dict(p: pb.MTPosition) -> dict:
+    d = {}
+    if p.print: d["print"] = p.print
+    if p.login: d["login"] = str(p.login)
+    if p.symbol: d["symbol"] = p.symbol
+    if p.action: d["action"] = p.action
+    if p.digits: d["digits"] = p.digits
+    if p.digits_currency: d["digits_currency"] = p.digits_currency
+    if p.contract_size: d["contract_size"] = p.contract_size
+    if p.time_create: d["time_create"] = str(p.time_create)
+    if p.time_update: d["time_update"] = str(p.time_update)
+    if p.price_open: d["price_open"] = p.price_open
+    if p.price_current: d["price_current"] = p.price_current
+    if p.price_sl: d["price_sl"] = p.price_sl
+    if p.price_tp: d["price_tp"] = p.price_tp
+    if p.volume: d["volume"] = str(p.volume)
+    if p.profit: d["profit"] = p.profit
+    if p.storage: d["storage"] = p.storage
+    if p.rate_profit: d["rate_profit"] = p.rate_profit
+    if p.rate_margin: d["rate_margin"] = p.rate_margin
+    if p.expert_id: d["expert_id"] = str(p.expert_id)
+    if p.expert_position_id: d["expert_position_id"] = str(p.expert_position_id)
+    if p.comment: d["comment"] = p.comment
+    if p.activation_mode: d["activation_mode"] = p.activation_mode
+    if p.activation_time: d["activation_time"] = str(p.activation_time)
+    if p.activation_price: d["activation_price"] = p.activation_price
+    if p.activation_flags: d["activation_flags"] = p.activation_flags
+    if p.time_create_msc: d["time_create_msc"] = str(p.time_create_msc)
+    if p.time_update_msc: d["time_update_msc"] = str(p.time_update_msc)
+    if p.dealer: d["dealer"] = str(p.dealer)
+    if p.position: d["position"] = str(p.position)
+    if p.external_id: d["external_id"] = p.external_id
+    if p.modification_flags: d["modification_flags"] = p.modification_flags
+    if p.reason: d["reason"] = p.reason
+    if p.volume_ext: d["volume_ext"] = str(p.volume_ext)
+    if p.volume_lots: d["volume_lots"] = p.volume_lots
+    return d
+
+
+def order_pb_to_dict(o: pb.MTOrder) -> dict:
+    d = {}
+    if o.order: d["order"] = str(o.order)
+    if o.login: d["login"] = str(o.login)
+    if o.symbol: d["symbol"] = o.symbol
+    if o.type: d["type"] = o.type
+    if o.volume_initial_lots: d["volume_initial_lots"] = o.volume_initial_lots
+    if o.volume_current_lots: d["volume_current_lots"] = o.volume_current_lots
+    if o.price_order: d["price_order"] = o.price_order
+    if o.price_trigger: d["price_trigger"] = o.price_trigger
+    if o.price_current: d["price_current"] = o.price_current
+    if o.HasField("price_sl"): d["price_sl"] = o.price_sl
+    if o.HasField("price_tp"): d["price_tp"] = o.price_tp
+    if o.time_setup: d["time_setup"] = str(o.time_setup)
+    if o.time_expiration: d["time_expiration"] = str(o.time_expiration)
+    if o.time_done: d["time_done"] = str(o.time_done)
+    if o.state: d["state"] = o.state
+    if o.comment: d["comment"] = o.comment
+    if o.external_id: d["external_id"] = o.external_id
+    if o.print: d["print"] = o.print
+    if o.dealer: d["dealer"] = str(o.dealer)
+    if o.digits: d["digits"] = o.digits
+    if o.digits_currency: d["digits_currency"] = o.digits_currency
+    if o.contract_size: d["contract_size"] = o.contract_size
+    if o.reason: d["reason"] = o.reason
+    if o.type_fill: d["type_fill"] = o.type_fill
+    if o.type_time: d["type_time"] = o.type_time
+    if o.volume_initial: d["volume_initial"] = str(o.volume_initial)
+    if o.volume_current: d["volume_current"] = str(o.volume_current)
+    if o.expert_id: d["expert_id"] = str(o.expert_id)
+    if o.position_id: d["position_id"] = str(o.position_id)
+    if o.activation_mode: d["activation_mode"] = o.activation_mode
+    if o.activation_time: d["activation_time"] = str(o.activation_time)
+    if o.activation_price: d["activation_price"] = o.activation_price
+    if o.activation_flags: d["activation_flags"] = o.activation_flags
+    if o.time_setup_msc: d["time_setup_msc"] = str(o.time_setup_msc)
+    if o.time_done_msc: d["time_done_msc"] = str(o.time_done_msc)
+    if o.rate_margin: d["rate_margin"] = o.rate_margin
+    if o.position_by_id: d["position_by_id"] = str(o.position_by_id)
+    if o.modification_flags: d["modification_flags"] = o.modification_flags
+    if o.volume_initial_ext: d["volume_initial_ext"] = str(o.volume_initial_ext)
+    if o.volume_current_ext: d["volume_current_ext"] = str(o.volume_current_ext)
+    return d
+
+
+def deal_pb_to_dict(x: pb.MTDeal) -> dict:
+    d = {}
+    if x.deal: d["deal"] = str(x.deal)
+    if x.order: d["order"] = str(x.order)
+    if x.login: d["login"] = str(x.login)
+    if x.symbol: d["symbol"] = x.symbol
+    if x.time: d["time"] = str(x.time)
+    if x.time_msc: d["time_msc"] = str(x.time_msc)
+    if x.action: d["action"] = x.action
+    if x.entry: d["entry"] = x.entry
+    if x.volume: d["volume"] = str(x.volume)
+    if x.price: d["price"] = x.price
+    if x.profit: d["profit"] = x.profit
+    if x.storage: d["storage"] = x.storage
+    if x.commission: d["commission"] = x.commission
+    if x.fee: d["fee"] = x.fee
+    if x.digits: d["digits"] = x.digits
+    if x.digits_currency: d["digits_currency"] = x.digits_currency
+    if x.contract_size: d["contract_size"] = x.contract_size
+    if x.rate_profit: d["rate_profit"] = x.rate_profit
+    if x.rate_margin: d["rate_margin"] = x.rate_margin
+    if x.expert_id: d["expert_id"] = str(x.expert_id)
+    if x.position_id: d["position_id"] = str(x.position_id)
+    if x.comment: d["comment"] = x.comment
+    if x.external_id: d["external_id"] = x.external_id
+    if x.price_position: d["price_position"] = x.price_position
+    if x.volume_closed: d["volume_closed"] = str(x.volume_closed)
+    if x.tick_value: d["tick_value"] = x.tick_value
+    if x.tick_size: d["tick_size"] = x.tick_size
+    if x.flags: d["flags"] = str(x.flags)
+    if x.reason: d["reason"] = str(x.reason)
+    if x.gateway: d["gateway"] = x.gateway
+    if x.price_gateway: d["price_gateway"] = x.price_gateway
+    if x.dealer: d["dealer"] = str(x.dealer)
+    if x.price_sl: d["price_sl"] = x.price_sl
+    if x.price_tp: d["price_tp"] = x.price_tp
+    if x.volume_ext: d["volume_ext"] = str(x.volume_ext)
+    if x.volume_closed_ext: d["volume_closed_ext"] = str(x.volume_closed_ext)
+    if x.value: d["value"] = x.value
+    if x.market_bid: d["market_bid"] = x.market_bid
+    if x.market_ask: d["market_ask"] = x.market_ask
+    if x.market_last: d["market_last"] = x.market_last
+    if x.profit_raw: d["profit_raw"] = x.profit_raw
+    if x.print: d["print"] = x.print
+    if x.volume_lots: d["volume_lots"] = x.volume_lots
+    if x.volume_closed_lots: d["volume_closed_lots"] = x.volume_closed_lots
+    return d
+
+
+def _sessions_pb_to_dict(s: pb.MTConSymbolSessions) -> dict:
+    d = {}
+    for day in ("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"):
+        items = getattr(s, day)
+        if items:
+            arr = []
+            for item in items:
+                sd = {}
+                if item.open: sd["open"] = item.open
+                if item.open_hours: sd["open_hours"] = item.open_hours
+                if item.open_minutes: sd["open_minutes"] = item.open_minutes
+                if item.close: sd["close"] = item.close
+                if item.close_hours: sd["close_hours"] = item.close_hours
+                if item.close_minutes: sd["close_minutes"] = item.close_minutes
+                arr.append(sd)
+            d[day] = arr
+    return d
+
+
+def symbol_pb_to_dict(s: pb.MTConSymbol) -> dict:
+    d = {}
+    if s.symbol: d["symbol"] = s.symbol
+    if s.description: d["description"] = s.description
+    if s.currency_base: d["currency_base"] = s.currency_base
+    if s.currency_profit: d["currency_profit"] = s.currency_profit
+    if s.currency_margin: d["currency_margin"] = s.currency_margin
+    if s.digits: d["digits"] = s.digits
+    if s.point: d["point"] = s.point
+    if s.contract_size: d["contract_size"] = s.contract_size
+    if s.volume_min: d["volume_min"] = s.volume_min
+    if s.volume_max: d["volume_max"] = s.volume_max
+    if s.volume_step: d["volume_step"] = s.volume_step
+    if s.margin_initial: d["margin_initial"] = s.margin_initial
+    if s.margin_maintenance: d["margin_maintenance"] = s.margin_maintenance
+    if s.spread: d["spread"] = s.spread
+    if s.trade_mode: d["trade_mode"] = s.trade_mode
+    if s.stops_level: d["stops_level"] = s.stops_level
+    if s.freeze_level: d["freeze_level"] = s.freeze_level
+    if s.multiply: d["multiply"] = s.multiply
+    if s.tick_size: d["tick_size"] = s.tick_size
+    if s.tick_value: d["tick_value"] = s.tick_value
+    if s.tick_book_depth: d["tick_book_depth"] = s.tick_book_depth
+    if s.margin_rate_initial_buy: d["margin_rate_initial_buy"] = s.margin_rate_initial_buy
+    if s.margin_rate_initial_sell: d["margin_rate_initial_sell"] = s.margin_rate_initial_sell
+    if s.calc_mode: d["calc_mode"] = s.calc_mode
+    if s.gtc_mode: d["gtc_mode"] = s.gtc_mode
+    if s.price_limit_max: d["price_limit_max"] = s.price_limit_max
+    if s.price_limit_min: d["price_limit_min"] = s.price_limit_min
+    if s.price_settle: d["price_settle"] = s.price_settle
+    if s.face_value: d["face_value"] = s.face_value
+    if s.accrued_interest: d["accrued_interest"] = s.accrued_interest
+    if s.time_start: d["time_start"] = str(s.time_start)
+    if s.time_expiration: d["time_expiration"] = str(s.time_expiration)
+    if s.path: d["path"] = s.path
+    if s.isin: d["isin"] = s.isin
+    if s.basis: d["basis"] = s.basis
+    if s.page: d["page"] = s.page
+    if s.color_background: d["color_background"] = s.color_background
+    if s.currency_base_digits: d["currency_base_digits"] = s.currency_base_digits
+    if s.swap_mode: d["swap_mode"] = s.swap_mode
+    if s.swap_long: d["swap_long"] = s.swap_long
+    if s.swap_short: d["swap_short"] = s.swap_short
+    if s.swap_3day: d["swap_3day"] = s.swap_3day
+    if s.HasField("sessions_trade"): d["sessions_trade"] = _sessions_pb_to_dict(s.sessions_trade)
+    if s.HasField("sessions_quote"): d["sessions_quote"] = _sessions_pb_to_dict(s.sessions_quote)
+    return d
 
 
 def mt5_error() -> Optional[Tuple[int, int, str]]:

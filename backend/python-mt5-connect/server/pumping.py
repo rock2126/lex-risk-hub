@@ -27,7 +27,7 @@ _EVENT_ID_SEQ = itertools.count(1)
 def _next_event_id() -> str:
     return f"{_EVENT_ID_PREFIX}{next(_EVENT_ID_SEQ) & 0xFFFF:04x}"
 
-DEFAULT_QUEUE_SIZE = int(os.getenv("MT5_PUMPING_QUEUE_SIZE", "1000"))
+DEFAULT_QUEUE_SIZE = int(os.getenv("MT5_PUMPING_QUEUE_SIZE", "16384"))
 
 PUMP_STATE_LOG_EVERY = max(2, int(float(os.getenv("MT5_PUMP_STATE_INTERVAL", "300")) * 2))
 
@@ -161,81 +161,83 @@ class RingQueue:
         self._get_count = 0
     
     def put(self, item):
-        if len(self._queue) >= self._maxsize:
-            self._dropped_count += 1
-        
-        self._queue.append(item)
-        self._last_put_time = time.time()
-        
-        if self._waiters > 0:
-            with self._condition:
-                self._condition.notify()
-    
-    def put_batch(self, items: List):
-        if not items:
-            return
-        
-        for item in items:
+        with self._condition:
             if len(self._queue) >= self._maxsize:
                 self._dropped_count += 1
             self._queue.append(item)
-        
-        self._last_put_time = time.time()
-        
-        if self._waiters > 0:
-            with self._condition:
+            self._last_put_time = time.time()
+            if self._waiters > 0:
                 self._condition.notify()
-    
-    def get(self, timeout: float = None):
-        if self._queue:
-            try:
-                item = self._queue.popleft()
-                self._last_get_time = time.time()
-                self._get_count += 1
-                return item
-            except IndexError:
-                pass
-        
-        deadline = time.time() + timeout if timeout else None
-        
+
+    def put_batch(self, items: List):
+        if not items:
+            return
         with self._condition:
-            self._waiters += 1
-            try:
-                while True:
-                    if self._queue:
-                        try:
-                            item = self._queue.popleft()
-                            self._last_get_time = time.time()
-                            self._get_count += 1
-                            return item
-                        except IndexError:
-                            pass
-                    
-                    remaining = (deadline - time.time()) if deadline else None
-                    if remaining is not None and remaining <= 0:
+            overflow = len(self._queue) + len(items) - self._maxsize
+            if overflow > 0:
+                self._dropped_count += overflow
+            self._queue.extend(items)
+            self._last_put_time = time.time()
+            if self._waiters > 0:
+                self._condition.notify()
+
+    def get(self, timeout: float = None):
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        with self._condition:
+            while not self._queue:
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
                         raise queue.Empty()
-                    
-                    notified = self._condition.wait(timeout=remaining)
-                    
-                    if not notified and deadline and time.time() >= deadline:
-                        raise queue.Empty()
-            finally:
-                self._waiters -= 1
-    
-    def qsize(self) -> int:
-        return len(self._queue)
-    
-    def empty(self) -> bool:
-        return len(self._queue) == 0
-    
-    def get_nowait(self):
-        try:
+                else:
+                    remaining = None
+                self._waiters += 1
+                try:
+                    self._condition.wait(timeout=remaining)
+                finally:
+                    self._waiters -= 1
             item = self._queue.popleft()
             self._last_get_time = time.time()
             self._get_count += 1
             return item
-        except IndexError:
-            raise queue.Empty()
+
+    def get_batch(self, timeout: float = None, max_items: int = 64) -> List:
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        with self._condition:
+            while not self._queue:
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise queue.Empty()
+                else:
+                    remaining = None
+                self._waiters += 1
+                try:
+                    self._condition.wait(timeout=remaining)
+                finally:
+                    self._waiters -= 1
+            batch = []
+            limit = max(1, max_items)
+            while self._queue and len(batch) < limit:
+                batch.append(self._queue.popleft())
+            self._last_get_time = time.time()
+            self._get_count += len(batch)
+            return batch
+
+    def qsize(self) -> int:
+        return len(self._queue)
+
+    def empty(self) -> bool:
+        return len(self._queue) == 0
+
+    def get_nowait(self):
+        with self._condition:
+            if not self._queue:
+                raise queue.Empty()
+            item = self._queue.popleft()
+            self._last_get_time = time.time()
+            self._get_count += 1
+            return item
     
     @property
     def dropped_count(self) -> int:
@@ -261,6 +263,7 @@ class EventDispatcher:
     def __init__(self, max_queue_size: int = None):
         self._subscribers: Dict[str, RingQueue] = {}
         self._filters: Dict[str, Set[str]] = {}
+        self._dispatch_snapshot: tuple = ()
         self._lock = threading.Lock()
         self._max_queue_size = max_queue_size or DEFAULT_QUEUE_SIZE
         
@@ -270,6 +273,13 @@ class EventDispatcher:
         
         logger.info("EventDispatcher initialized, max_queue_size=%d (ring buffer), zombie_threshold=%ds", 
                     self._max_queue_size, self.ZOMBIE_IDLE_THRESHOLD)
+
+    def _rebuild_dispatch_snapshot(self):
+        # Called under self._lock; immutable tuple allows lock-free reads on MT5 C++ callback threads.
+        self._dispatch_snapshot = tuple(
+            (sub_id, q, frozenset(self._filters.get(sub_id, ())))
+            for sub_id, q in self._subscribers.items()
+        )
     
     def _start_cleanup_thread(self):
         self._cleanup_stop_event.clear()
@@ -336,6 +346,7 @@ class EventDispatcher:
                 self._filters[sub_id] = set(event_types)
             else:
                 self._filters[sub_id] = set()
+            self._rebuild_dispatch_snapshot()
             
             logger.info("[+] New subscriber: %s, filters=%s, queue_size=%d, total=%d, caller=%s", 
                         sub_id, event_types or "all", self._max_queue_size, 
@@ -350,6 +361,7 @@ class EventDispatcher:
         with self._lock:
             q = self._subscribers.pop(subscriber_id, None)
             self._filters.pop(subscriber_id, None)
+            self._rebuild_dispatch_snapshot()
             
             if q:
                 logger.info("[-] Unsubscribed: %s (get_count=%d, dropped=%d, idle=%.1fs), remaining=%d, caller=%s", 
@@ -360,56 +372,54 @@ class EventDispatcher:
                               subscriber_id, caller_info)
     
     def dispatch(self, event: PumpingEvent):
-        log_messages = []
-        
-        with self._lock:
-            subscribers_snapshot = list(self._subscribers.items())
-            filters_snapshot = dict(self._filters)
-        
-        for sub_id, q in subscribers_snapshot:
-            filters = filters_snapshot.get(sub_id, set())
-            if not filters or event.event_type in filters:
+        snapshot = self._dispatch_snapshot
+        if not snapshot:
+            return
+
+        log_messages = None
+        et = event.event_type
+
+        for sub_id, q, filters in snapshot:
+            if not filters or et in filters:
                 old_dropped = q.dropped_count
                 q.put(event)
                 if q.dropped_count > old_dropped and q.dropped_count % 1000 == 0:
-                    log_messages.append(("warning", 
+                    if log_messages is None:
+                        log_messages = []
+                    log_messages.append((
                         "RingQueue for subscriber %s dropped %d oldest events (keeping newest), idle=%.0fs",
-                        sub_id, q.dropped_count, q.idle_time))
-        
-        for msg in log_messages:
-            level, fmt, *args = msg
-            if level == "info":
-                logger.debug(fmt, *args)
-            else:
+                        sub_id, q.dropped_count, q.idle_time,
+                    ))
+
+        if log_messages:
+            for fmt, *args in log_messages:
                 logger.warning(fmt, *args)
     
     def dispatch_batch(self, events: List[PumpingEvent]):
         if not events:
             return
-        
-        log_messages = []
-        
-        with self._lock:
-            subscribers_snapshot = list(self._subscribers.items())
-            filters_snapshot = dict(self._filters)
-        
-        for sub_id, q in subscribers_snapshot:
-            filters = filters_snapshot.get(sub_id, set())
+
+        snapshot = self._dispatch_snapshot
+        if not snapshot:
+            return
+
+        log_messages = None
+
+        for sub_id, q, filters in snapshot:
             matched_events = [e for e in events if not filters or e.event_type in filters]
-            
             if matched_events:
                 old_dropped = q.dropped_count
                 q.put_batch(matched_events)
                 if q.dropped_count > old_dropped and q.dropped_count % 1000 == 0:
-                    log_messages.append(("warning", 
+                    if log_messages is None:
+                        log_messages = []
+                    log_messages.append((
                         "RingQueue for subscriber %s dropped %d oldest events (keeping newest), idle=%.0fs",
-                        sub_id, q.dropped_count, q.idle_time))
-        
-        for msg in log_messages:
-            level, fmt, *args = msg
-            if level == "info":
-                logger.debug(fmt, *args)
-            else:
+                        sub_id, q.dropped_count, q.idle_time,
+                    ))
+
+        if log_messages:
+            for fmt, *args in log_messages:
                 logger.warning(fmt, *args)
     
     def get_events(
@@ -436,6 +446,33 @@ class EventDispatcher:
             except queue.Empty:
                 q.touch()
                 yield PumpingEvent.now(EventType.HEARTBEAT)
+                return
+
+    def get_event_batches(
+        self,
+        subscriber_id: str,
+        timeout: float = 1.0,
+        max_batch: int = 64,
+        max_batches: int = 32,
+    ) -> Iterator[List[PumpingEvent]]:
+        q = self._subscribers.get(subscriber_id)
+        if q is None:
+            yield [PumpingEvent.now(EventType.UNSUBSCRIBED, {"reason": "subscriber_removed"})]
+            return
+
+        batch_count = 0
+        while batch_count < max_batches:
+            if subscriber_id not in self._subscribers:
+                yield [PumpingEvent.now(EventType.UNSUBSCRIBED, {"reason": "zombie_cleanup"})]
+                return
+
+            try:
+                batch = q.get_batch(timeout=timeout, max_items=max_batch)
+                yield batch
+                batch_count += 1
+            except queue.Empty:
+                q.touch()
+                yield [PumpingEvent.now(EventType.HEARTBEAT)]
                 return
     
     def subscriber_count(self) -> int:
@@ -489,6 +526,14 @@ class PumpingManager:
         "groups": PUMP_MODE_GROUPS,
         "orders_groups": PUMP_MODE_ORDERS | PUMP_MODE_GROUPS | PUMP_MODE_USERS,
         "trades": PUMP_MODE_ORDERS | PUMP_MODE_POSITIONS | PUMP_MODE_USERS,
+        "standard": (
+            PUMP_MODE_USERS
+            | PUMP_MODE_ACTIVITY
+            | PUMP_MODE_ORDERS
+            | PUMP_MODE_POSITIONS
+            | PUMP_MODE_GROUPS
+            | PUMP_MODE_SYMBOLS
+        ),
     }
     
     def __init__(
@@ -521,6 +566,10 @@ class PumpingManager:
         
         self._last_orders: Dict[int, dict] = {}
         self._last_positions: Dict[int, dict] = {}
+        self._orders_by_login: Dict[int, Dict[int, dict]] = {}
+        self._positions_by_login: Dict[int, Dict[int, dict]] = {}
+        self._dirty_orders: Dict[int, float] = {}
+        self._dirty_login_orders: Dict[int, float] = {}
         self._last_account: Dict[int, dict] = {}
         self._snapshot_lock = threading.RLock()
         self._last_account_refresh_ts: Dict[int, float] = {}
@@ -706,6 +755,199 @@ class PumpingManager:
             logger.warning("get_online_users failed: %s", e)
             return None
 
+    def _is_order_dirty(self, order_ticket: int) -> bool:
+        with self._snapshot_lock:
+            ts = self._dirty_orders.get(order_ticket)
+            if ts is None:
+                return False
+            if time.monotonic() - ts > 1.5:
+                self._dirty_orders.pop(order_ticket, None)
+                return False
+            return True
+
+    def _is_login_orders_dirty(self, login: int) -> bool:
+        with self._snapshot_lock:
+            ts = self._dirty_login_orders.get(login)
+            if ts is None:
+                return False
+            if time.monotonic() - ts > 1.5:
+                self._dirty_login_orders.pop(login, None)
+                return False
+            return True
+
+    def _mark_order_dirty(self, order_ticket: int = 0, login: int = 0) -> None:
+        now = time.monotonic()
+        with self._snapshot_lock:
+            if order_ticket > 0:
+                self._dirty_orders[order_ticket] = now
+            if login > 0:
+                self._dirty_login_orders[login] = now
+
+    def _clear_order_dirty(self, order_ticket: int = 0, login: int = 0) -> None:
+        with self._snapshot_lock:
+            if order_ticket > 0:
+                self._dirty_orders.pop(order_ticket, None)
+            if login > 0:
+                self._dirty_login_orders.pop(login, None)
+
+    def get_open_orders(self, login: int):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_ORDERS):
+            return None
+        if self._is_login_orders_dirty(login):
+            return None
+        try:
+            if not hasattr(self._api, "OrderGetOpen"):
+                return None
+            result = self._api.OrderGetOpen(login)
+            if result is False or result is None:
+                return []
+            return list(result)
+        except Exception as e:
+            logger.warning("get_open_orders failed for login=%s: %s", login, e)
+            return None
+
+    def get_order(self, order_ticket: int):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_ORDERS):
+            return None
+        if self._is_order_dirty(order_ticket):
+            return None
+        try:
+            if not hasattr(self._api, "OrderGet"):
+                return None
+            order = self._api.OrderGet(order_ticket)
+            return order if order else None
+        except Exception as e:
+            logger.warning("get_order failed for order_ticket=%s: %s", order_ticket, e)
+            return None
+
+    def get_users_by_group(self, group: str = "*"):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_USERS):
+            return None
+        try:
+            if not hasattr(self._api, "UserGetByGroup"):
+                return None
+            result = self._api.UserGetByGroup(group or "*")
+            if result is False or result is None:
+                return None
+            return list(result)
+        except Exception as e:
+            logger.warning("get_users_by_group failed for group=%s: %s", group, e)
+            return None
+
+    def get_accounts_by_group(self, group: str = "*"):
+        if not self._connected or not self._api:
+            return None
+        # Real-time floating Profit/Equity in local cache requires USERS + POSITIONS + SYMBOLS.
+        required = self.PUMP_MODE_USERS | self.PUMP_MODE_POSITIONS | self.PUMP_MODE_SYMBOLS
+        if (self.pump_mode & required) != required:
+            return None
+        try:
+            if not hasattr(self._api, "UserAccountGetByGroup"):
+                return None
+            result = self._api.UserAccountGetByGroup(group or "*")
+            if result is False or result is None:
+                return None
+            return list(result)
+        except Exception as e:
+            logger.warning("get_accounts_by_group failed for group=%s: %s", group, e)
+            return None
+
+    def get_all_symbols(self):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_SYMBOLS):
+            return None
+        try:
+            if not hasattr(self._api, "SymbolGetArray"):
+                return None
+            result = self._api.SymbolGetArray()
+            if not isinstance(result, (list, tuple)) or not result:
+                return None
+            return list(result)
+        except Exception as e:
+            logger.warning("get_all_symbols failed: %s", e)
+            return None
+
+    def get_all_groups(self):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_GROUPS):
+            return None
+        try:
+            if not (hasattr(self._api, "GroupTotal") and hasattr(self._api, "GroupNext")):
+                return None
+            total = self._api.GroupTotal() or 0
+            if total <= 0:
+                return None
+            from types import SimpleNamespace
+
+            entries = []
+            for i in range(total):
+                g = self._api.GroupNext(i)
+                if not g:
+                    continue
+                syms = []
+                if hasattr(g, "SymbolTotal") and hasattr(g, "SymbolNext"):
+                    st = g.SymbolTotal() or 0
+                    for j in range(st):
+                        s = g.SymbolNext(j)
+                        if s:
+                            syms.append(s)
+                entries.append(SimpleNamespace(group=g, symbols=syms))
+            return entries if entries else None
+        except Exception as e:
+            logger.warning("get_all_groups failed: %s", e)
+            return None
+
+    def get_positions_by_group(self, group: str = "*"):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_POSITIONS):
+            return None
+        try:
+            if not hasattr(self._api, "PositionGetByGroup"):
+                return None
+            result = self._api.PositionGetByGroup(group or "*")
+            if result is False or result is None:
+                return []
+            return list(result)
+        except Exception as e:
+            logger.warning("get_positions_by_group failed for group=%s: %s", group, e)
+            return None
+
+    def get_orders_by_group(self, group: str = "*"):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_ORDERS):
+            return None
+        try:
+            if not hasattr(self._api, "OrderGetByGroup"):
+                return None
+            result = self._api.OrderGetByGroup(group or "*")
+            if result is False or result is None:
+                return []
+            return list(result)
+        except Exception as e:
+            logger.warning("get_orders_by_group failed for group=%s: %s", group, e)
+            return None
+
+    def get_server_name(self) -> Optional[str]:
+        if not self._connected or not self._api:
+            return None
+        try:
+            if not hasattr(self._api, "NetworkServer"):
+                return None
+            name = self._api.NetworkServer()
+            return name if isinstance(name, str) and name.strip() else None
+        except Exception:
+            return None
+
     def _update_order_snapshot_from_sink(self, event_type: str, order_data: dict):
         order_ticket = int(order_data.get("order_ticket") or 0)
         if order_ticket <= 0:
@@ -713,9 +955,29 @@ class PumpingManager:
 
         with self._snapshot_lock:
             if event_type == EventType.ORDER_DELETE:
-                self._last_orders.pop(order_ticket, None)
+                old = self._last_orders.pop(order_ticket, None)
+                login_id = int((old or order_data).get("login") or 0)
+                if login_id > 0:
+                    bucket = self._orders_by_login.get(login_id)
+                    if bucket is not None:
+                        bucket.pop(order_ticket, None)
+                        if not bucket:
+                            self._orders_by_login.pop(login_id, None)
             else:
+                old = self._last_orders.get(order_ticket)
+                if old is not None:
+                    old_login = int(old.get("login") or 0)
+                    new_login = int(order_data.get("login") or 0)
+                    if old_login > 0 and old_login != new_login:
+                        old_bucket = self._orders_by_login.get(old_login)
+                        if old_bucket is not None:
+                            old_bucket.pop(order_ticket, None)
+                            if not old_bucket:
+                                self._orders_by_login.pop(old_login, None)
                 self._last_orders[order_ticket] = order_data
+                login_id = int(order_data.get("login") or 0)
+                if login_id > 0:
+                    self._orders_by_login.setdefault(login_id, {})[order_ticket] = order_data
 
     def _update_position_snapshot_from_sink(self, event_type: str, pos_data: dict):
         position_ticket = int(pos_data.get("position_ticket") or 0)
@@ -724,9 +986,52 @@ class PumpingManager:
 
         with self._snapshot_lock:
             if event_type == EventType.POSITION_DELETE:
-                self._last_positions.pop(position_ticket, None)
+                old = self._last_positions.pop(position_ticket, None)
+                login_id = int((old or pos_data).get("login") or 0)
+                if login_id > 0:
+                    bucket = self._positions_by_login.get(login_id)
+                    if bucket is not None:
+                        bucket.pop(position_ticket, None)
+                        if not bucket:
+                            self._positions_by_login.pop(login_id, None)
             else:
+                old = self._last_positions.get(position_ticket)
+                if old is not None:
+                    old_login = int(old.get("login") or 0)
+                    new_login = int(pos_data.get("login") or 0)
+                    if old_login > 0 and old_login != new_login:
+                        old_bucket = self._positions_by_login.get(old_login)
+                        if old_bucket is not None:
+                            old_bucket.pop(position_ticket, None)
+                            if not old_bucket:
+                                self._positions_by_login.pop(old_login, None)
                 self._last_positions[position_ticket] = pos_data
+                login_id = int(pos_data.get("login") or 0)
+                if login_id > 0:
+                    self._positions_by_login.setdefault(login_id, {})[position_ticket] = pos_data
+
+    def get_login_snapshot(self, login: int):
+        with self._snapshot_lock:
+            pos_bucket = self._positions_by_login.get(login)
+            ord_bucket = self._orders_by_login.get(login)
+            positions = list(pos_bucket.values()) if pos_bucket else []
+            orders = list(ord_bucket.values()) if ord_bucket else []
+            acc = self._last_account.get(login)
+        return positions, orders, acc
+
+    def get_open_orders_snapshot(self, login: int) -> Optional[List[dict]]:
+        if not self._connected or not (self.pump_mode & self.PUMP_MODE_ORDERS) or self._order_sink is None:
+            return None
+        with self._snapshot_lock:
+            bucket = self._orders_by_login.get(login)
+            return list(bucket.values()) if bucket else []
+
+    def get_order_snapshot(self, order_ticket: int) -> Optional[dict]:
+        if not self._connected or not (self.pump_mode & self.PUMP_MODE_ORDERS) or self._order_sink is None:
+            return None
+        with self._snapshot_lock:
+            row = self._last_orders.get(order_ticket)
+            return dict(row) if row is not None else None
 
     def _cache_order_raw(self, order, *, delete: bool = False) -> None:
         order_ticket = int(getattr(order, "Order", 0) or 0)
@@ -798,6 +1103,10 @@ class PumpingManager:
             return
         with self._trade_state_lock:
             self._trade_orders.setdefault(order_ticket, fields)
+        with self._snapshot_lock:
+            already_synced = order_ticket in self._last_orders
+        if not already_synced:
+            self._mark_order_dirty(order_ticket=order_ticket, login=int(fields.get("Login", 0)))
 
     def seed_position_fields(self, position_ticket: int, fields: dict) -> None:
         if position_ticket <= 0:
@@ -841,6 +1150,44 @@ class PumpingManager:
                     if "comment" in cmd:
                         updated["Comment"] = str(cmd["comment"])
                     self._trade_orders[order_ticket] = updated
+            need_dirty = True
+            with self._snapshot_lock:
+                snap = self._last_orders.get(order_ticket)
+                if snap is not None and int(snap.get("login", 0)) == login:
+                    already_synced = True
+                    for ck, sk in (("price_order", "price_order"), ("price_sl", "price_sl"), ("price_tp", "price_tp")):
+                        if ck in cmd and abs(float(snap.get(sk, 0.0)) - float(cmd[ck])) > 1e-8:
+                            already_synced = False
+                            break
+                    need_dirty = not already_synced
+                    snap_upd = dict(snap)
+                    if "price_order" in cmd:
+                        snap_upd["price_order"] = float(cmd["price_order"])
+                    if "price_trigger" in cmd:
+                        snap_upd["price_trigger"] = float(cmd["price_trigger"])
+                    if "price_sl" in cmd:
+                        snap_upd["price_sl"] = float(cmd["price_sl"])
+                    if "price_tp" in cmd:
+                        snap_upd["price_tp"] = float(cmd["price_tp"])
+                    if "time_expiration" in cmd:
+                        snap_upd["time_expiration"] = int(cmd["time_expiration"])
+                    if "type_time" in cmd:
+                        snap_upd["type_time"] = int(cmd["type_time"])
+                    if "comment" in cmd:
+                        snap_upd["comment"] = str(cmd["comment"])
+                    self._last_orders[order_ticket] = snap_upd
+                    self._orders_by_login.setdefault(login, {})[order_ticket] = snap_upd
+            if need_dirty:
+                self._mark_order_dirty(order_ticket=order_ticket, login=login)
+        elif op == "CancelOrder":
+            order_ticket = int(cmd.get("order_ticket") or 0)
+            if order_ticket > 0:
+                with self._trade_state_lock:
+                    self._trade_orders.pop(order_ticket, None)
+                with self._snapshot_lock:
+                    still_present = order_ticket in self._last_orders
+                if still_present:
+                    self._mark_order_dirty(order_ticket=order_ticket, login=login)
         elif op == "ModifyPosition":
             position_ticket = int(cmd.get("position_ticket") or 0)
             if position_ticket <= 0:
@@ -854,6 +1201,16 @@ class PumpingManager:
                     if "price_tp" in cmd:
                         updated["PriceTP"] = float(cmd["price_tp"])
                     self._trade_positions[position_ticket] = updated
+            with self._snapshot_lock:
+                snap = self._last_positions.get(position_ticket)
+                if snap is not None and int(snap.get("login", 0)) == login:
+                    snap_upd = dict(snap)
+                    if "price_sl" in cmd:
+                        snap_upd["price_sl"] = float(cmd["price_sl"])
+                    if "price_tp" in cmd:
+                        snap_upd["price_tp"] = float(cmd["price_tp"])
+                    self._last_positions[position_ticket] = snap_upd
+                    self._positions_by_login.setdefault(login, {})[position_ticket] = snap_upd
 
     def get_order_fields(self, order_ticket: int) -> Optional[dict]:
         if not self._connected or not self._api or not (self.pump_mode & self.PUMP_MODE_ORDERS):
@@ -1205,6 +1562,10 @@ class PumpingManager:
         with self._snapshot_lock:
             self._last_orders.clear()
             self._last_positions.clear()
+            self._orders_by_login.clear()
+            self._positions_by_login.clear()
+            self._dirty_orders.clear()
+            self._dirty_login_orders.clear()
             self._last_margin_status.clear()
             self._last_account.clear()
             self._last_ticks.clear()
@@ -1564,6 +1925,7 @@ class PumpingManager:
                         events = [PumpingEvent.now(EventType.ORDER_DELETE, {"order_ticket": oid, "login": data.get("login", 0)})
                                   for oid, data in self._last_orders.items()]
                         self._last_orders = {}
+                        self._orders_by_login = {}
                     self._dispatcher.dispatch_batch(events)
                 return
             
@@ -1620,8 +1982,15 @@ class PumpingManager:
                         "login": last.get("login", 0),
                     }))
             
+            orders_by_login: Dict[int, Dict[int, dict]] = {}
+            for order_ticket, order_data in current_orders.items():
+                login_id = int(order_data.get("login") or 0)
+                if login_id > 0:
+                    orders_by_login.setdefault(login_id, {})[order_ticket] = order_data
+
             with self._snapshot_lock:
                 self._last_orders = current_orders
+                self._orders_by_login = orders_by_login
 
             if batch_events:
                 self._dispatcher.dispatch_batch(batch_events)
@@ -1645,6 +2014,7 @@ class PumpingManager:
                         events = [PumpingEvent.now(EventType.POSITION_DELETE, {"position_ticket": pid})
                                   for pid in self._last_positions]
                         self._last_positions = {}
+                        self._positions_by_login = {}
                     self._dispatcher.dispatch_batch(events)
                 return
             
@@ -1692,8 +2062,15 @@ class PumpingManager:
                         "login": last.get("login", 0),
                     }))
             
+            positions_by_login: Dict[int, Dict[int, dict]] = {}
+            for position_ticket, pos_data in current_positions.items():
+                login_id = int(pos_data.get("login") or 0)
+                if login_id > 0:
+                    positions_by_login.setdefault(login_id, {})[position_ticket] = pos_data
+
             with self._snapshot_lock:
                 self._last_positions = current_positions
+                self._positions_by_login = positions_by_login
 
             if batch_events:
                 self._dispatcher.dispatch_batch(batch_events)
@@ -2105,37 +2482,41 @@ class UserSink:
     
     def OnUserAdd(self, user):
         try:
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.USER_ADD,
-                _user_to_dict(user)
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.USER_ADD,
+                    _user_to_dict(user)
+                ))
         except Exception as e:
             logger.warning("OnUserAdd error: %s", e)
     
     def OnUserUpdate(self, user):
         try:
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.USER_UPDATE,
-                _user_to_dict(user)
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.USER_UPDATE,
+                    _user_to_dict(user)
+                ))
         except Exception as e:
             logger.warning("OnUserUpdate error: %s", e)
     
     def OnUserDelete(self, user):
         try:
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.USER_DELETE,
-                {"login": int(getattr(user, 'Login', 0))}
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.USER_DELETE,
+                    {"login": int(getattr(user, 'Login', 0))}
+                ))
         except Exception as e:
             logger.warning("OnUserDelete error: %s", e)
     
     def OnUserClean(self, login: int):
         try:
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.USER_DELETE,
-                {"login": login, "clean": True}
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.USER_DELETE,
+                    {"login": login, "clean": True}
+                ))
         except Exception as e:
             logger.warning("OnUserClean error: %s", e)
 
@@ -2151,6 +2532,7 @@ class OrderSink:
         try:
             self._manager._cache_order_raw(order)
             order_data = _order_to_dict(order)
+            self._manager._clear_order_dirty(int(order_data.get('order_ticket', 0)), int(order_data.get('login', 0)))
             self._manager._update_order_snapshot_from_sink(EventType.ORDER_ADD, order_data)
             self._manager._refresh_account_snapshot_for_login(int(order_data.get('login', 0)))
             if self._dispatcher.subscriber_count():
@@ -2165,6 +2547,7 @@ class OrderSink:
         try:
             self._manager._cache_order_raw(order)
             order_data = _order_to_dict(order)
+            self._manager._clear_order_dirty(int(order_data.get('order_ticket', 0)), int(order_data.get('login', 0)))
             self._manager._update_order_snapshot_from_sink(EventType.ORDER_UPDATE, order_data)
             self._manager._refresh_account_snapshot_for_login(int(order_data.get('login', 0)))
             if self._dispatcher.subscriber_count():
@@ -2179,6 +2562,7 @@ class OrderSink:
         try:
             self._manager._cache_order_raw(order, delete=True)
             order_data = _order_to_dict(order)
+            self._manager._clear_order_dirty(int(order_data.get('order_ticket', 0)), int(order_data.get('login', 0)))
             self._manager._update_order_snapshot_from_sink(EventType.ORDER_DELETE, order_data)
             self._manager._refresh_account_snapshot_for_login(int(order_data.get('login', 0)))
             if self._dispatcher.subscriber_count():
@@ -2289,6 +2673,10 @@ def _user_to_dict(user) -> dict:
 def _order_to_dict(order) -> dict:
     time_setup = int(getattr(order, 'TimeSetup', 0))
     time_done = int(getattr(order, 'TimeDone', 0))
+    vol_initial = int(getattr(order, 'VolumeInitial', 0))
+    vol_current = int(getattr(order, 'VolumeCurrent', 0))
+    vol_initial_ext = int(getattr(order, 'VolumeInitialExt', 0))
+    vol_current_ext = int(getattr(order, 'VolumeCurrentExt', 0))
     return {
         "order_ticket": int(getattr(order, 'Order', 0)),
         "login": int(getattr(order, 'Login', 0)),
@@ -2296,8 +2684,16 @@ def _order_to_dict(order) -> dict:
         "type": int(getattr(order, 'Type', 0)),
         "type_fill": int(getattr(order, 'TypeFill', 0)),
         "type_time": int(getattr(order, 'TypeTime', 0)),
-        "volume_initial_lots": float(getattr(order, 'VolumeInitial', 0)) / float(MT5_VOLUME_SCALE),
-        "volume_current_lots": float(getattr(order, 'VolumeCurrent', 0)) / float(MT5_VOLUME_SCALE),
+        "volume_initial": vol_initial,
+        "volume_current": vol_current,
+        "volume_initial_ext": vol_initial_ext,
+        "volume_current_ext": vol_current_ext,
+        "volume_initial_lots": (
+            vol_initial_ext / float(MT5_VOLUME_EXT_SCALE) if vol_initial_ext else vol_initial / float(MT5_VOLUME_SCALE)
+        ),
+        "volume_current_lots": (
+            vol_current_ext / float(MT5_VOLUME_EXT_SCALE) if vol_current_ext else vol_current / float(MT5_VOLUME_SCALE)
+        ),
         "price_order": float(getattr(order, 'PriceOrder', 0.0)),
         "price_trigger": float(getattr(order, 'PriceTrigger', 0.0)),
         "price_current": float(getattr(order, 'PriceCurrent', 0.0)),
@@ -2309,6 +2705,14 @@ def _order_to_dict(order) -> dict:
         "time_expiration": int(getattr(order, 'TimeExpiration', 0)),
         "time_done": time_done,
         "time_done_msc": int(getattr(order, 'TimeDoneMsc', time_done * 1000)),
+        "digits": int(getattr(order, 'Digits', 0)),
+        "digits_currency": int(getattr(order, 'DigitsCurrency', 0)),
+        "contract_size": float(getattr(order, 'ContractSize', 0.0)),
+        "dealer": int(getattr(order, 'Dealer', 0)),
+        "reason": int(getattr(order, 'Reason', 0)),
+        "expert_id": int(getattr(order, 'ExpertID', 0)),
+        "external_id": str(getattr(order, 'ExternalID', '')),
+        "rate_margin": float(getattr(order, 'RateMargin', 0.0)),
         "comment": str(getattr(order, 'Comment', '')),
         "position_id": int(getattr(order, 'PositionID', 0)),
         "position_by_id": int(getattr(order, 'PositionByID', 0)),

@@ -627,3 +627,99 @@ class TestFallbackPollThrottle(unittest.TestCase):
             m._process_events()
             m._process_events()
         self.assertEqual(len(calls), 2)
+
+
+class TestHighConcurrencyCallbackOptimizations(unittest.TestCase):
+
+    def test_ring_queue_concurrent_wakeup_no_loss(self):
+        import threading
+        from pumping import RingQueue
+
+        q = RingQueue(maxsize=4096)
+        received = []
+        done = threading.Event()
+
+        def consumer():
+            while len(received) < 1000:
+                batch = q.get_batch(timeout=2.0, max_items=32)
+                received.extend(batch)
+            done.set()
+
+        t = threading.Thread(target=consumer, daemon=True)
+        t.start()
+        for i in range(1000):
+            q.put(i)
+        self.assertTrue(done.wait(3.0))
+        self.assertEqual(received, list(range(1000)))
+        self.assertEqual(q.dropped_count, 0)
+
+    def test_dispatcher_event_batches_and_snapshot(self):
+        from pumping import EventDispatcher, PumpingEvent
+
+        d = EventDispatcher(max_queue_size=128)
+        sub = d.subscribe(event_types=["order.add"])
+        try:
+            for i in range(10):
+                d.dispatch(PumpingEvent.now("order.add", {"i": i}))
+                d.dispatch(PumpingEvent.now("tick", {"i": i}))
+            batches = list(d.get_event_batches(sub, timeout=0.05, max_batch=4, max_batches=3))
+            flat = [e.data["i"] for b in batches for e in b if e.event_type == "order.add"]
+            self.assertEqual(flat, list(range(10)))
+        finally:
+            d.unsubscribe(sub)
+            d.stop()
+
+    @patch('pumping.MT5_AVAILABLE', True)
+    def test_login_snapshot_and_dirty_order_guard(self):
+        from types import SimpleNamespace
+        from pumping import EventType, OrderSink, PumpingManager
+
+        m = PumpingManager(server="localhost:443", login=1000, password="t", pump_mode="standard")
+        m._connected = True
+        m._api = Mock()
+        m._api.OrderGet.return_value = SimpleNamespace(Order=501, Login=90820000, PriceOrder=1.10)
+        m._api.OrderGetOpen.return_value = [SimpleNamespace(Order=501, Login=90820000)]
+
+        # O(1) login snapshot index
+        m._update_order_snapshot_from_sink(EventType.ORDER_ADD, {"order_ticket": 501, "login": 90820000, "price_order": 1.10})
+        m._update_position_snapshot_from_sink(EventType.POSITION_ADD, {"position_ticket": 601, "login": 90820000, "profit": 5.0})
+        pos, ords, acc = m.get_login_snapshot(90820000)
+        self.assertEqual(len(pos), 1)
+        self.assertEqual(len(ords), 1)
+        self.assertIsNone(acc)
+
+        # Clean order read succeeds
+        self.assertIsNotNone(m.get_order(501))
+        self.assertEqual(len(m.get_open_orders(90820000)), 1)
+
+        # Marking dirty bypasses pumping until OrderSink clears it
+        m.update_cached_trade_fields({"op": "ModifyOrder", "login": 90820000, "order_ticket": 501, "price_order": 1.09})
+        self.assertIsNone(m.get_order(501))
+        self.assertIsNone(m.get_open_orders(90820000))
+
+        sink = OrderSink(m.dispatcher, m)
+        sink.OnOrderUpdate(
+            SimpleNamespace(
+                Order=501,
+                Login=90820000,
+                Symbol="EURUSD",
+                Type=2,
+                PriceOrder=1.09,
+                PriceTrigger=0.0,
+                PriceSL=0.0,
+                PriceTP=0.0,
+                TypeTime=0,
+                TimeExpiration=0,
+                VolumeCurrent=100,
+                Comment="",
+            )
+        )
+        self.assertIsNotNone(m.get_order(501))
+        self.assertEqual(len(m.get_open_orders(90820000)), 1)
+
+        # Accounts local read requires USERS + POSITIONS + SYMBOLS
+        m._api.UserAccountGetByGroup.return_value = [SimpleNamespace(Login=90820000, Balance=1000.0)]
+        self.assertEqual(len(m.get_accounts_by_group("demo\\*")), 1)
+        m.pump_mode = PumpingManager.PUMP_MODE_USERS
+        self.assertIsNone(m.get_accounts_by_group("demo\\*"))
+        m.dispatcher.stop()

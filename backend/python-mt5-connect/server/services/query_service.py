@@ -78,34 +78,70 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             _PumpingEventType.DEAL_ADD,
         ]
 
+        def _invalidate_logins(logins):
+            if not logins or not self._cache or not self._cache.enabled:
+                return
+            keys = []
+            for lg in logins:
+                keys.append(CacheKeys.open_orders(lg))
+                keys.append(CacheKeys.positions(lg))
+            try:
+                if hasattr(self._cache, "delete_many"):
+                    self._cache.delete_many(keys)
+                else:
+                    for k in keys:
+                        self._cache.delete(k)
+            except Exception as e:
+                logger.warning("Cache invalidation Redis error logins=%d: %s", len(logins), e)
+
         def _run():
             sub_id = self._pumping.dispatcher.subscribe(invalidation_events, "cache_invalidator")
             logger.info("Cache invalidation listener started, events=%s", invalidation_events)
+            has_batches = callable(getattr(type(self._pumping.dispatcher), "get_event_batches", None))
             try:
                 while not self._cache_invalidation_stop.is_set():
                     try:
-                        for event in self._pumping.dispatcher.get_events(sub_id, timeout=1.0):
-                            if self._cache_invalidation_stop.is_set():
-                                return
-                            if event.event_type == _PumpingEventType.UNSUBSCRIBED:
-                                logger.warning("Cache invalidator received UNSUBSCRIBED, re-subscribing")
-                                sub_id = self._pumping.dispatcher.subscribe(invalidation_events, "cache_invalidator")
-                                break
-                            if event.event_type == _PumpingEventType.HEARTBEAT:
-                                break
+                        if has_batches:
+                            for batch in self._pumping.dispatcher.get_event_batches(sub_id, timeout=1.0, max_batch=256):
+                                if self._cache_invalidation_stop.is_set():
+                                    return
+                                logins = set()
+                                resub = False
+                                hit_hb = False
+                                for event in batch:
+                                    if event.event_type == _PumpingEventType.UNSUBSCRIBED:
+                                        resub = True
+                                        break
+                                    if event.event_type == _PumpingEventType.HEARTBEAT:
+                                        hit_hb = True
+                                        break
+                                    login = event.data.get('login', 0) if isinstance(event.data, dict) else 0
+                                    if login > 0:
+                                        logins.add(login)
+                                _invalidate_logins(logins)
+                                if resub:
+                                    logger.warning("Cache invalidator received UNSUBSCRIBED, re-subscribing")
+                                    sub_id = self._pumping.dispatcher.subscribe(invalidation_events, "cache_invalidator")
+                                    break
+                                if hit_hb:
+                                    break
+                        else:
+                            for event in self._pumping.dispatcher.get_events(sub_id, timeout=1.0):
+                                if self._cache_invalidation_stop.is_set():
+                                    return
+                                if event.event_type == _PumpingEventType.UNSUBSCRIBED:
+                                    logger.warning("Cache invalidator received UNSUBSCRIBED, re-subscribing")
+                                    sub_id = self._pumping.dispatcher.subscribe(invalidation_events, "cache_invalidator")
+                                    break
+                                if event.event_type == _PumpingEventType.HEARTBEAT:
+                                    break
 
-                            login = event.data.get('login', 0) if isinstance(event.data, dict) else 0
-                            if login <= 0:
-                                continue
+                                login = event.data.get('login', 0) if isinstance(event.data, dict) else 0
+                                if login <= 0:
+                                    continue
 
-                            if self._cache and self._cache.enabled:
-                                try:
-                                    self._cache.delete(CacheKeys.open_orders(login))
-                                    self._cache.delete(CacheKeys.positions(login))
-                                except Exception as e:
-                                    logger.warning("Cache invalidation Redis error login=%d: %s", login, e)
-
-                            logger.debug("Cache invalidated via pumping event=%s login=%d", event.event_type, login)
+                                _invalidate_logins((login,))
+                                logger.debug("Cache invalidated via pumping event=%s login=%d", event.event_type, login)
 
                     except Exception as e:
                         if not self._cache_invalidation_stop.is_set():
@@ -245,7 +281,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
         logger.info("GetUser success: login=%s source=%s", request.login, source)
         return response
 
-    @with_pool_connection
     def GetUsersByGroup(self, request, context):
         logger.debug("GetUsersByGroup request group=%s", request.group)
         group_name = request.group if request.group else "*"
@@ -256,23 +291,54 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             logger.debug("GetUsersByGroup cache hit group=%s", group_name)
             return cached
 
-        api = self.api
+        users = None
+        if self._pumping and callable(getattr(type(self._pumping), "get_users_by_group", None)):
+            pumped = self._pumping.get_users_by_group(group_name)
+            if isinstance(pumped, (list, tuple)):
+                users = pumped
 
-        try:
-            users = mt5_call_with_timeout(
-                lambda: api.UserRequestByGroup(group_name),
-                timeout=10,
-                operation="UserRequestByGroup",
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("GetUsersByGroup timeout: %s", e)
-            return pb.GetUsersByGroupResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg=f"MT5 API 超时: {e}",
-                time_now=get_current_timestamp(),
-                result=pb.GetUsersByGroupResponse.Result(data=[])
-            )
+        if users is None:
+            try:
+                from mt5_worker import RemoteAPI
+
+                with self._pool.get_connection() as conn:
+                    api = conn.api
+                    if isinstance(api, RemoteAPI) and api.has_real_method("users_by_group_rows"):
+                        users = mt5_call_with_timeout(
+                            lambda: api.users_by_group_rows(group_name),
+                            timeout=30,
+                            operation="users_by_group_rows",
+                        )
+                    else:
+                        users = mt5_call_with_timeout(
+                            lambda: api.UserRequestByGroup(group_name),
+                            timeout=30,
+                            operation="UserRequestByGroup",
+                        )
+            except MT5TimeoutError as e:
+                logger.error("GetUsersByGroup timeout: %s", e)
+                return pb.GetUsersByGroupResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"MT5 API 超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetUsersByGroupResponse.Result(data=[])
+                )
+            except TimeoutError as e:
+                logger.error("GetUsersByGroup pool timeout: %s", e)
+                return pb.GetUsersByGroupResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"连接池超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetUsersByGroupResponse.Result(data=[])
+                )
+            except Exception as e:
+                logger.exception("GetUsersByGroup error: %s", e)
+                return pb.GetUsersByGroupResponse(
+                    ret_code=ERROR_GENERIC,
+                    ret_msg=f"系统异常: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetUsersByGroupResponse.Result(data=[])
+                )
 
         user_list = [build_mt_user(u) for u in users] if users else []
 
@@ -287,7 +353,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             self._cache.set(cache_key, response, ttl=CacheTTL.USERS_GROUP)
         return response
 
-    @with_pool_connection
     def GetUsersTotal(self, request, context):
         logger.debug("GetUsersTotal request")
 
@@ -300,49 +365,65 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
         total = None
         if self._pumping and hasattr(self._pumping, "get_users_total"):
             pumped_total = self._pumping.get_users_total()
-            if pumped_total is not None and pumped_total > 0:
+            if isinstance(pumped_total, int) and pumped_total > 0:
                 total = int(pumped_total)
 
         if total is None:
-            api = self.api
             try:
                 from mt5_worker import RemoteAPI
 
-                if isinstance(api, RemoteAPI) and api.has_real_method("users_total"):
-                    total = int(
-                        mt5_call_with_timeout(
-                            lambda: api.users_total(),
-                            timeout=30,
-                            operation="users_total",
+                with self._pool.get_connection() as conn:
+                    api = conn.api
+                    if isinstance(api, RemoteAPI) and api.has_real_method("users_total"):
+                        total = int(
+                            mt5_call_with_timeout(
+                                lambda: api.users_total(),
+                                timeout=30,
+                                operation="users_total",
+                            )
+                            or 0
                         )
-                        or 0
-                    )
-                else:
-                    # 空掩码匹配零个账户，全量查询需传 "*"。
-                    # UserLogins 依赖本地 Pumping 缓存，在 pump_mode=0 的连接池 Worker 上返回空/False，需回退远端 RPC。
-                    entries = None
-                    if api.has_real_method("UserLogins"):
-                        entries = mt5_call_with_timeout(
-                            lambda: api.UserLogins("*"),
-                            timeout=10,
-                            operation="UserLogins",
-                        )
-                    if not entries and (
-                        not api.has_real_method("UserLogins")
-                        or api.has_real_method("UserRequestByGroup")
-                    ):
-                        entries = mt5_call_with_timeout(
-                            lambda: api.UserRequestByGroup("*"),
-                            timeout=30,
-                            operation="UserRequestByGroup",
-                        )
-                    total = len(entries) if entries else 0
+                    else:
+                        # 空掩码匹配零个账户，全量查询需传 "*"。
+                        # UserLogins 依赖本地 Pumping 缓存，在 pump_mode=0 的连接池 Worker 上返回空/False，需回退远端 RPC。
+                        entries = None
+                        if api.has_real_method("UserLogins"):
+                            entries = mt5_call_with_timeout(
+                                lambda: api.UserLogins("*"),
+                                timeout=10,
+                                operation="UserLogins",
+                            )
+                        if not entries and (
+                            not api.has_real_method("UserLogins")
+                            or api.has_real_method("UserRequestByGroup")
+                        ):
+                            entries = mt5_call_with_timeout(
+                                lambda: api.UserRequestByGroup("*"),
+                                timeout=30,
+                                operation="UserRequestByGroup",
+                            )
+                        total = len(entries) if entries else 0
             except MT5TimeoutError as e:
-                self._mark_conn_poisoned(e.operation)
                 logger.error("GetUsersTotal timeout: %s", e)
                 return pb.GetUsersTotalResponse(
                     ret_code=ERROR_TIMEOUT,
                     ret_msg=f"MT5 API 超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetUsersTotalResponse.Result(total=0)
+                )
+            except TimeoutError as e:
+                logger.error("GetUsersTotal pool timeout: %s", e)
+                return pb.GetUsersTotalResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"连接池超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetUsersTotalResponse.Result(total=0)
+                )
+            except Exception as e:
+                logger.exception("GetUsersTotal error: %s", e)
+                return pb.GetUsersTotalResponse(
+                    ret_code=ERROR_GENERIC,
+                    ret_msg=f"系统异常: {e}",
                     time_now=get_current_timestamp(),
                     result=pb.GetUsersTotalResponse.Result(total=0)
                 )
@@ -451,27 +532,58 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
         logger.info("GetAccount success: login=%s (from MT5)", request.login)
         return response
 
-    @with_pool_connection
     def GetAccounts(self, request, context):
         logger.info("GetAccounts request group=%s filter=%s", request.group, request.filter)
-        api = self.api
         filter_type = 1 if request.filter == "MarginCall" else 0
+        accounts = None
 
-        try:
-            accounts = mt5_call_with_timeout(
-                lambda: api.UserAccountRequestArray(request.group or "", filter_type),
-                timeout=30,
-                operation="UserAccountRequestArray"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("GetAccounts timeout: %s", e)
-            return pb.GetAccountsResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg=f"MT5 API 超时: {e}",
-                time_now=get_current_timestamp(),
-                result=pb.GetAccountsResponse.Result(data=[])
-            )
+        if filter_type == 0 and self._pumping and callable(getattr(type(self._pumping), "get_accounts_by_group", None)):
+            pumped = self._pumping.get_accounts_by_group(request.group or "*")
+            if isinstance(pumped, (list, tuple)):
+                accounts = pumped
+
+        if accounts is None:
+            try:
+                from mt5_worker import RemoteAPI
+
+                with self._pool.get_connection() as conn:
+                    api = conn.api
+                    if isinstance(api, RemoteAPI) and api.has_real_method("accounts_by_group_rows"):
+                        accounts = mt5_call_with_timeout(
+                            lambda: api.accounts_by_group_rows(request.group or "", filter_type),
+                            timeout=30,
+                            operation="accounts_by_group_rows",
+                        )
+                    else:
+                        accounts = mt5_call_with_timeout(
+                            lambda: api.UserAccountRequestArray(request.group or "", filter_type),
+                            timeout=30,
+                            operation="UserAccountRequestArray"
+                        )
+            except MT5TimeoutError as e:
+                logger.error("GetAccounts timeout: %s", e)
+                return pb.GetAccountsResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"MT5 API 超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetAccountsResponse.Result(data=[])
+                )
+            except TimeoutError as e:
+                logger.error("GetAccounts pool timeout: %s", e)
+                return pb.GetAccountsResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"连接池超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetAccountsResponse.Result(data=[])
+                )
+            except Exception as e:
+                logger.exception("GetAccounts error: %s", e)
+                return pb.GetAccountsResponse(
+                    ret_code=ERROR_GENERIC,
+                    ret_msg=f"系统异常: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetAccountsResponse.Result(data=[])
+                )
 
         account_list = [build_mt_account(acc) for acc in accounts] if accounts else []
 
@@ -581,12 +693,19 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 return cached
 
         try:
-            with self._pool.get_connection() as conn:
-                orders = mt5_call_with_timeout(
-                    lambda: conn.api.OrderRequestOpen(request.login),
-                    timeout=30,
-                    operation="OrderRequestOpen",
-                )
+            orders = None
+            if not request.force_refresh and self._pumping and callable(getattr(type(self._pumping), "get_open_orders", None)):
+                pumped = self._pumping.get_open_orders(request.login)
+                if isinstance(pumped, (list, tuple)):
+                    orders = pumped
+
+            if orders is None:
+                with self._pool.get_connection() as conn:
+                    orders = mt5_call_with_timeout(
+                        lambda: conn.api.OrderRequestOpen(request.login),
+                        timeout=30,
+                        operation="OrderRequestOpen",
+                    )
             order_list = [build_mt_order(order) for order in orders] if orders else []
 
             logger.debug("GetOpenOrders success: login=%s count=%d", request.login, len(order_list))
@@ -918,7 +1037,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
 
         return all_deals
 
-    @with_pool_connection
     def GetOrder(self, request, context):
         logger.debug("GetOrder request order_ticket=%s", request.order_ticket)
         if not request.order_ticket or request.order_ticket <= 0:
@@ -929,23 +1047,42 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.MTOrder()
             )
 
-        api = self.api
+        order = None
+        if self._pumping and callable(getattr(type(self._pumping), "get_order", None)):
+            order = self._pumping.get_order(request.order_ticket)
 
-        try:
-            order = mt5_call_with_timeout(
-                lambda: api.OrderRequest(request.order_ticket),
-                timeout=10,
-                operation="OrderRequest"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("GetOrder timeout: %s", e)
-            return pb.GetOrderResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg=f"MT5 API 超时: {e}",
-                time_now=get_current_timestamp(),
-                result=pb.MTOrder()
-            )
+        if order is None:
+            try:
+                with self._pool.get_connection() as conn:
+                    order = mt5_call_with_timeout(
+                        lambda: conn.api.OrderRequest(request.order_ticket),
+                        timeout=10,
+                        operation="OrderRequest"
+                    )
+            except MT5TimeoutError as e:
+                logger.error("GetOrder timeout: %s", e)
+                return pb.GetOrderResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"MT5 API 超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.MTOrder()
+                )
+            except TimeoutError as e:
+                logger.error("GetOrder pool timeout: %s", e)
+                return pb.GetOrderResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"连接池超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.MTOrder()
+                )
+            except Exception as e:
+                logger.exception("GetOrder error: %s", e)
+                return pb.GetOrderResponse(
+                    ret_code=ERROR_GENERIC,
+                    ret_msg=f"系统异常: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.MTOrder()
+                )
 
         if not order:
             return pb.GetOrderResponse(
@@ -1120,7 +1257,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             result=pb.GetDealerRequestsTotalResponse.Result(total=total)
         )
 
-    @with_pool_connection
     def GetAllGroups(self, request, context):
         logger.debug("GetAllGroups request: pattern=*")
 
@@ -1130,25 +1266,32 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             logger.debug("GetAllGroups cache hit")
             return cached
 
-        api = self.api
-        if not api:
-            logger.error("GetAllGroups failed: No connection available")
-            return pb.GetAllGroupsResponse(
-                ret_code=ERROR_GENERIC,
-                ret_msg="无可用连接",
-                time_now=get_current_timestamp(),
-                result=pb.GetAllGroupsResponse.Result(data=[])
-            )
-
         groups = []
 
         try:
-            logger.debug("GetAllGroups calling GroupRequestArray: pattern=*")
-            group_entries = mt5_call_with_timeout(
-                lambda: api.group_request_array("*"),
-                timeout=30,
-                operation="GroupRequestArray",
-            )
+            group_entries = None
+            if self._pumping and callable(getattr(type(self._pumping), "get_all_groups", None)):
+                pumped = self._pumping.get_all_groups()
+                if isinstance(pumped, (list, tuple)) and pumped:
+                    group_entries = pumped
+
+            if group_entries is None:
+                with self._pool.get_connection() as conn:
+                    api = conn.api
+                    if not api:
+                        logger.error("GetAllGroups failed: No connection available")
+                        return pb.GetAllGroupsResponse(
+                            ret_code=ERROR_GENERIC,
+                            ret_msg="无可用连接",
+                            time_now=get_current_timestamp(),
+                            result=pb.GetAllGroupsResponse.Result(data=[])
+                        )
+                    logger.debug("GetAllGroups calling GroupRequestArray: pattern=*")
+                    group_entries = mt5_call_with_timeout(
+                        lambda: api.group_request_array("*"),
+                        timeout=30,
+                        operation="GroupRequestArray",
+                    )
 
             last_error = mt5manager.LastError() if hasattr(mt5manager, 'LastError') else "N/A"
             if group_entries is False:
@@ -1220,7 +1363,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             return response
 
         except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
             logger.error("GetAllGroups timeout: pattern=* error=%s", e)
             return pb.GetAllGroupsResponse(
                 ret_code=ERROR_TIMEOUT,
@@ -1321,25 +1463,42 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 return cached
 
         try:
-            with self._pool.get_connection() as conn:
-                api = conn.api
-                raw_symbols = mt5_call_with_timeout(
-                    lambda: api.SymbolRequestArray("*", ""),
-                    timeout=30,
-                    operation="SymbolRequestArray"
-                )
-                symbols = raw_symbols if raw_symbols else []
-                logger.debug("GetAllSymbols: SymbolRequestArray returned %s symbols", len(symbols))
+            symbols = None
+            if self._pumping and callable(getattr(type(self._pumping), "get_all_symbols", None)):
+                pumped = self._pumping.get_all_symbols()
+                if isinstance(pumped, (list, tuple)) and pumped:
+                    symbols = pumped
 
-                if not symbols:
-                    logger.warning("GetAllSymbols: SymbolRequestArray empty, falling back to SymbolGetArray (local pump cache)")
-                    raw_symbols2 = mt5_call_with_timeout(
-                        lambda: api.SymbolGetArray(),
-                        timeout=30,
-                        operation="SymbolGetArray"
-                    )
-                    symbols = raw_symbols2 if raw_symbols2 else []
-                    logger.info("GetAllSymbols fallback: SymbolGetArray returned %d symbols", len(symbols))
+            if symbols is None:
+                from mt5_worker import RemoteAPI
+
+                with self._pool.get_connection() as conn:
+                    api = conn.api
+                    if isinstance(api, RemoteAPI) and api.has_real_method("symbols_all_rows"):
+                        raw_symbols = mt5_call_with_timeout(
+                            lambda: api.symbols_all_rows(),
+                            timeout=30,
+                            operation="symbols_all_rows",
+                        )
+                        symbols = raw_symbols if raw_symbols else []
+                    else:
+                        raw_symbols = mt5_call_with_timeout(
+                            lambda: api.SymbolRequestArray("*", ""),
+                            timeout=30,
+                            operation="SymbolRequestArray"
+                        )
+                        symbols = raw_symbols if raw_symbols else []
+                        logger.debug("GetAllSymbols: SymbolRequestArray returned %s symbols", len(symbols))
+
+                        if not symbols:
+                            logger.warning("GetAllSymbols: SymbolRequestArray empty, falling back to SymbolGetArray (local pump cache)")
+                            raw_symbols2 = mt5_call_with_timeout(
+                                lambda: api.SymbolGetArray(),
+                                timeout=30,
+                                operation="SymbolGetArray"
+                            )
+                            symbols = raw_symbols2 if raw_symbols2 else []
+                            logger.info("GetAllSymbols fallback: SymbolGetArray returned %d symbols", len(symbols))
 
             symbol_list = [build_mt_con_symbol(s) for s in symbols]
 

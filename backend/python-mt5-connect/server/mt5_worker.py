@@ -204,7 +204,35 @@ def _op_group_request_array(api, pattern: str):
             except Exception:
                 raw_symbols = None
 
-        result.append({"group": group, "symbols": list(raw_symbols or [])})
+        projected_symbols = [
+            {
+                "Path": str(getattr(sym, "Path", None) or getattr(sym, "path", None) or ""),
+                "SpreadDiff": int(
+                    getattr(sym, "SpreadDiff", None)
+                    or getattr(sym, "spreadDiff", None)
+                    or getattr(sym, "spread_diff", None)
+                    or 0
+                ),
+                "SpreadDiffBalance": int(
+                    getattr(sym, "SpreadDiffBalance", None)
+                    or getattr(sym, "spreadDiffBalance", None)
+                    or getattr(sym, "spread_diff_balance", None)
+                    or 0
+                ),
+            }
+            for sym in (raw_symbols or [])
+        ]
+        projected_group = {
+            "Group": str(getattr(group, "Group", "") or ""),
+            "Currency": str(getattr(group, "Currency", "USD") or "USD"),
+            "Company": str(getattr(group, "Company", "") or ""),
+            "MarginCall": int(getattr(group, "MarginCall", 0) or 0),
+            "MarginStopOut": int(getattr(group, "MarginStopOut", 0) or 0),
+            "MarginMode": int(getattr(group, "MarginMode", 0) or 0),
+            "TradeFlags": int(getattr(group, "TradeFlags", 0) or 0),
+            "CurrencyDigits": int(getattr(group, "CurrencyDigits", 0) or 0),
+        }
+        result.append({"group": projected_group, "symbols": projected_symbols})
     return result
 
 
@@ -251,7 +279,46 @@ _SNAPSHOT_COLUMNS = {
     "UserRequestByGroup": ("Login", "Group", "Name", "Country", "Leverage"),
     "GroupRequestArray": ("Group", "Currency"),
     "SymbolRequestArray": ("Symbol", "Path", "Point", "Digits", "ContractSize", "CurrencyBase", "CurrencyProfit"),
+    "UserAccountRequestArray": (
+        "Login", "CurrencyDigits", "Balance", "Credit", "Margin", "MarginFree",
+        "MarginLevel", "MarginLeverage", "Profit", "Storage", "Floating", "Equity",
+        "SOActivation", "SOTime", "SOLevel", "SOEquity", "SOMargin",
+        "BlockedCommission", "BlockedProfit", "MarginInitial", "MarginMaintenance",
+        "Assets", "Liabilities",
+    ),
+    "PositionRequestByGroup": (
+        "Login", "Symbol", "Action", "Digits", "DigitsCurrency", "ContractSize",
+        "TimeCreate", "TimeUpdate", "PriceOpen", "PriceCurrent", "PriceSL", "PriceTP",
+        "Volume", "Profit", "Storage", "RateProfit", "RateMargin",
+        "ExpertID", "ExpertPositionID", "Comment", "ActivationMode", "ActivationTime",
+        "ActivationPrice", "ActivationFlags", "TimeCreateMsc", "TimeUpdateMsc",
+        "Dealer", "Position", "ExternalID", "ModificationFlags", "Reason", "VolumeExt",
+    ),
+    "OrderRequestByGroup": (
+        "Order", "Login", "Symbol", "Type", "VolumeInitial", "VolumeCurrent",
+        "VolumeInitialExt", "VolumeCurrentExt", "PriceOrder", "PriceTrigger",
+        "PriceCurrent", "PriceSL", "PriceTP", "TimeSetup", "TimeExpiration",
+        "TimeDone", "State", "Comment", "ExternalID", "Dealer", "Digits",
+        "DigitsCurrency", "ContractSize", "Reason", "TypeFill", "TypeTime",
+        "ExpertID", "PositionID", "ActivationMode", "ActivationTime",
+        "ActivationPrice", "ActivationFlags", "TimeSetupMsc", "TimeDoneMsc",
+        "RateMargin", "PositionByID", "ModificationFlags",
+    ),
+    "DealRequestByGroup": (
+        "Deal", "Order", "Login", "Symbol", "Time", "TimeMsc", "Action", "Entry",
+        "Volume", "Price", "Profit", "Storage", "Commission", "Fee", "Digits",
+        "DigitsCurrency", "ContractSize", "RateProfit", "RateMargin", "ExpertID",
+        "PositionID", "Comment", "ExternalID", "PricePosition", "VolumeClosed",
+        "TickValue", "TickSize", "Flags", "Reason", "Gateway", "PriceGateway",
+        "Dealer", "PriceSL", "PriceTP", "VolumeExt", "VolumeClosedExt", "Value",
+        "MarketBid", "MarketAsk", "MarketLast", "ProfitRaw",
+    ),
 }
+
+_STRING_SNAPSHOT_FIELDS = frozenset({
+    "Country", "Group", "Name", "Currency", "Symbol", "Path", "CurrencyBase",
+    "CurrencyProfit", "Comment", "ExternalID", "Gateway",
+})
 
 
 @register_compound_op("snapshot_rows")
@@ -268,9 +335,349 @@ def _snapshot_rows(api, operation, *args):
         return rows
     if len(rows) > 20000:
         raise ValueError(f"{operation} returned an oversized collection")
+    if operation in ("UserRequestByGroup", "GroupRequestArray", "SymbolRequestArray", "SymbolGetArray"):
+        return [
+            {name: getattr(row, name, "") if name == "Country" else getattr(row, name) for name in fields}
+            for row in rows
+        ]
     return [
-        {name: getattr(row, name, "") if name == "Country" else getattr(row, name) for name in fields} for row in rows
+        {name: getattr(row, name, "" if name in _STRING_SNAPSHOT_FIELDS else 0) for name in fields}
+        for row in rows
     ]
+
+
+@register_compound_op("tick_history_rows")
+def _op_tick_history_rows(api, symbol: str, query_from: int, query_to: int, limit: int = 0):
+    from datetime import datetime, timezone
+    from mt5_constants import MT_RET_ERR_NOTFOUND
+    from mt5_utils import get_mt5_error_code
+
+    raw_ticks = api.TickHistoryRequest(symbol, query_from, query_to)
+    if not isinstance(raw_ticks, (list, tuple)):
+        if get_mt5_error_code(mt5manager.LastError()) == MT_RET_ERR_NOTFOUND:
+            return []
+        raise RuntimeError(f"TickHistoryRequest returned no collection: {mt5manager.LastError()}")
+    if limit > 0 and len(raw_ticks) > limit:
+        raw_ticks = raw_ticks[-limit:]
+    rows = []
+    for tick in raw_ticks:
+        stamp = tick.datetime
+        if isinstance(stamp, datetime):
+            stamp = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
+        rows.append((
+            int(stamp),
+            float(tick.bid),
+            float(tick.ask),
+            int(getattr(tick, "volume", 0)),
+            int(getattr(tick, "flags", 0)),
+        ))
+    return rows
+
+
+@register_compound_op("users_by_group_rows")
+def _op_users_by_group_rows(api, group: str):
+    users = api.UserRequestByGroup(group or "*")
+    if not isinstance(users, (list, tuple)):
+        return []
+    return [
+        {
+            "Login": int(getattr(u, "Login", 0)),
+            "Group": str(getattr(u, "Group", "")),
+            "Balance": float(getattr(u, "Balance", 0.0)),
+            "FirstName": str(getattr(u, "FirstName", "")),
+            "LastName": str(getattr(u, "LastName", "")),
+            "MiddleName": str(getattr(u, "MiddleName", "")),
+            "Email": str(getattr(u, "Email", getattr(u, "EMail", ""))),
+            "Phone": str(getattr(u, "Phone", "")),
+            "Company": str(getattr(u, "Company", "")),
+            "City": str(getattr(u, "City", "")),
+            "Leverage": int(getattr(u, "Leverage", 0)),
+            "Agent": int(getattr(u, "Agent", 0)),
+            "Rights": str(getattr(u, "Rights", "")),
+            "Comment": str(getattr(u, "Comment", "")),
+            "Registration": int(getattr(u, "Registration", 0)),
+            "Credit": float(getattr(u, "Credit", 0.0)),
+            "Status": str(getattr(u, "Status", "")),
+        }
+        for u in users
+    ]
+
+
+@register_compound_op("accounts_by_group_rows")
+def _op_accounts_by_group_rows(api, group: str, filter_type: int = 0):
+    accounts = api.UserAccountRequestArray(group or "", filter_type)
+    if not isinstance(accounts, (list, tuple)):
+        return []
+    fields = _SNAPSHOT_COLUMNS["UserAccountRequestArray"]
+    return [{name: getattr(acc, name, 0) for name in fields} for acc in accounts]
+
+
+@register_compound_op("symbols_all_rows")
+def _op_symbols_all_rows(api):
+    raw_symbols = api.SymbolRequestArray("*", "")
+    if not isinstance(raw_symbols, (list, tuple)) or not raw_symbols:
+        if hasattr(api, "SymbolGetArray"):
+            raw_symbols = api.SymbolGetArray()
+    if not isinstance(raw_symbols, (list, tuple)):
+        return []
+    out = []
+    for sym in raw_symbols:
+        buy_rate = 0.0
+        sell_rate = 0.0
+        try:
+            mri = getattr(sym, "MarginRateInitial", None)
+            if callable(mri):
+                rb = mri(0)
+                rs = mri(1)
+                if rb is not False and rb is not None:
+                    buy_rate = float(rb)
+                if rs is not False and rs is not None:
+                    sell_rate = float(rs)
+        except Exception:
+            pass
+        out.append({
+            "Symbol": str(getattr(sym, "Name", "") or getattr(sym, "Symbol", "")),
+            "Description": str(getattr(sym, "Description", "")),
+            "CurrencyBase": str(getattr(sym, "CurrencyBase", "")),
+            "CurrencyProfit": str(getattr(sym, "CurrencyProfit", "")),
+            "CurrencyMargin": str(getattr(sym, "CurrencyMargin", "")),
+            "Digits": int(getattr(sym, "Digits", 2)),
+            "Point": float(getattr(sym, "Point", 0.0)),
+            "ContractSize": float(getattr(sym, "ContractSize", 0.0)),
+            "VolumeMin": int(getattr(sym, "VolumeMin", 0)),
+            "VolumeMax": int(getattr(sym, "VolumeMax", 0)),
+            "VolumeStep": int(getattr(sym, "VolumeStep", 0)),
+            "MarginInitial": float(getattr(sym, "MarginInitial", 0.0)),
+            "MarginMaintenance": float(getattr(sym, "MarginMaintenance", 0.0)),
+            "Spread": int(getattr(sym, "Spread", 0)),
+            "TradeMode": int(getattr(sym, "TradeMode", 0)),
+            "StopsLevel": int(getattr(sym, "StopsLevel", 0)),
+            "FreezeLevel": int(getattr(sym, "FreezeLevel", 0)),
+            "Multiply": float(getattr(sym, "Multiply", 0.0)),
+            "TickSize": float(getattr(sym, "TickSize", 0.0)),
+            "TickValue": float(getattr(sym, "TickValue", 0.0)),
+            "TickBookDepth": int(getattr(sym, "TickBookDepth", 0)),
+            "MarginRateInitialBuy": buy_rate,
+            "MarginRateInitialSell": sell_rate,
+            "CalcMode": int(getattr(sym, "CalcMode", 0)),
+            "GTCMode": int(getattr(sym, "GTCMode", 0)),
+            "PriceLimitMax": float(getattr(sym, "PriceLimitMax", 0.0)),
+            "PriceLimitMin": float(getattr(sym, "PriceLimitMin", 0.0)),
+            "PriceSettle": float(getattr(sym, "PriceSettle", 0.0)),
+            "FaceValue": float(getattr(sym, "FaceValue", 0.0)),
+            "AccruedInterest": float(getattr(sym, "AccruedInterest", 0.0)),
+            "TimeStart": int(getattr(sym, "TimeStart", 0)),
+            "TimeExpiration": int(getattr(sym, "TimeExpiration", 0)),
+            "SwapMode": int(getattr(sym, "SwapMode", 0)),
+            "SwapLong": float(getattr(sym, "SwapLong", 0.0)),
+            "SwapShort": float(getattr(sym, "SwapShort", 0.0)),
+            "Swap3Day": int(getattr(sym, "Swap3Day", 0)),
+            "Path": str(getattr(sym, "Path", "")),
+            "ISIN": str(getattr(sym, "ISIN", "")),
+            "Basis": str(getattr(sym, "Basis", "")),
+            "Page": str(getattr(sym, "Page", "")),
+            "ColorBackground": int(getattr(sym, "ColorBackground", 0)) & 0xFFFFFF,
+            "CurrencyBaseDigits": int(getattr(sym, "CurrencyBaseDigits", 0)),
+        })
+    return out
+
+
+def _worker_rows(api, method_name: str, *args):
+    from mt5_utils import MT_RET_ERR_NOTFOUND, get_mt5_error_code
+
+    data = getattr(api, method_name)(*args)
+    if isinstance(data, (list, tuple)):
+        return data
+    if (data is None or data is False) and get_mt5_error_code(mt5manager.LastError()) == MT_RET_ERR_NOTFOUND:
+        return []
+    raise RuntimeError(f"{method_name} did not return a collection")
+
+
+@register_compound_op("account_summary_stats")
+def _op_account_summary_stats(api, group: str):
+    import math
+
+    accounts = _worker_rows(api, "UserAccountRequestArray", group or "*", 0)
+    positions = _worker_rows(api, "PositionRequestByGroup", group or "*")
+    return {
+        "total_accounts": len(accounts),
+        "active_positions": len(positions),
+        "total_balance": math.fsum(float(a.Balance) for a in accounts),
+        "total_equity": math.fsum(float(a.Equity) for a in accounts),
+        "total_profit": math.fsum(float(a.Profit) for a in accounts),
+        "total_margin": math.fsum(float(a.Margin) for a in accounts),
+        "total_margin_free": math.fsum(float(a.MarginFree) for a in accounts),
+    }
+
+
+@register_compound_op("currency_summary_stats")
+def _op_currency_summary_stats(api, group: str):
+    currencies = ("USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD", "HKD", "SGD", "CNY")
+
+    def _ccy(grp: str) -> str:
+        if not grp:
+            return "USD"
+        up = grp.upper()
+        for c in currencies:
+            if c in up:
+                return c
+        return "USD"
+
+    grp = group or "*"
+    users = _worker_rows(api, "UserRequestByGroup", grp)
+    accounts = _worker_rows(api, "UserAccountRequestArray", grp, 0)
+    bal_by_login = {int(a.Login): float(a.Balance) for a in accounts if getattr(a, "Login", 0)}
+    stats: Dict[str, list] = {}
+    for u in users:
+        login = int(getattr(u, "Login", 0))
+        if not login:
+            continue
+        c = _ccy(str(getattr(u, "Group", "")))
+        entry = stats.get(c)
+        if entry is None:
+            stats[c] = [bal_by_login.get(login, 0.0), 1]
+        else:
+            entry[0] += bal_by_login.get(login, 0.0)
+            entry[1] += 1
+    return [(c, float(v[0]), int(v[1])) for c, v in stats.items()]
+
+
+@register_compound_op("market_summary_stats")
+def _op_market_summary_stats(api, group: str, symbol_filter: str = ""):
+    from mt5_constants import MT5_VOLUME_EXT_SCALE, MT5_VOLUME_SCALE, POSITION_ACTION_BUY
+
+    positions = _worker_rows(api, "PositionRequestByGroup", group or "*")
+    sym_stats: Dict[str, dict] = {}
+    for pos in positions:
+        sym = str(getattr(pos, "Symbol", ""))
+        if not sym or (symbol_filter and sym != symbol_filter):
+            continue
+        st = sym_stats.get(sym)
+        if st is None:
+            st = {
+                "clients": set(),
+                "buy_vol": 0.0,
+                "sell_vol": 0.0,
+                "buy_val": 0.0,
+                "sell_val": 0.0,
+                "profit": 0.0,
+                "digits": int(getattr(pos, "Digits", 5)),
+            }
+            sym_stats[sym] = st
+        login = int(getattr(pos, "Login", 0))
+        if login:
+            st["clients"].add(login)
+        vol_ext = int(getattr(pos, "VolumeExt", 0) or 0)
+        vol = vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext > 0 else float(getattr(pos, "Volume", 0)) / float(MT5_VOLUME_SCALE)
+        price = float(getattr(pos, "PriceOpen", 0.0))
+        action = getattr(pos, "Action", POSITION_ACTION_BUY)
+        if action == POSITION_ACTION_BUY or str(action) == "POSITION_BUY":
+            st["buy_vol"] += vol
+            st["buy_val"] += price * vol
+        else:
+            st["sell_vol"] += vol
+            st["sell_val"] += price * vol
+        st["profit"] += float(getattr(pos, "Profit", 0.0))
+
+    return [
+        (
+            sym,
+            st["digits"],
+            len(st["clients"]),
+            st["buy_vol"],
+            st["sell_vol"],
+            st["buy_val"] / st["buy_vol"] if st["buy_vol"] > 0 else 0.0,
+            st["sell_val"] / st["sell_vol"] if st["sell_vol"] > 0 else 0.0,
+            st["profit"],
+        )
+        for sym, st in sym_stats.items()
+    ]
+
+
+@register_compound_op("generate_report_stats")
+def _op_generate_report_stats(api, report_type: str, group: str, start: int, end: int, login: int = 0):
+    import math
+    from mt5_constants import DEAL_ACTION_BUY, DEAL_ACTION_SELL, MT5_VOLUME_EXT_SCALE, MT5_VOLUME_SCALE
+
+    deals = _worker_rows(api, "DealRequestByGroup", group or "*", start, end)
+    count = 0
+    profits = []
+    commissions = []
+    volumes = []
+    for d in deals:
+        if d.Action not in (DEAL_ACTION_BUY, DEAL_ACTION_SELL):
+            continue
+        if login and int(d.Login) != login:
+            continue
+        count += 1
+        if report_type == "profit_loss":
+            profits.append(float(d.Profit))
+            commissions.append(float(d.Commission))
+        else:
+            vol_ext = getattr(d, "VolumeExt", 0)
+            volumes.append(
+                vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else d.Volume / float(MT5_VOLUME_SCALE)
+            )
+    if report_type == "profit_loss":
+        return {
+            "total_deals": count,
+            "total_profit": math.fsum(profits),
+            "total_commission": math.fsum(commissions),
+        }
+    return {
+        "total_deals": count,
+        "total_volume_lots": math.fsum(volumes),
+    }
+
+
+@register_compound_op("daily_deals_stats")
+def _op_daily_deals_stats(api, group: str, start: int, end: int):
+    import math
+    from mt5_constants import (
+        DEAL_ACTION_BALANCE,
+        DEAL_ACTION_BUY,
+        DEAL_ACTION_SELL,
+        MT5_VOLUME_EXT_SCALE,
+        MT5_VOLUME_SCALE,
+    )
+
+    deals = _worker_rows(api, "DealRequestByGroup", group or "*", start, end)
+    profits = []
+    deposits = []
+    withdrawals = []
+    volumes = []
+    for d in deals:
+        action = d.Action
+        if action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL):
+            profits.append(float(d.Profit))
+            vol_ext = getattr(d, "VolumeExt", 0)
+            volumes.append(
+                vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else d.Volume / float(MT5_VOLUME_SCALE)
+            )
+        elif action == DEAL_ACTION_BALANCE:
+            v = float(d.Profit)
+            if v > 0:
+                deposits.append(v)
+            elif v < 0:
+                withdrawals.append(-v)
+    return {
+        "total_deals": len(deals),
+        "total_profit": math.fsum(profits),
+        "total_deposit": math.fsum(deposits),
+        "total_withdrawal": math.fsum(withdrawals),
+        "total_volume_lots": math.fsum(volumes),
+    }
+
+
+@register_compound_op("daily_orders_count")
+def _op_daily_orders_count(api, group: str, start: int, end: int):
+    return len(_worker_rows(api, "HistoryRequestByGroup", group or "*", start, end))
+
+
+@register_compound_op("daily_users_count")
+def _op_daily_users_count(api, group: str, day: int, end: int):
+    users = _worker_rows(api, "UserRequestByGroup", group or "*")
+    return sum(day <= int(u.Registration) <= end for u in users)
 
 
 @register_compound_op("users_total")
