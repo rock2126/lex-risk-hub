@@ -1,10 +1,25 @@
 import logging
 import os
+import threading
 import time
 
 import grpc
 
 logger = logging.getLogger(__name__)
+
+_request_count_lock = threading.Lock()
+_request_count_total = 0
+
+
+def record_request() -> None:
+    global _request_count_total
+    with _request_count_lock:
+        _request_count_total += 1
+
+
+def get_request_count() -> int:
+    with _request_count_lock:
+        return _request_count_total
 
 try:
     from prometheus_client import Counter, Gauge, Histogram
@@ -81,6 +96,7 @@ class MetricsInterceptor(grpc.ServerInterceptor):
             inner = handler.unary_unary
 
             def _wrapper(request, context, _inner=inner, _method=method):
+                record_request()
                 GRPC_INFLIGHT.labels(method=_method).inc()
                 start = time.monotonic()
                 code = "OK"

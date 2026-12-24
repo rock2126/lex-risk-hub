@@ -63,7 +63,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
 
     COMMON_WRITABLE = {
         "AccountURL", "AccountDepositURL", "AccountWithdrawalURL",
-        "LiveUpdateMode", "Owner", "OwnerID", "OwnerHost", "OwnerEmail",
+        "LiveUpdateMode",
     }
 
     def GetServerConfig(self, request, context):
@@ -127,8 +127,12 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
 
                 for key, value in cfg.items():
                     if key in self.COMMON_WRITABLE and hasattr(common, key):
-                        setattr(common, key, value)
-                        applied.append(key)
+                        try:
+                            setattr(common, key, value)
+                            applied.append(key)
+                        except (SystemError, AttributeError, TypeError, ValueError) as set_err:
+                            logger.warning("UpdateServerConfig rejected field %s: %s", key, set_err)
+                            rejected.append(key)
                     else:
                         rejected.append(key)
 

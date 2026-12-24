@@ -33,6 +33,13 @@ class RpcRequestProxy:
 class HttpRpcContext:
     """Minimal gRPC-compatible context stub for in-process HTTP calls."""
 
+    def __init__(self):
+        try:
+            from metrics import record_request
+            record_request()
+        except Exception:
+            pass
+
     def set_code(self, *_):
         pass
 

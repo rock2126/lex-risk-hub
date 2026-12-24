@@ -663,6 +663,49 @@ class PumpingManager:
             logger.warning("get_account_local: UserAccountGet failed for login=%s: %s", login, e)
             return None
 
+    def get_users_total(self) -> Optional[int]:
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_USERS):
+            return None
+        try:
+            if hasattr(self._api, "UserTotal"):
+                total = self._api.UserTotal()
+                if isinstance(total, int) and total >= 0:
+                    return total
+            if hasattr(self._api, "UserLogins"):
+                entries = self._api.UserLogins("*")
+                if isinstance(entries, (list, tuple)):
+                    return len(entries)
+            return None
+        except Exception as e:
+            logger.warning("get_users_total failed: %s", e)
+            return None
+
+    def get_online_users(self):
+        if not self._connected or not self._api:
+            return None
+        if not (self.pump_mode & self.PUMP_MODE_ACTIVITY):
+            return None
+        try:
+            if hasattr(self._api, "OnlineGetArray"):
+                result = self._api.OnlineGetArray()
+                if result is False or result is None:
+                    return []
+                return list(result)
+            if hasattr(self._api, "OnlineTotal") and hasattr(self._api, "OnlineNext"):
+                total = self._api.OnlineTotal() or 0
+                users = []
+                for i in range(total):
+                    u = self._api.OnlineNext(i)
+                    if u:
+                        users.append(u)
+                return users
+            return None
+        except Exception as e:
+            logger.warning("get_online_users failed: %s", e)
+            return None
+
     def _update_order_snapshot_from_sink(self, event_type: str, order_data: dict):
         order_ticket = int(order_data.get("order_ticket") or 0)
         if order_ticket <= 0:

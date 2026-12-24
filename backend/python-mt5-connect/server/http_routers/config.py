@@ -14,7 +14,7 @@ def _proto_to_dict(msg) -> Dict[str, Any]:
         return {}
     try:
         from google.protobuf.json_format import MessageToDict
-        return MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=False)
+        return MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=True)
     except Exception:
         return {}
 

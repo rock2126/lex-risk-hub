@@ -13,7 +13,7 @@ from connection_pool import MT5ConnectionPool
 from cache import RedisCache, CacheKeys, CacheTTL
 from mt5_utils import (
     SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, ERROR_GENERIC,
-    ERROR_USER_NOT_FOUND,
+    ERROR_NOT_FOUND, ERROR_USER_NOT_FOUND,
     get_current_timestamp, build_mt_user, build_mt_account,
     build_mt_order, build_mt_position, build_mt_deal, build_mt_request,
     build_mt_con_symbol,
@@ -297,32 +297,55 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             logger.debug("GetUsersTotal cache hit")
             return cached
 
-        api = self.api
+        total = None
+        if self._pumping and hasattr(self._pumping, "get_users_total"):
+            pumped_total = self._pumping.get_users_total()
+            if pumped_total is not None and pumped_total > 0:
+                total = int(pumped_total)
 
-        try:
-            # 空掩码匹配零个账户，全量查询需传 "*"。
-            if api.has_real_method("UserLogins"):
-                entries = mt5_call_with_timeout(
-                    lambda: api.UserLogins("*"),
-                    timeout=10,
-                    operation="UserLogins",
+        if total is None:
+            api = self.api
+            try:
+                from mt5_worker import RemoteAPI
+
+                if isinstance(api, RemoteAPI) and api.has_real_method("users_total"):
+                    total = int(
+                        mt5_call_with_timeout(
+                            lambda: api.users_total(),
+                            timeout=30,
+                            operation="users_total",
+                        )
+                        or 0
+                    )
+                else:
+                    # 空掩码匹配零个账户，全量查询需传 "*"。
+                    # UserLogins 依赖本地 Pumping 缓存，在 pump_mode=0 的连接池 Worker 上返回空/False，需回退远端 RPC。
+                    entries = None
+                    if api.has_real_method("UserLogins"):
+                        entries = mt5_call_with_timeout(
+                            lambda: api.UserLogins("*"),
+                            timeout=10,
+                            operation="UserLogins",
+                        )
+                    if not entries and (
+                        not api.has_real_method("UserLogins")
+                        or api.has_real_method("UserRequestByGroup")
+                    ):
+                        entries = mt5_call_with_timeout(
+                            lambda: api.UserRequestByGroup("*"),
+                            timeout=30,
+                            operation="UserRequestByGroup",
+                        )
+                    total = len(entries) if entries else 0
+            except MT5TimeoutError as e:
+                self._mark_conn_poisoned(e.operation)
+                logger.error("GetUsersTotal timeout: %s", e)
+                return pb.GetUsersTotalResponse(
+                    ret_code=ERROR_TIMEOUT,
+                    ret_msg=f"MT5 API 超时: {e}",
+                    time_now=get_current_timestamp(),
+                    result=pb.GetUsersTotalResponse.Result(total=0)
                 )
-            else:
-                entries = mt5_call_with_timeout(
-                    lambda: api.UserRequestByGroup("*"),
-                    timeout=10,
-                    operation="UserRequestByGroup",
-                )
-            total = len(entries) if entries else 0
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("GetUsersTotal timeout: %s", e)
-            return pb.GetUsersTotalResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg=f"MT5 API 超时: {e}",
-                time_now=get_current_timestamp(),
-                result=pb.GetUsersTotalResponse.Result(total=0)
-            )
 
         logger.debug("GetUsersTotal success total=%s", total)
         response = pb.GetUsersTotalResponse(
@@ -1053,7 +1076,7 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
 
         if not req:
             return pb.GetDealerRequestResponse(
-                ret_code=ERROR_INVALID_PARAM,
+                ret_code=ERROR_NOT_FOUND,
                 ret_msg="请求不存在",
                 time_now=get_current_timestamp(),
                 result=pb.MTRequest()

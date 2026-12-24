@@ -495,24 +495,39 @@ class NativeEdgeApp:
         try:
             async with websockets.connect(ws_url, additional_headers=extra_headers) as upstream:
                 await send({"type": "websocket.accept"})
+                close_code = 1000
+                close_reason = ""
 
                 async def client_to_up():
-                    while True:
-                        msg = await receive()
-                        if msg["type"] == "websocket.disconnect":
-                            await upstream.close()
-                            return
-                        if msg.get("text") is not None:
-                            await upstream.send(msg["text"])
-                        elif msg.get("bytes") is not None:
-                            await upstream.send(msg["bytes"])
+                    try:
+                        while True:
+                            msg = await receive()
+                            if msg["type"] == "websocket.disconnect":
+                                await upstream.close()
+                                return
+                            if msg.get("text") is not None:
+                                await upstream.send(msg["text"])
+                            elif msg.get("bytes") is not None:
+                                await upstream.send(msg["bytes"])
+                    except websockets.exceptions.ConnectionClosed:
+                        return
 
                 async def up_to_client():
-                    async for data in upstream:
-                        if isinstance(data, str):
-                            await send({"type": "websocket.send", "text": data})
-                        else:
-                            await send({"type": "websocket.send", "bytes": data})
+                    nonlocal close_code, close_reason
+                    try:
+                        async for data in upstream:
+                            if isinstance(data, str):
+                                await send({"type": "websocket.send", "text": data})
+                            else:
+                                await send({"type": "websocket.send", "bytes": data})
+                    except websockets.exceptions.ConnectionClosed as exc:
+                        if exc.rcvd is not None:
+                            close_code = exc.rcvd.code
+                            close_reason = exc.rcvd.reason or ""
+                    finally:
+                        if close_code == 1000 and upstream.close_code is not None:
+                            close_code = upstream.close_code
+                            close_reason = upstream.close_reason or ""
 
                 done, pending = await asyncio.wait(
                     [asyncio.create_task(client_to_up()), asyncio.create_task(up_to_client())],
@@ -520,7 +535,10 @@ class NativeEdgeApp:
                 )
                 for t in pending:
                     t.cancel()
-                await send({"type": "websocket.close"})
+                await asyncio.gather(*done, *pending, return_exceptions=True)
+                if close_code in (1005, 1006, 1015) or not (1000 <= close_code <= 4999):
+                    close_code = 1000
+                await send({"type": "websocket.close", "code": close_code, "reason": close_reason})
         except Exception:
             try:
                 await send({"type": "websocket.close", "code": 1011})

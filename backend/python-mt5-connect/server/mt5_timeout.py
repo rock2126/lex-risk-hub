@@ -65,11 +65,14 @@ def _mt5_call_raw(
         global _stuck_thread_count
         if _worker_conn_tls is not None:
             _worker_conn_tls.conn = _inherited_conn
+            _worker_conn_tls.timeout = timeout
         try:
             result_holder[0] = func()
         except Exception as e:
             error_holder[0] = e
         finally:
+            if _worker_conn_tls is not None:
+                _worker_conn_tls.timeout = None
             done_event.set()
     
     start_time = time.time()
@@ -81,12 +84,16 @@ def _mt5_call_raw(
     )
     worker_thread.start()
     
-    completed = done_event.wait(timeout=timeout)
+    wait_timeout = timeout + 1.0 if _inherited_conn is not None else timeout
+    completed = done_event.wait(timeout=wait_timeout)
     elapsed = time.time() - start_time
     
     if completed:
         if error_holder[0] is not None:
-            raise error_holder[0]
+            err = error_holder[0]
+            if isinstance(err, TimeoutError) and not isinstance(err, MT5TimeoutError):
+                raise MT5TimeoutError(operation, timeout, elapsed) from err
+            raise err
         
         if elapsed > timeout * 0.5:
             logger.warning("[MT5-SLOW] %s took %.2fs (threshold=%.1fs)", 

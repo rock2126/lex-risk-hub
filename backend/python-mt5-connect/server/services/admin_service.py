@@ -857,13 +857,19 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                         time_now=get_current_timestamp(),
                     )
                 symbol.Spread = request.spread
-                if request.spread_balance:
-                    symbol.SpreadBalance = request.spread_balance
-                mt5_call_with_timeout(
+                symbol.SpreadBalance = request.spread_balance
+                ok = mt5_call_with_timeout(
                     lambda: admin_api.SymbolUpdate(symbol),
                     timeout=10,
                     operation="SymbolUpdate(spread)",
                 )
+                if not ok:
+                    error_msg = get_mt5_error_message(mt5_error())
+                    return pb.UpdateSpreadResponse(
+                        ret_code=ERROR_GENERIC,
+                        ret_msg=f"Update spread failed: {error_msg}",
+                        time_now=get_current_timestamp(),
+                    )
             return pb.UpdateSpreadResponse(
                 ret_code=SUCCESS,
                 ret_msg=f"Spread for '{request.symbol}' updated to {request.spread}",

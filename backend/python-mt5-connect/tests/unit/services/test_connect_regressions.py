@@ -153,3 +153,250 @@ def test_tick_history_uses_unix_seconds_and_does_not_swallow_worker_failure():
     api.TickHistoryRequest.side_effect = RuntimeError("SDK failure")
     with pytest.raises(RuntimeError, match="SDK failure"):
         service._get_ticks_from_mt5("EURUSD", 100, 120)
+
+
+def test_users_total_falls_back_from_empty_userlogins_and_prefers_pumping():
+    from services.query_service import QueryService
+
+    api = Mock()
+    api.has_real_method.side_effect = lambda name: name in ("UserLogins", "UserRequestByGroup")
+    api.UserLogins.return_value = False
+    api.UserRequestByGroup.return_value = [Row(Login=1), Row(Login=2), Row(Login=3)]
+    svc = QueryService(pool_for(api))
+    resp = svc.GetUsersTotal(pb.GetUsersTotalRequest(), None)
+    assert resp.ret_code == 0
+    assert resp.result.total == 3
+    api.UserRequestByGroup.assert_called_once_with("*")
+
+    pumping = Mock()
+    pumping.get_users_total.return_value = 3585
+    svc_pump = QueryService(pool_for(Mock()), pumping_manager=pumping)
+    resp_pump = svc_pump.GetUsersTotal(pb.GetUsersTotalRequest(), None)
+    assert resp_pump.ret_code == 0
+    assert resp_pump.result.total == 3585
+
+
+def test_currency_summary_uses_remote_account_request_array_on_non_pumping_pool():
+    api = Mock()
+    api.has_real_method.side_effect = lambda name: name in (
+        "UserRequestByGroup",
+        "UserAccountRequestArray",
+        "UserAccountGetByLogins",
+    )
+    api.UserRequestByGroup.return_value = [Row(Login=1, Group="demo\\forex-usd"), Row(Login=2, Group="demo\\forex-eur")]
+    api.UserAccountRequestArray.return_value = [Row(Login=1, Balance=125.5), Row(Login=2, Balance=250.0)]
+    api.UserAccountGetByLogins.return_value = []
+    resp = ReportsService(pool_for(api)).GetCurrencySummary(pb.GetCurrencySummaryRequest(group="demo\\*"), None)
+    assert resp.ret_code == 0
+    by_ccy = {s.currency: s for s in resp.result.stats}
+    assert by_ccy["USD"].total_balance == 125.5
+    assert by_ccy["EUR"].total_balance == 250.0
+    api.UserAccountRequestArray.assert_called_once_with("demo\\*", 0)
+
+
+def test_update_server_config_rejects_readonly_fields_and_catches_system_error():
+    from mt5_utils import ERROR_INVALID_PARAM
+    from services.config_service import ConfigService
+
+    class ReadonlyCommon:
+        AccountURL = ""
+        OwnerEmail = ""
+
+        def __setattr__(self, key, value):
+            if key == "AccountURL":
+                raise SystemError("error return without exception set")
+            super().__setattr__(key, value)
+
+    admin_api = Mock()
+    admin_api.CommonGet.return_value = ReadonlyCommon()
+    admin_svc = Mock()
+    admin_svc._get_admin_connection.side_effect = lambda: nullcontext(admin_api)
+    svc = ConfigService(pool_for(Mock()), admin_service=admin_svc)
+
+    # OwnerEmail is no longer in COMMON_WRITABLE -> rejected cleanly
+    r1 = svc.UpdateServerConfig(pb.UpdateServerConfigRequest(config_json='{"OwnerEmail": ""}'), None)
+    assert r1.ret_code == ERROR_INVALID_PARAM
+    admin_api.CommonSet.assert_not_called()
+
+    # Even if a writable C setter raises SystemError, it is handled cleanly
+    r2 = svc.UpdateServerConfig(pb.UpdateServerConfigRequest(config_json='{"AccountURL": "https://x"}'), None)
+    assert r2.ret_code == ERROR_INVALID_PARAM
+    admin_api.CommonSet.assert_not_called()
+
+
+def test_get_dealer_request_missing_returns_not_found():
+    from mt5_utils import ERROR_NOT_FOUND
+    from services.query_service import QueryService
+
+    api = Mock()
+    api.RequestGet.return_value = False
+    resp = QueryService(pool_for(api)).GetDealerRequest(pb.GetDealerRequestRequest(request_id=999), None)
+    assert resp.ret_code == ERROR_NOT_FOUND
+
+
+def test_get_online_users_prefers_pumping_and_filters_group():
+    from services.monitoring_service import MonitoringService
+
+    pumping = Mock()
+    pumping.get_online_users.return_value = [
+        Row(Login=1000, Group="managers\\administrators", Address="1.2.3.4", Time=1700000001),
+        Row(Login=90820000, Group="demo\\forex-hedge-usd-01", Address="5.6.7.8", Time=1700000002),
+    ]
+    pool = Mock()
+    svc = MonitoringService(pool, pumping_manager=pumping)
+
+    r_all = svc.GetOnlineUsers(pb.GetOnlineUsersRequest(group=""), None)
+    assert r_all.ret_code == 0 and r_all.result.total == 2
+    pool.get_connection.assert_not_called()
+
+    r_demo = svc.GetOnlineUsers(pb.GetOnlineUsersRequest(group="demo\\*"), None)
+    assert r_demo.ret_code == 0 and r_demo.result.total == 1
+    assert r_demo.result.users[0].login == 90820000
+
+
+def test_get_system_metrics_reports_real_counters_and_pending_orders():
+    import threading
+    import metrics
+    from services.monitoring_service import MonitoringService
+
+    pool = Mock()
+    pool.stats.return_value = {"total_connections": 4, "available_connections": 3}
+    pumping = Mock()
+    pumping.is_connected = True
+    pumping.dispatcher.subscriber_count.return_value = 2
+    pumping.dispatcher.get_stats.return_value = {"subscribers": {}}
+    pumping._snapshot_lock = threading.Lock()
+    pumping._last_orders = {101: {}, 102: {}}
+
+    metrics.record_request()
+    svc = MonitoringService(pool, pumping_manager=pumping)
+    svc._metrics["start_time"] -= 10
+    resp = svc.GetSystemMetrics(pb.GetSystemMetricsRequest(), None)
+    assert resp.ret_code == 0
+    assert resp.result.pending_orders == 2
+    assert resp.result.active_connections == 4
+    assert resp.result.orders_per_second > 0.0
+    assert resp.result.cpu_usage >= 0.0
+    assert resp.result.memory_usage >= 0.0
+
+
+def test_update_spread_resets_zero_balance_and_checks_return_value():
+    from mt5_utils import ERROR_GENERIC
+    from services.admin_service import AdminService
+
+    sym = Row(Spread=15, SpreadBalance=5)
+    admin_api = Mock()
+    admin_api.SymbolGet.return_value = sym
+    admin_api.SymbolUpdate.return_value = True
+
+    svc = AdminService(pool_for(Mock()))
+    svc._get_admin_connection = lambda: nullcontext(admin_api)
+
+    r_ok = svc.UpdateSpread(pb.UpdateSpreadRequest(symbol="EURUSD", spread=10, spread_balance=0), None)
+    assert r_ok.ret_code == 0
+    assert sym.Spread == 10
+    assert sym.SpreadBalance == 0
+
+    admin_api.SymbolUpdate.return_value = False
+    r_fail = svc.UpdateSpread(pb.UpdateSpreadRequest(symbol="EURUSD", spread=10, spread_balance=0), None)
+    assert r_fail.ret_code == ERROR_GENERIC
+
+
+def test_http_routers_preserve_zero_and_false_proto3_fields():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from http_routers.admin import router as admin_router
+    from http_routers.config import router as config_router
+    from http_routers.monitoring import router as mon_router
+    from http_utils import require_auth
+
+    app = FastAPI()
+    app.dependency_overrides[require_auth] = lambda: None
+
+    admin_svc = Mock()
+    admin_svc.GetSpreadConfig.return_value = pb.GetSpreadConfigResponse(
+        ret_code=0,
+        ret_msg="ok",
+        result=pb.GetSpreadConfigResponse.Result(
+            spreads=[pb.GetSpreadConfigResponse.SpreadConfig(symbol="EURUSD", spread=0, spread_balance=0)]
+        ),
+    )
+    cfg_svc = Mock()
+    cfg_svc.GetRoutes.return_value = pb.GetRoutesResponse(
+        ret_code=0,
+        ret_msg="ok",
+        result=pb.GetRoutesResponse.Result(
+            routes=[pb.GetRoutesResponse.Route(name="Large Trade", action="1001", type="3", enabled=False)]
+        ),
+    )
+    mon_svc = Mock()
+    mon_svc.GetSystemMetrics.return_value = pb.GetSystemMetricsResponse(
+        ret_code=0,
+        ret_msg="ok",
+        result=pb.GetSystemMetricsResponse.Result(
+            cpu_usage=0.0, memory_usage=0.0, active_connections=2, pending_orders=0, orders_per_second=0.0, uptime_seconds=10
+        ),
+    )
+    app.state.admin_service = admin_svc
+    app.state.config_service = cfg_svc
+    app.state.monitoring_service = mon_svc
+    app.include_router(admin_router, prefix="/api/v1/admin")
+    app.include_router(config_router, prefix="/api/v1/config")
+    app.include_router(mon_router, prefix="/api/v1/monitoring")
+
+    with TestClient(app) as client:
+        s_body = client.get("/api/v1/admin/spreads?symbol=EURUSD").json()
+        assert s_body["result"]["spreads"][0] == {"symbol": "EURUSD", "spread": 0, "spread_balance": 0}
+        r_body = client.get("/api/v1/config/routes").json()
+        assert r_body["data"][0]["enabled"] is False
+        m_body = client.get("/api/v1/monitoring/system-metrics").json()
+        assert "cpu_usage" in m_body["result"] and "pending_orders" in m_body["result"]
+
+
+def test_native_edge_proxy_ws_propagates_4401_close_code(monkeypatch):
+    import asyncio
+    import websockets
+    from websockets.frames import Close
+    import native_edge
+
+    class FakeUpstream:
+        close_code = 4401
+        close_reason = ""
+
+        def __init__(self):
+            self._msgs = ['{"type":"error","message":"Unauthorized"}']
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self._msgs:
+                return self._msgs.pop(0)
+            raise websockets.exceptions.ConnectionClosedError(Close(4401, ""), Close(4401, ""), True)
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(native_edge.websockets, "connect", lambda *a, **kw: FakeUpstream())
+    edge = native_edge.NativeEdgeApp(
+        wine_http_port=18184, bridge_port=18185, auth_enabled=False, auth_mode="all", auth_token=""
+    )
+    sent = []
+
+    async def fake_receive():
+        await asyncio.sleep(10)
+        return {"type": "websocket.disconnect"}
+
+    async def fake_send(msg):
+        sent.append(msg)
+
+    asyncio.run(edge._proxy_ws({"type": "websocket", "path": "/api/v1/ws/events", "headers": []}, fake_receive, fake_send))
+    assert sent[0] == {"type": "websocket.accept"}
+    assert json.loads(sent[1]["text"]) == {"type": "error", "message": "Unauthorized"}
+    assert sent[-1] == {"type": "websocket.close", "code": 4401, "reason": ""}

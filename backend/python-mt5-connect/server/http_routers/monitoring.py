@@ -1,6 +1,6 @@
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
@@ -55,7 +55,7 @@ def _proto_to_dict(msg) -> Dict[str, Any]:
         return {}
     try:
         from google.protobuf.json_format import MessageToDict
-        return MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=False)
+        return MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=True)
     except Exception:
         return {}
 
@@ -69,8 +69,12 @@ def _svc(req: Request) -> MonitoringService:
 
 
 @router.get("/online-users", response_model=OnlineUsersResp, summary="在线用户 (GetOnlineUsers)")
-def get_online_users(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetOnlineUsers(RpcRequestProxy(), HttpRpcContext())
+def get_online_users(
+    request: Request,
+    group: str = Query("", description="账户组过滤 (空=全部)"),
+    _=Depends(require_auth),
+):
+    r = _svc(request).GetOnlineUsers(RpcRequestProxy(group=group), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "users", []) or []
     data = [_proto_to_dict(u) for u in inner]
     total = len(data)

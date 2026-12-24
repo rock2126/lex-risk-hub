@@ -80,6 +80,39 @@ class TestSerializeResult(unittest.TestCase):
         self.assertIsInstance(result, SimpleNamespace)
         self.assertFalse(hasattr(result, "BadField"))
 
+    def test_mt_log_record_tuple_subclass_is_serialized_and_picklable(self):
+        import pickle
+        from collections import namedtuple
+
+        MTLogRecordPy = namedtuple("MTLogRecordPy", ["code", "datetime", "datetime_msc", "source", "message"])
+        records = (
+            MTLogRecordPy(0, 1700000000, 1700000000123, "Server", "started"),
+            MTLogRecordPy(2, 1700000001, 1700000001456, "Trade", "error"),
+        )
+        result = mt5_worker._serialize_result(records)
+        self.assertEqual(len(result), 2)
+        self.assertIsInstance(result[0], SimpleNamespace)
+        self.assertEqual(result[0].source, "Server")
+        self.assertEqual(result[1].code, 2)
+        # Must be picklable across multiprocessing Pipe
+        self.assertTrue(len(pickle.dumps(result)) > 0)
+
+    def test_remote_api_inherits_timeout_from_mt5_call_with_timeout(self):
+        from mt5_timeout import mt5_call_with_timeout
+
+        worker_conn = Mock()
+        worker_conn.call.return_value = ["EURUSD"]
+        api = mt5_worker.RemoteAPI(worker_conn, default_timeout=10)
+
+        out = mt5_call_with_timeout(
+            lambda: api.SymbolRequestArray("*", ""),
+            timeout=30,
+            operation="SymbolRequestArray",
+        )
+        self.assertEqual(out, ["EURUSD"])
+        worker_conn.call.assert_called_once_with("SymbolRequestArray", ("*", ""), {}, timeout=30)
+        self.assertIsNone(getattr(mt5_worker._current_worker_conn, "timeout", None))
+
 
 class TestCompoundOpRegistry(unittest.TestCase):
     def test_register_and_lookup(self):
@@ -104,8 +137,38 @@ class TestCompoundOpRegistry(unittest.TestCase):
             "order_cancel_batch",
             "build_dealer_request",
             "build_dealer_requests_batch",
+            "users_total",
+            "online_users_rows",
+            "daily_report_stats",
         ):
             self.assertIn(name, mt5_worker._COMPOUND_OPS)
+
+    def test_new_compound_ops_aggregate_inside_worker(self):
+        api = Mock()
+        api.UserLogins.return_value = False
+        api.UserRequestByGroup.return_value = [SimpleNamespace(Registration=86450), SimpleNamespace(Registration=10)]
+        self.assertEqual(mt5_worker._COMPOUND_OPS["users_total"](api), 2)
+
+        api.OnlineGetArray.return_value = [
+            SimpleNamespace(Login=1000, Group="managers\\administrators", Address="1.2.3.4", Time=1700000000)
+        ]
+        online = mt5_worker._COMPOUND_OPS["online_users_rows"](api)
+        self.assertEqual(online, [{"Login": 1000, "Group": "managers\\administrators", "Address": "1.2.3.4", "Time": 1700000000}])
+
+        api.DealRequestByGroup.return_value = [
+            SimpleNamespace(Action=0, Profit=-5.0, Volume=100, VolumeExt=1000000),
+            SimpleNamespace(Action=2, Profit=200.0, Volume=0, VolumeExt=0),
+            SimpleNamespace(Action=2, Profit=-30.0, Volume=0, VolumeExt=0),
+        ]
+        api.HistoryRequestByGroup.return_value = [SimpleNamespace(Order=1), SimpleNamespace(Order=2)]
+        stats = mt5_worker._COMPOUND_OPS["daily_report_stats"](api, "demo", 86400, 172799)
+        self.assertEqual(stats["total_orders"], 2)
+        self.assertEqual(stats["total_deals"], 3)
+        self.assertEqual(stats["total_profit"], -5.0)
+        self.assertEqual(stats["total_deposit"], 200.0)
+        self.assertEqual(stats["total_withdrawal"], 30.0)
+        self.assertEqual(stats["new_accounts"], 1)
+        self.assertEqual(stats["total_volume_lots"], 0.01)
 
 
 class TestRemoteAPI(unittest.TestCase):

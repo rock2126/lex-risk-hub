@@ -273,6 +273,82 @@ def _snapshot_rows(api, operation, *args):
     ]
 
 
+@register_compound_op("users_total")
+def _op_users_total(api):
+    entries = api.UserLogins("*") if hasattr(api, "UserLogins") else None
+    if not entries and hasattr(api, "UserRequestByGroup"):
+        entries = api.UserRequestByGroup("*")
+    return len(entries) if isinstance(entries, (list, tuple)) else 0
+
+
+@register_compound_op("online_users_rows")
+def _op_online_users_rows(api):
+    rows = api.OnlineGetArray() if hasattr(api, "OnlineGetArray") else None
+    if not rows:
+        return []
+    return [
+        {
+            "Login": int(getattr(u, "Login", 0)),
+            "Group": str(getattr(u, "Group", "")),
+            "Address": str(getattr(u, "Address", "")),
+            "Time": int(getattr(u, "Time", 0)),
+        }
+        for u in rows
+    ]
+
+
+@register_compound_op("daily_report_stats")
+def _op_daily_report_stats(api, group: str, day: int, end: int):
+    import math
+    from mt5_constants import (
+        DEAL_ACTION_BALANCE,
+        DEAL_ACTION_BUY,
+        DEAL_ACTION_SELL,
+        MT5_VOLUME_EXT_SCALE,
+        MT5_VOLUME_SCALE,
+    )
+    from mt5_utils import MT_RET_ERR_NOTFOUND, get_mt5_error_code
+
+    def _rows(method_name, *args):
+        data = getattr(api, method_name)(*args)
+        if isinstance(data, (list, tuple)):
+            return data
+        if (data is None or data is False) and get_mt5_error_code(mt5manager.LastError()) == MT_RET_ERR_NOTFOUND:
+            return []
+        raise RuntimeError(f"{method_name} did not return a collection")
+
+    deals = _rows("DealRequestByGroup", group, day, end)
+    orders = _rows("HistoryRequestByGroup", group, day, end)
+    users = _rows("UserRequestByGroup", group)
+    profits = []
+    deposits = []
+    withdrawals = []
+    volumes = []
+    for d in deals:
+        action = d.Action
+        if action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL):
+            profits.append(float(d.Profit))
+            vol_ext = getattr(d, "VolumeExt", 0)
+            volumes.append(
+                vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else d.Volume / float(MT5_VOLUME_SCALE)
+            )
+        elif action == DEAL_ACTION_BALANCE:
+            v = float(d.Profit)
+            if v > 0:
+                deposits.append(v)
+            elif v < 0:
+                withdrawals.append(-v)
+    return {
+        "total_orders": len(orders),
+        "total_deals": len(deals),
+        "total_profit": math.fsum(profits),
+        "total_deposit": math.fsum(deposits),
+        "total_withdrawal": math.fsum(withdrawals),
+        "new_accounts": sum(day <= u.Registration <= end for u in users),
+        "total_volume_lots": math.fsum(volumes),
+    }
+
+
 def _serialize_result(value: Any) -> Any:
     if value is None or isinstance(value, (bool, int, float, str, bytes)):
         return value
@@ -287,10 +363,12 @@ def _serialize_result(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         if not value:
             return []
-        first = value[0]
-        if isinstance(first, (bool, int, float, str, bytes)):
+        if all(type(v) in (bool, int, float, str, bytes) for v in value):
             return list(value)
-        if isinstance(first, tuple) and all(isinstance(x, (bool, int, float, str, bytes)) for x in first):
+        if all(
+            type(v) is tuple and all(type(x) in (bool, int, float, str, bytes) for x in v)
+            for v in value
+        ):
             return list(value)
         return [_serialize_result(v) for v in value]
     if isinstance(value, dict):
@@ -584,7 +662,12 @@ class RemoteAPI:
 
     def __getattr__(self, method_name: str):
         def _call(*args, **kwargs):
-            timeout = kwargs.pop("_timeout", self._default_timeout)
+            explicit_timeout = kwargs.pop("_timeout", None)
+            if explicit_timeout is not None:
+                timeout = explicit_timeout
+            else:
+                ambient_timeout = getattr(_current_worker_conn, "timeout", None)
+                timeout = ambient_timeout if ambient_timeout is not None else self._default_timeout
             return self._worker_conn.call(method_name, args, kwargs, timeout=timeout)
 
         return _call

@@ -1,4 +1,6 @@
+import fnmatch
 import logging
+import os
 import time
 import threading
 
@@ -11,6 +13,59 @@ from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
 from mt5_utils import SUCCESS, ERROR_GENERIC, get_current_timestamp, get_mt5_error_message, mt5_error
 
 logger = logging.getLogger(__name__)
+
+
+def _read_process_memory_mb() -> float:
+    try:
+        import psutil
+        return round(psutil.Process().memory_info().rss / (1024.0 * 1024.0), 2)
+    except Exception:
+        pass
+    try:
+        with open("/proc/self/status", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    kb = int(line.split()[1])
+                    return round(kb / 1024.0, 2)
+    except Exception:
+        pass
+    try:
+        import resource
+        import sys
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        divisor = (1024.0 * 1024.0) if sys.platform == "darwin" else 1024.0
+        if rss > 0:
+            return round(rss / divisor, 2)
+    except Exception:
+        pass
+    try:
+        import ctypes
+
+        class _PMC(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.c_uint32),
+                ("PageFaultCount", ctypes.c_uint32),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        pmc = _PMC()
+        pmc.cb = ctypes.sizeof(pmc)
+        hproc = ctypes.windll.kernel32.GetCurrentProcess()
+        fn = getattr(ctypes.windll.kernel32, "K32GetProcessMemoryInfo", None) or getattr(
+            ctypes.windll.psapi, "GetProcessMemoryInfo", None
+        )
+        if fn and fn(hproc, ctypes.byref(pmc), pmc.cb) and pmc.WorkingSetSize > 0:
+            return round(pmc.WorkingSetSize / (1024.0 * 1024.0), 2)
+    except Exception:
+        pass
+    return 0.0
 
 
 class MonitoringService(BaseService, rpc.MT5ManagerServicer):
@@ -44,6 +99,8 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             'requests_success': 0,
             'requests_error': 0,
             'start_time': time.time(),
+            'last_cpu_time': time.process_time(),
+            'last_wall_time': time.monotonic(),
         }
         self._metrics_lock = threading.Lock()
         
@@ -51,8 +108,54 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
         self._timezone_cache_time = 0
         self._timezone_cache_lock = threading.Lock()
         self._TIMEZONE_CACHE_DURATION = 300
+        self._activity_worker = None
+        self._activity_lock = threading.Lock()
         
         logger.info("MonitoringService initialized with %d methods", len(self.METHODS))
+
+    def shutdown(self):
+        with self._activity_lock:
+            if self._activity_worker is not None:
+                try:
+                    self._activity_worker.close()
+                except Exception as e:
+                    logger.debug("MonitoringService activity worker close failed: %s", e)
+                self._activity_worker = None
+        super().shutdown()
+
+    def _fetch_online_via_activity_worker(self):
+        host = getattr(self._pool, "host", None)
+        port = getattr(self._pool, "port", None)
+        login = getattr(self._pool, "login", None)
+        password = getattr(self._pool, "password", None)
+        if not (isinstance(host, str) and host and isinstance(port, int) and isinstance(login, int) and login > 0):
+            return None
+        from mt5_worker import WorkerConnection
+
+        with self._activity_lock:
+            fresh = False
+            if self._activity_worker is None or not self._activity_worker.is_alive():
+                self._activity_worker = WorkerConnection(
+                    host=host,
+                    port=port,
+                    login=login,
+                    password=str(password or ""),
+                    pump_mode=0x00000002,  # PUMP_MODE_ACTIVITY
+                    timeout_ms=30000,
+                    connect_timeout=15.0,
+                )
+                fresh = True
+            if fresh:
+                time.sleep(0.35)
+            try:
+                return self._activity_worker.call("online_users_rows", timeout=10.0)
+            except Exception:
+                try:
+                    self._activity_worker.close()
+                except Exception:
+                    pass
+                self._activity_worker = None
+                raise
     
     def _update_timezone_cache(self, api):
         try:
@@ -220,40 +323,58 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             result=result,
         )
 
-    @with_pool_connection
-    def GetOnlineUsers(self, request, context, _conn_wrapper):
-        conn = _conn_wrapper.api
-        
-        try:
-            online_users = []
+    def GetOnlineUsers(self, request, context):
+        group_filter = str(getattr(request, "group", "") or "").strip()
 
-            if conn.has_real_method('OnlineGetArray'):
-                users = mt5_call_with_timeout(
-                    lambda: conn.OnlineGetArray(), timeout=10, operation="OnlineGetArray"
-                )
-                if users:
-                    for user in users:
-                        online_users.append({
-                            'login': int(getattr(user, 'Login', 0)),
-                            'group': str(getattr(user, 'Group', '')),
-                            'ip': str(getattr(user, 'Address', '')),
-                            'connected_at': int(getattr(user, 'Time', 0)),
-                        })
-            elif conn.has_real_method('OnlineTotal') and conn.has_real_method('OnlineNext'):
-                total = mt5_call_with_timeout(
-                    lambda: conn.OnlineTotal(), timeout=10, operation="OnlineTotal"
-                )
-                for i in range(total or 0):
-                    user = mt5_call_with_timeout(
-                        lambda idx=i: conn.OnlineNext(idx), timeout=10, operation="OnlineNext"
-                    )
-                    if user:
-                        online_users.append({
-                            'login': int(getattr(user, 'Login', 0)),
-                            'group': str(getattr(user, 'Group', '')),
-                            'ip': str(getattr(user, 'Address', '')),
-                            'connected_at': int(getattr(user, 'Time', 0)),
-                        })
+        def _extract_user(user) -> dict:
+            return {
+                'login': int(getattr(user, 'Login', 0)),
+                'group': str(getattr(user, 'Group', '')),
+                'ip': str(getattr(user, 'Address', '')),
+                'connected_at': int(getattr(user, 'Time', 0)),
+            }
+
+        try:
+            raw_users = None
+            if self.pumping_manager and hasattr(self.pumping_manager, "get_online_users"):
+                raw_users = self.pumping_manager.get_online_users()
+
+            if raw_users is None and not (isinstance(getattr(self._pool, "pump_mode", 0), int) and (getattr(self._pool, "pump_mode", 0) & 0x2)):
+                raw_users = self._fetch_online_via_activity_worker()
+
+            if raw_users is None:
+                with self._pool.get_connection() as _conn_wrapper:
+                    conn = _conn_wrapper.api
+                    try:
+                        if conn.has_real_method('OnlineGetArray'):
+                            users = mt5_call_with_timeout(
+                                lambda: conn.OnlineGetArray(), timeout=10, operation="OnlineGetArray"
+                            )
+                            raw_users = list(users) if users else []
+                        elif conn.has_real_method('OnlineTotal') and conn.has_real_method('OnlineNext'):
+                            total = mt5_call_with_timeout(
+                                lambda: conn.OnlineTotal(), timeout=10, operation="OnlineTotal"
+                            )
+                            raw_users = []
+                            for i in range(total or 0):
+                                user = mt5_call_with_timeout(
+                                    lambda idx=i: conn.OnlineNext(idx), timeout=10, operation="OnlineNext"
+                                )
+                                if user:
+                                    raw_users.append(user)
+                        else:
+                            raw_users = []
+                    except MT5TimeoutError as e:
+                        _conn_wrapper._poisoned = True
+                        raise e
+
+            online_users = []
+            for user in raw_users or []:
+                item = _extract_user(user)
+                if group_filter and group_filter != "*":
+                    if not fnmatch.fnmatch(item['group'], group_filter) and item['group'] != group_filter:
+                        continue
+                online_users.append(item)
 
             logger.info("GetOnlineUsers: found %d online users", len(online_users))
             
@@ -275,7 +396,6 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             )
             
         except MT5TimeoutError as e:
-            _conn_wrapper._poisoned = True
             logger.error("GetOnlineUsers MT5 call timeout: %s", e)
             return pb.GetOnlineUsersResponse(
                 ret_code=ERROR_GENERIC,
@@ -292,20 +412,42 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             )
     
     def GetSystemMetrics(self, request, context):
+        try:
+            from metrics import get_request_count
+            global_requests = get_request_count()
+        except Exception:
+            global_requests = 0
+
         with self._metrics_lock:
-            uptime = int(time.time() - self._metrics['start_time'])
-            
+            now_wall = time.monotonic()
+            now_cpu = time.process_time()
+            uptime = max(0, int(time.time() - self._metrics['start_time']))
+            requests_total = max(self._metrics['requests_total'], global_requests)
+
+            delta_wall = now_wall - self._metrics['last_wall_time']
+            delta_cpu = now_cpu - self._metrics['last_cpu_time']
+            cpu_count = os.cpu_count() or 1
+            if delta_wall >= 0.05 and delta_cpu >= 0:
+                cpu_usage = round(min(100.0, (delta_cpu / (delta_wall * cpu_count)) * 100.0), 2)
+                self._metrics['last_wall_time'] = now_wall
+                self._metrics['last_cpu_time'] = now_cpu
+            elif uptime > 0:
+                cpu_usage = round(min(100.0, (now_cpu / (uptime * cpu_count)) * 100.0), 2)
+            else:
+                cpu_usage = 0.0
+
             metrics = {
                 'uptime_seconds': uptime,
-                'requests_total': self._metrics['requests_total'],
+                'requests_total': requests_total,
                 'requests_success': self._metrics['requests_success'],
                 'requests_error': self._metrics['requests_error'],
                 'success_rate': (
-                    self._metrics['requests_success'] / self._metrics['requests_total']
-                    if self._metrics['requests_total'] > 0 else 0.0
+                    self._metrics['requests_success'] / requests_total
+                    if requests_total > 0 else 0.0
                 ),
             }
         
+        pending_orders = 0
         if self.pumping_manager:
             metrics['pumping_connected'] = self.pumping_manager.is_connected
             metrics['pumping_subscribers'] = self.pumping_manager.dispatcher.subscriber_count()
@@ -313,6 +455,14 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             metrics['pumping_subscriber_details'] = subscriber_stats.get('subscribers', {})
             zombie_count = sum(1 for s in subscriber_stats.get('subscribers', {}).values() if s.get('is_zombie'))
             metrics['pumping_zombie_subscribers'] = zombie_count
+            try:
+                lock = getattr(self.pumping_manager, "_snapshot_lock", None)
+                last_orders = getattr(self.pumping_manager, "_last_orders", None)
+                if lock is not None and isinstance(last_orders, dict):
+                    with lock:
+                        pending_orders = len(last_orders)
+            except Exception:
+                pass
         
         if self.notification_service:
             metrics['active_streams'] = self.notification_service.get_active_stream_count()
@@ -332,17 +482,16 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
                 metrics['chart_bar_symbols'] = -1
                 logger.warning("GetSystemMetrics: failed to acquire quotes_service lock within 0.5s")
         
-        logger.info("GetSystemMetrics: uptime=%ds requests=%d",
-                    uptime, self._metrics['requests_total'])
+        memory_mb = _read_process_memory_mb()
+        logger.info("GetSystemMetrics: uptime=%ds requests=%d cpu=%.2f%% mem=%.2fMB",
+                    uptime, requests_total, cpu_usage, memory_mb)
         
         result = pb.GetSystemMetricsResponse.Result(
-            cpu_usage=0.0,
-            memory_usage=0.0,
+            cpu_usage=cpu_usage,
+            memory_usage=memory_mb,
             active_connections=self._pool.stats().get('total_connections', 0),
-            pending_orders=0,
-            orders_per_second=(
-                self._metrics['requests_total'] / uptime if uptime > 0 else 0.0
-            ),
+            pending_orders=pending_orders,
+            orders_per_second=round(requests_total / uptime, 4) if uptime > 0 else 0.0,
             uptime_seconds=uptime,
         )
         

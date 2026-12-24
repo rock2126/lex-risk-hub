@@ -103,8 +103,30 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                 users.append(user)
         return users
 
-    def _fetch_accounts(self, conn, logins):
+    def _fetch_accounts(self, conn, logins, group=None):
         accounts = []
+        if group and conn.api.has_real_method('UserAccountRequestArray'):
+            batch = mt5_call_with_timeout(
+                lambda: conn.api.UserAccountRequestArray(group, 0),
+                timeout=30,
+                operation="UserAccountRequestArray",
+            )
+            if isinstance(batch, (list, tuple)) and batch:
+                return list(batch)
+
+        if conn.api.has_real_method('UserAccountRequestByLogins'):
+            for i in range(0, len(logins), ACCOUNT_BATCH_SIZE):
+                chunk = list(logins[i:i + ACCOUNT_BATCH_SIZE])
+                batch = mt5_call_with_timeout(
+                    lambda c=chunk: conn.api.UserAccountRequestByLogins(c),
+                    timeout=30,
+                    operation="UserAccountRequestByLogins"
+                )
+                if isinstance(batch, (list, tuple)) and batch:
+                    accounts.extend(batch)
+            if accounts:
+                return accounts
+
         if conn.api.has_real_method('UserAccountGetByLogins'):
             for i in range(0, len(logins), ACCOUNT_BATCH_SIZE):
                 chunk = list(logins[i:i + ACCOUNT_BATCH_SIZE])
@@ -113,17 +135,18 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                     timeout=30,
                     operation="UserAccountGetByLogins"
                 )
-                if batch:
+                if isinstance(batch, (list, tuple)) and batch:
                     accounts.extend(batch)
             return accounts
 
-        logger.warning("UserAccountGetByLogins not available, falling back to per-login UserAccountGet")
+        logger.warning("Batch account APIs not available, falling back to per-login UserAccountRequest/Get")
+        method_name = "UserAccountRequest" if conn.api.has_real_method("UserAccountRequest") else "UserAccountGet"
         for login in logins:
             try:
                 account = mt5_call_with_timeout(
-                    lambda number=login: conn.api.UserAccountGet(number),
+                    lambda number=login: getattr(conn.api, method_name)(number),
                     timeout=10,
-                    operation="UserAccountGet"
+                    operation=method_name
                 )
                 if account:
                     accounts.append(account)
@@ -199,7 +222,7 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                         group_by_login[login] = str(getattr(user, 'Group', ''))
 
                 balance_by_login = {}
-                for account in self._fetch_accounts(conn, list(group_by_login.keys())):
+                for account in self._fetch_accounts(conn, list(group_by_login.keys()), group=group):
                     login = getattr(account, 'Login', 0)
                     if login:
                         balance_by_login[login] = float(getattr(account, 'Balance', 0.0))
@@ -293,8 +316,32 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             )
 
     def _daily(self, group, day):
+        from mt5_worker import RemoteAPI
+
         end = day + 86399
         with self._pool.get_connection() as conn:
+            if isinstance(conn.api, RemoteAPI) and conn.api.has_real_method("daily_report_stats"):
+                stats = mt5_call_with_timeout(
+                    lambda: conn.api.daily_report_stats(group, day, end),
+                    timeout=60,
+                    operation="daily_report_stats",
+                )
+                result = pb.GetDailyReportResponse.Result(
+                    date=day,
+                    total_orders=int(stats.total_orders),
+                    total_deals=int(stats.total_deals),
+                    total_profit=float(stats.total_profit),
+                    total_deposit=float(stats.total_deposit),
+                    total_withdrawal=float(stats.total_withdrawal),
+                    new_accounts=int(stats.new_accounts),
+                    total_volume_lots=float(stats.total_volume_lots),
+                )
+                return pb.GetDailyReportResponse(
+                    ret_code=SUCCESS,
+                    ret_msg="OK",
+                    time_now=get_current_timestamp(),
+                    result=result,
+                )
             deals = self._rows(conn.api, "DealRequestByGroup", group, day, end)
             orders = self._rows(conn.api, "HistoryRequestByGroup", group, day, end)
             users = self._rows(conn.api, "UserRequestByGroup", group)

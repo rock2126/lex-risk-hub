@@ -134,7 +134,11 @@ def get_spread_config(
     r = _svc(request).GetSpreadConfig(RpcRequestProxy(symbol=symbol), HttpRpcContext())
     try:
         from google.protobuf.json_format import MessageToDict
-        result = MessageToDict(r.result, preserving_proto_field_name=True) if r.ret_code == 0 and r.result else None
+        result = (
+            MessageToDict(r.result, preserving_proto_field_name=True, always_print_fields_with_no_presence=True)
+            if r.ret_code == 0 and r.result
+            else None
+        )
     except Exception:
         result = None
     return SpreadConfigResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
