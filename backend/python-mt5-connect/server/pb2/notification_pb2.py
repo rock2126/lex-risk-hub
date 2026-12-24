@@ -22,10 +22,10 @@ _runtime_version.ValidateProtobufRuntimeVersion(
 _sym_db = _symbol_database.Default()
 
 
-from . import common_pb2 as common__pb2
+from pb2 import common_pb2 as common__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x12notification.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\";\n\x13StreamEventsRequest\x12\x13\n\x0b\x65vent_types\x18\x01 \x03(\t\x12\x0f\n\x07symbols\x18\x02 \x03(\t\"Z\n\x0cPumpingEvent\x12\x10\n\x08\x65vent_id\x18\x01 \x01(\t\x12\x12\n\nevent_type\x18\x02 \x01(\t\x12\x11\n\ttimestamp\x18\x03 \x01(\x03\x12\x11\n\tdata_json\x18\x04 \x01(\t\"3\n\"SubscribeOrderNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xd5\x02\n\x11OrderNotification\x12\x42\n\x11notification_type\x18\x01 \x01(\x0e\x32\'.mt5.OrderNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x10\n\x08order_id\x18\x03 \x01(\x03\x12\r\n\x05login\x18\x04 \x01(\x03\x12\x0e\n\x06symbol\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12\x1b\n\x05order\x18\x07 \x01(\x0b\x32\x0c.mt5.MTOrder\"\x89\x01\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x11\n\rORDER_CREATED\x10\n\x12\x11\n\rORDER_UPDATED\x10\x0b\x12\x11\n\rORDER_DELETED\x10\x0c\x12\x10\n\x0cORDER_FILLED\x10\r\"2\n!SubscribeDealNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xa4\x02\n\x10\x44\x65\x61lNotification\x12\x41\n\x11notification_type\x18\x01 \x01(\x0e\x32&.mt5.DealNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x0f\n\x07\x64\x65\x61l_id\x18\x03 \x01(\x03\x12\x10\n\x08order_id\x18\x04 \x01(\x03\x12\r\n\x05login\x18\x05 \x01(\x03\x12\x0e\n\x06symbol\x18\x06 \x01(\t\x12\x0f\n\x07message\x18\x07 \x01(\t\x12\x19\n\x04\x64\x65\x61l\x18\x08 \x01(\x0b\x32\x0b.mt5.MTDeal\"L\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x0c\n\x08\x44\x45\x41L_ADD\x10\n\"6\n%SubscribePositionNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xd4\x02\n\x14PositionNotification\x12\x45\n\x11notification_type\x18\x01 \x01(\x0e\x32*.mt5.PositionNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x13\n\x0bposition_id\x18\x03 \x01(\x03\x12\r\n\x05login\x18\x04 \x01(\x03\x12\x0e\n\x06symbol\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12!\n\x08position\x18\x07 \x01(\x0b\x32\x0f.mt5.MTPosition\"z\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x11\n\rPOSITION_OPEN\x10\n\x12\x13\n\x0fPOSITION_UPDATE\x10\x0b\x12\x12\n\x0ePOSITION_CLOSE\x10\x0c\"8\n\'SubscribeMarginCallNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xd1\x02\n\x16MarginCallNotification\x12G\n\x11notification_type\x18\x01 \x01(\x0e\x32,.mt5.MarginCallNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\r\n\x05login\x18\x03 \x01(\x03\x12\x14\n\x0cmargin_level\x18\x04 \x01(\x01\x12\x0e\n\x06\x65quity\x18\x05 \x01(\x01\x12\x0e\n\x06margin\x18\x06 \x01(\x01\x12\x13\n\x0b\x66ree_margin\x18\x07 \x01(\x01\x12\x0f\n\x07message\x18\x08 \x01(\t\x12\x11\n\tdata_json\x18\t \x01(\t\"]\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x0f\n\x0bMARGIN_CALL\x10\n\x12\x0c\n\x08STOP_OUT\x10\x0b\";\n#SubscribeConfigNotificationsRequest\x12\x14\n\x0c\x63onfig_types\x18\x01 \x03(\t\"\xd7\x02\n\x12\x43onfigNotification\x12\x43\n\x11notification_type\x18\x01 \x01(\x0e\x32(.mt5.ConfigNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x13\n\x0b\x63onfig_type\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\x12\x11\n\tdata_json\x18\x05 \x01(\t\"\xaf\x01\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x10\n\x0cUSER_CREATED\x10\n\x12\x10\n\x0cUSER_UPDATED\x10\x0b\x12\x10\n\x0cUSER_DELETED\x10\x0c\x12\x11\n\rGROUP_UPDATED\x10\x14\x12\x12\n\x0eSYMBOL_UPDATED\x10\x1e\x12\x12\n\x0e\x43ONFIG_UPDATED\x10\x63\")\n\x16SubscribeQuotesRequest\x12\x0f\n\x07symbols\x18\x01 \x03(\t\"S\n\x11QuoteNotification\x12\x11\n\ttimestamp\x18\x01 \x01(\x03\x12\x1a\n\x06quotes\x18\x02 \x03(\x0b\x32\n.mt5.Quote\x12\x0f\n\x07message\x18\x03 \x01(\t2\xa0\x05\n\x13NotificationService\x12=\n\x0cStreamEvents\x12\x18.mt5.StreamEventsRequest\x1a\x11.mt5.PumpingEvent0\x01\x12`\n\x1bSubscribeOrderNotifications\x12\'.mt5.SubscribeOrderNotificationsRequest\x1a\x16.mt5.OrderNotification0\x01\x12]\n\x1aSubscribeDealNotifications\x12&.mt5.SubscribeDealNotificationsRequest\x1a\x15.mt5.DealNotification0\x01\x12i\n\x1eSubscribePositionNotifications\x12*.mt5.SubscribePositionNotificationsRequest\x1a\x19.mt5.PositionNotification0\x01\x12o\n SubscribeMarginCallNotifications\x12,.mt5.SubscribeMarginCallNotificationsRequest\x1a\x1b.mt5.MarginCallNotification0\x01\x12\x63\n\x1cSubscribeConfigNotifications\x12(.mt5.SubscribeConfigNotificationsRequest\x1a\x17.mt5.ConfigNotification0\x01\x12H\n\x0fSubscribeQuotes\x12\x1b.mt5.SubscribeQuotesRequest\x1a\x16.mt5.QuoteNotification0\x01\x42\x06Z\x04.;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x12notification.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\";\n\x13StreamEventsRequest\x12\x13\n\x0b\x65vent_types\x18\x01 \x03(\t\x12\x0f\n\x07symbols\x18\x02 \x03(\t\"Z\n\x0cPumpingEvent\x12\x10\n\x08\x65vent_id\x18\x01 \x01(\t\x12\x12\n\nevent_type\x18\x02 \x01(\t\x12\x11\n\ttimestamp\x18\x03 \x01(\x03\x12\x11\n\tdata_json\x18\x04 \x01(\t\"3\n\"SubscribeOrderNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xd3\x02\n\x11OrderNotification\x12\x42\n\x11notification_type\x18\x01 \x01(\x0e\x32\'.mt5.OrderNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x14\n\x0corder_ticket\x18\x03 \x01(\x03\x12\r\n\x05login\x18\x04 \x01(\x03\x12\x0e\n\x06symbol\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12\x1b\n\x05order\x18\x07 \x01(\x0b\x32\x0c.mt5.MTOrder\"\x83\x01\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\r\n\tORDER_ADD\x10\n\x12\x10\n\x0cORDER_UPDATE\x10\x0b\x12\x10\n\x0cORDER_DELETE\x10\x0c\x12\x10\n\x0cORDER_FILLED\x10\r\"2\n!SubscribeDealNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xac\x02\n\x10\x44\x65\x61lNotification\x12\x41\n\x11notification_type\x18\x01 \x01(\x0e\x32&.mt5.DealNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x13\n\x0b\x64\x65\x61l_ticket\x18\x03 \x01(\x03\x12\x14\n\x0corder_ticket\x18\x04 \x01(\x03\x12\r\n\x05login\x18\x05 \x01(\x03\x12\x0e\n\x06symbol\x18\x06 \x01(\t\x12\x0f\n\x07message\x18\x07 \x01(\t\x12\x19\n\x04\x64\x65\x61l\x18\x08 \x01(\x0b\x32\x0b.mt5.MTDeal\"L\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x0c\n\x08\x44\x45\x41L_ADD\x10\n\"6\n%SubscribePositionNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xd8\x02\n\x14PositionNotification\x12\x45\n\x11notification_type\x18\x01 \x01(\x0e\x32*.mt5.PositionNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x17\n\x0fposition_ticket\x18\x03 \x01(\x03\x12\r\n\x05login\x18\x04 \x01(\x03\x12\x0e\n\x06symbol\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12!\n\x08position\x18\x07 \x01(\x0b\x32\x0f.mt5.MTPosition\"z\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x10\n\x0cPOSITION_ADD\x10\n\x12\x13\n\x0fPOSITION_UPDATE\x10\x0b\x12\x13\n\x0fPOSITION_DELETE\x10\x0c\"8\n\'SubscribeMarginCallNotificationsRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"\xd1\x02\n\x16MarginCallNotification\x12G\n\x11notification_type\x18\x01 \x01(\x0e\x32,.mt5.MarginCallNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\r\n\x05login\x18\x03 \x01(\x03\x12\x14\n\x0cmargin_level\x18\x04 \x01(\x01\x12\x0e\n\x06\x65quity\x18\x05 \x01(\x01\x12\x0e\n\x06margin\x18\x06 \x01(\x01\x12\x13\n\x0bmargin_free\x18\x07 \x01(\x01\x12\x0f\n\x07message\x18\x08 \x01(\t\x12\x11\n\tdata_json\x18\t \x01(\t\"]\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x0f\n\x0bMARGIN_CALL\x10\n\x12\x0c\n\x08STOP_OUT\x10\x0b\"8\n!SubscribeUserNotificationsRequest\x12\x13\n\x0b\x65vent_types\x18\x01 \x03(\t\"\x90\x02\n\x10UserNotification\x12\x41\n\x11notification_type\x18\x01 \x01(\x0e\x32&.mt5.UserNotification.NotificationType\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x12\n\nevent_type\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\x12\x11\n\tdata_json\x18\x05 \x01(\t\"n\n\x10NotificationType\x12\x0b\n\x07UNKNOWN\x10\x00\x12\x0e\n\nSUBSCRIBED\x10\x01\x12\r\n\tHEARTBEAT\x10\x02\x12\x0c\n\x08USER_ADD\x10\n\x12\x0f\n\x0bUSER_UPDATE\x10\x0b\x12\x0f\n\x0bUSER_DELETE\x10\x0c\")\n\x16SubscribeQuotesRequest\x12\x0f\n\x07symbols\x18\x01 \x03(\t\"S\n\x11QuoteNotification\x12\x11\n\ttimestamp\x18\x01 \x01(\x03\x12\x1a\n\x06quotes\x18\x02 \x03(\x0b\x32\n.mt5.Quote\x12\x0f\n\x07message\x18\x03 \x01(\t2\x9a\x05\n\x13NotificationService\x12=\n\x0cStreamEvents\x12\x18.mt5.StreamEventsRequest\x1a\x11.mt5.PumpingEvent0\x01\x12`\n\x1bSubscribeOrderNotifications\x12\'.mt5.SubscribeOrderNotificationsRequest\x1a\x16.mt5.OrderNotification0\x01\x12]\n\x1aSubscribeDealNotifications\x12&.mt5.SubscribeDealNotificationsRequest\x1a\x15.mt5.DealNotification0\x01\x12i\n\x1eSubscribePositionNotifications\x12*.mt5.SubscribePositionNotificationsRequest\x1a\x19.mt5.PositionNotification0\x01\x12o\n SubscribeMarginCallNotifications\x12,.mt5.SubscribeMarginCallNotificationsRequest\x1a\x1b.mt5.MarginCallNotification0\x01\x12]\n\x1aSubscribeUserNotifications\x12&.mt5.SubscribeUserNotificationsRequest\x1a\x15.mt5.UserNotification0\x01\x12H\n\x0fSubscribeQuotes\x12\x1b.mt5.SubscribeQuotesRequest\x1a\x16.mt5.QuoteNotification0\x01\x42\x06Z\x04.;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -40,37 +40,37 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_SUBSCRIBEORDERNOTIFICATIONSREQUEST']._serialized_start=194
   _globals['_SUBSCRIBEORDERNOTIFICATIONSREQUEST']._serialized_end=245
   _globals['_ORDERNOTIFICATION']._serialized_start=248
-  _globals['_ORDERNOTIFICATION']._serialized_end=589
-  _globals['_ORDERNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=452
-  _globals['_ORDERNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=589
-  _globals['_SUBSCRIBEDEALNOTIFICATIONSREQUEST']._serialized_start=591
-  _globals['_SUBSCRIBEDEALNOTIFICATIONSREQUEST']._serialized_end=641
-  _globals['_DEALNOTIFICATION']._serialized_start=644
-  _globals['_DEALNOTIFICATION']._serialized_end=936
-  _globals['_DEALNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=860
-  _globals['_DEALNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=936
-  _globals['_SUBSCRIBEPOSITIONNOTIFICATIONSREQUEST']._serialized_start=938
-  _globals['_SUBSCRIBEPOSITIONNOTIFICATIONSREQUEST']._serialized_end=992
-  _globals['_POSITIONNOTIFICATION']._serialized_start=995
-  _globals['_POSITIONNOTIFICATION']._serialized_end=1335
-  _globals['_POSITIONNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=1213
-  _globals['_POSITIONNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=1335
-  _globals['_SUBSCRIBEMARGINCALLNOTIFICATIONSREQUEST']._serialized_start=1337
-  _globals['_SUBSCRIBEMARGINCALLNOTIFICATIONSREQUEST']._serialized_end=1393
-  _globals['_MARGINCALLNOTIFICATION']._serialized_start=1396
-  _globals['_MARGINCALLNOTIFICATION']._serialized_end=1733
-  _globals['_MARGINCALLNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=1640
-  _globals['_MARGINCALLNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=1733
-  _globals['_SUBSCRIBECONFIGNOTIFICATIONSREQUEST']._serialized_start=1735
-  _globals['_SUBSCRIBECONFIGNOTIFICATIONSREQUEST']._serialized_end=1794
-  _globals['_CONFIGNOTIFICATION']._serialized_start=1797
-  _globals['_CONFIGNOTIFICATION']._serialized_end=2140
-  _globals['_CONFIGNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=1965
-  _globals['_CONFIGNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=2140
-  _globals['_SUBSCRIBEQUOTESREQUEST']._serialized_start=2142
-  _globals['_SUBSCRIBEQUOTESREQUEST']._serialized_end=2183
-  _globals['_QUOTENOTIFICATION']._serialized_start=2185
-  _globals['_QUOTENOTIFICATION']._serialized_end=2268
-  _globals['_NOTIFICATIONSERVICE']._serialized_start=2271
-  _globals['_NOTIFICATIONSERVICE']._serialized_end=2943
+  _globals['_ORDERNOTIFICATION']._serialized_end=587
+  _globals['_ORDERNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=456
+  _globals['_ORDERNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=587
+  _globals['_SUBSCRIBEDEALNOTIFICATIONSREQUEST']._serialized_start=589
+  _globals['_SUBSCRIBEDEALNOTIFICATIONSREQUEST']._serialized_end=639
+  _globals['_DEALNOTIFICATION']._serialized_start=642
+  _globals['_DEALNOTIFICATION']._serialized_end=942
+  _globals['_DEALNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=866
+  _globals['_DEALNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=942
+  _globals['_SUBSCRIBEPOSITIONNOTIFICATIONSREQUEST']._serialized_start=944
+  _globals['_SUBSCRIBEPOSITIONNOTIFICATIONSREQUEST']._serialized_end=998
+  _globals['_POSITIONNOTIFICATION']._serialized_start=1001
+  _globals['_POSITIONNOTIFICATION']._serialized_end=1345
+  _globals['_POSITIONNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=1223
+  _globals['_POSITIONNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=1345
+  _globals['_SUBSCRIBEMARGINCALLNOTIFICATIONSREQUEST']._serialized_start=1347
+  _globals['_SUBSCRIBEMARGINCALLNOTIFICATIONSREQUEST']._serialized_end=1403
+  _globals['_MARGINCALLNOTIFICATION']._serialized_start=1406
+  _globals['_MARGINCALLNOTIFICATION']._serialized_end=1743
+  _globals['_MARGINCALLNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=1650
+  _globals['_MARGINCALLNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=1743
+  _globals['_SUBSCRIBEUSERNOTIFICATIONSREQUEST']._serialized_start=1745
+  _globals['_SUBSCRIBEUSERNOTIFICATIONSREQUEST']._serialized_end=1801
+  _globals['_USERNOTIFICATION']._serialized_start=1804
+  _globals['_USERNOTIFICATION']._serialized_end=2076
+  _globals['_USERNOTIFICATION_NOTIFICATIONTYPE']._serialized_start=1966
+  _globals['_USERNOTIFICATION_NOTIFICATIONTYPE']._serialized_end=2076
+  _globals['_SUBSCRIBEQUOTESREQUEST']._serialized_start=2078
+  _globals['_SUBSCRIBEQUOTESREQUEST']._serialized_end=2119
+  _globals['_QUOTENOTIFICATION']._serialized_start=2121
+  _globals['_QUOTENOTIFICATION']._serialized_end=2204
+  _globals['_NOTIFICATIONSERVICE']._serialized_start=2207
+  _globals['_NOTIFICATIONSERVICE']._serialized_end=2873
 # @@protoc_insertion_point(module_scope)

@@ -22,10 +22,10 @@ _runtime_version.ValidateProtobufRuntimeVersion(
 _sym_db = _symbol_database.Default()
 
 
-from . import common_pb2 as common__pb2
+from pb2 import common_pb2 as common__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0b\x61\x64min.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\"\xa0\x03\n\x0e\x41\x64\x64UserRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\r\n\x05group\x18\x02 \x01(\t\x12\x0f\n\x07\x62\x61lance\x18\x03 \x01(\x01\x12\x0c\n\x04name\x18\x04 \x01(\t\x12\r\n\x05\x65mail\x18\x05 \x01(\t\x12\x0e\n\x06rights\x18\x06 \x01(\t\x12\x14\n\x0cregistration\x18\x07 \x01(\x03\x12\x0f\n\x07\x63ompany\x18\x08 \x01(\t\x12\x0c\n\x04\x63ity\x18\t \x01(\t\x12\r\n\x05phone\x18\n \x01(\t\x12\x0f\n\x07\x63omment\x18\x0b \x01(\t\x12\x0e\n\x06status\x18\x0c \x01(\t\x12\x16\n\x0ephone_password\x18\r \x01(\t\x12\x12\n\nfirst_name\x18\x0e \x01(\t\x12\x11\n\tlast_name\x18\x0f \x01(\t\x12\x13\n\x0bmiddle_name\x18\x10 \x01(\t\x12\x10\n\x08leverage\x18\x11 \x01(\x05\x12\r\n\x05\x61gent\x18\x12 \x01(\x03\x12\x14\n\x0climit_orders\x18\x13 \x01(\x05\x12\x0e\n\x06\x63redit\x18\x14 \x01(\x01\x12\x17\n\x0fmaster_password\x18\x15 \x01(\t\x12\x19\n\x11investor_password\x18\x16 \x01(\t\"g\n\x0f\x41\x64\x64UserResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1f\n\x06result\x18\x04 \x01(\x0b\x32\x0f.mt5.UserDetail\"\xae\x02\n\x11UpdateUserRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x17\n\x0fmaster_password\x18\x02 \x01(\t\x12\r\n\x05group\x18\x03 \x01(\t\x12\x10\n\x08leverage\x18\x04 \x01(\x03\x12\x12\n\nfirst_name\x18\x05 \x01(\t\x12\x11\n\tlast_name\x18\x06 \x01(\t\x12\x0e\n\x06status\x18\x07 \x01(\t\x12\r\n\x05\x61gent\x18\x08 \x01(\x03\x12\x0c\n\x04name\x18\t \x01(\t\x12\x19\n\x11investor_password\x18\n \x01(\t\x12\r\n\x05\x65mail\x18\x0b \x01(\t\x12\r\n\x05phone\x18\x0c \x01(\t\x12\x0f\n\x07\x63ompany\x18\r \x01(\t\x12\x0c\n\x04\x63ity\x18\x0e \x01(\t\x12\x13\n\x0bmiddle_name\x18\x0f \x01(\t\x12\x0f\n\x07\x63omment\x18\x10 \x01(\t\"j\n\x12UpdateUserResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1f\n\x06result\x18\x04 \x01(\x0b\x32\x0f.mt5.UserDetail\"\x1f\n\x0eGetUserRequest\x12\r\n\x05login\x18\x01 \x01(\x03\"g\n\x0fGetUserResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1f\n\x06result\x18\x04 \x01(\x0b\x32\x0f.mt5.UserDetail\")\n\x18GetUsersFromGroupRequest\x12\r\n\x05group\x18\x01 \x01(\t\"\xac\x01\n\x19GetUsersFromGroupResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x35\n\x06result\x18\x04 \x01(\x0b\x32%.mt5.GetUsersFromGroupResponse.Result\x1a#\n\x06Result\x12\x19\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\x0b.mt5.MTUser\"\x16\n\x14GetUsersTotalRequest\"\x98\x01\n\x15GetUsersTotalResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x31\n\x06result\x18\x04 \x01(\x0b\x32!.mt5.GetUsersTotalResponse.Result\x1a\x17\n\x06Result\x12\r\n\x05total\x18\x01 \x01(\x03\"\x15\n\x13GetAllGroupsRequest\"\xa6\x01\n\x14GetAllGroupsResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x30\n\x06result\x18\x04 \x01(\x0b\x32 .mt5.GetAllGroupsResponse.Result\x1a\'\n\x06Result\x12\x1d\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\x0f.mt5.MTConGroup\"\xd1\x01\n\nMTConGroup\x12\r\n\x05group\x18\x01 \x01(\t\x12\x10\n\x08\x63urrency\x18\x02 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x03 \x01(\t\x12\x13\n\x0bmargin_call\x18\x04 \x01(\x03\x12\x16\n\x0emargin_stopout\x18\x05 \x01(\x03\x12\x13\n\x0bmargin_mode\x18\x06 \x01(\x03\x12\x14\n\x0ctrade_rights\x18\x07 \x01(\x03\x12\r\n\x05\x63olor\x18\x08 \x01(\x03\x12&\n\x07symbols\x18\t \x03(\x0b\x32\x15.mt5.MTConGroupSymbol\"R\n\x10MTConGroupSymbol\x12\x0c\n\x04path\x18\x01 \x01(\t\x12\x13\n\x0bspread_diff\x18\x02 \x01(\x05\x12\x1b\n\x13spread_diff_balance\x18\x03 \x01(\x05\"?\n\x1b\x43reateOrUpdateSymbolRequest\x12 \n\x06symbol\x18\x01 \x01(\x0b\x32\x10.mt5.MTConSymbol\"u\n\x1c\x43reateOrUpdateSymbolResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12 \n\x06result\x18\x04 \x01(\x0b\x32\x10.mt5.MTConSymbol\"%\n\x13\x44\x65leteSymbolRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"K\n\x14\x44\x65leteSymbolResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x32\xbc\x04\n\x0c\x41\x64minService\x12\x34\n\x07\x41\x64\x64User\x12\x13.mt5.AddUserRequest\x1a\x14.mt5.AddUserResponse\x12=\n\nUpdateUser\x12\x16.mt5.UpdateUserRequest\x1a\x17.mt5.UpdateUserResponse\x12\x34\n\x07GetUser\x12\x13.mt5.GetUserRequest\x1a\x14.mt5.GetUserResponse\x12R\n\x11GetUsersFromGroup\x12\x1d.mt5.GetUsersFromGroupRequest\x1a\x1e.mt5.GetUsersFromGroupResponse\x12\x46\n\rGetUsersTotal\x12\x19.mt5.GetUsersTotalRequest\x1a\x1a.mt5.GetUsersTotalResponse\x12\x43\n\x0cGetAllGroups\x12\x18.mt5.GetAllGroupsRequest\x1a\x19.mt5.GetAllGroupsResponse\x12[\n\x14\x43reateOrUpdateSymbol\x12 .mt5.CreateOrUpdateSymbolRequest\x1a!.mt5.CreateOrUpdateSymbolResponse\x12\x43\n\x0c\x44\x65leteSymbol\x12\x18.mt5.DeleteSymbolRequest\x1a\x19.mt5.DeleteSymbolResponseB\x06Z\x04.;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0b\x61\x64min.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\"\xe9\x02\n\x0e\x41\x64\x64UserRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\r\n\x05group\x18\x02 \x01(\t\x12\x0c\n\x04name\x18\x03 \x01(\t\x12\r\n\x05\x65mail\x18\x04 \x01(\t\x12\x0e\n\x06rights\x18\x05 \x01(\t\x12\x0f\n\x07\x63ompany\x18\x06 \x01(\t\x12\x0c\n\x04\x63ity\x18\x07 \x01(\t\x12\r\n\x05phone\x18\x08 \x01(\t\x12\x0f\n\x07\x63omment\x18\t \x01(\t\x12\x0e\n\x06status\x18\n \x01(\t\x12\x16\n\x0ephone_password\x18\x0b \x01(\t\x12\x12\n\nfirst_name\x18\x0c \x01(\t\x12\x11\n\tlast_name\x18\r \x01(\t\x12\x13\n\x0bmiddle_name\x18\x0e \x01(\t\x12\x10\n\x08leverage\x18\x0f \x01(\x05\x12\r\n\x05\x61gent\x18\x10 \x01(\x03\x12\x14\n\x0climit_orders\x18\x11 \x01(\x05\x12\x17\n\x0fmaster_password\x18\x12 \x01(\t\x12\x19\n\x11investor_password\x18\x13 \x01(\t\"c\n\x0f\x41\x64\x64UserResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1b\n\x06result\x18\x04 \x01(\x0b\x32\x0b.mt5.MTUser\"\xbe\x02\n\x11UpdateUserRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x17\n\x0fmaster_password\x18\x02 \x01(\t\x12\r\n\x05group\x18\x03 \x01(\t\x12\x10\n\x08leverage\x18\x04 \x01(\x03\x12\x12\n\nfirst_name\x18\x05 \x01(\t\x12\x11\n\tlast_name\x18\x06 \x01(\t\x12\x0e\n\x06status\x18\x07 \x01(\t\x12\r\n\x05\x61gent\x18\x08 \x01(\x03\x12\x0c\n\x04name\x18\t \x01(\t\x12\x19\n\x11investor_password\x18\n \x01(\t\x12\r\n\x05\x65mail\x18\x0b \x01(\t\x12\r\n\x05phone\x18\x0c \x01(\t\x12\x0f\n\x07\x63ompany\x18\r \x01(\t\x12\x0c\n\x04\x63ity\x18\x0e \x01(\t\x12\x13\n\x0bmiddle_name\x18\x0f \x01(\t\x12\x0f\n\x07\x63omment\x18\x10 \x01(\t\x12\x0e\n\x06rights\x18\x11 \x01(\x03\"f\n\x12UpdateUserResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1b\n\x06result\x18\x04 \x01(\x0b\x32\x0b.mt5.MTUser\"7\n\x13UpsertSymbolRequest\x12 \n\x06symbol\x18\x01 \x01(\x0b\x32\x10.mt5.MTConSymbol\"m\n\x14UpsertSymbolResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12 \n\x06result\x18\x04 \x01(\x0b\x32\x10.mt5.MTConSymbol\"%\n\x13\x44\x65leteSymbolRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"K\n\x14\x44\x65leteSymbolResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"(\n\x16GetSpreadConfigRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"\x91\x02\n\x17GetSpreadConfigResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x33\n\x06result\x18\x04 \x01(\x0b\x32#.mt5.GetSpreadConfigResponse.Result\x1a\x44\n\x06Result\x12:\n\x07spreads\x18\x01 \x03(\x0b\x32).mt5.GetSpreadConfigResponse.SpreadConfig\x1a\x46\n\x0cSpreadConfig\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x0e\n\x06spread\x18\x02 \x01(\x05\x12\x16\n\x0espread_balance\x18\x03 \x01(\x05\"M\n\x13UpdateSpreadRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x0e\n\x06spread\x18\x02 \x01(\x05\x12\x16\n\x0espread_balance\x18\x03 \x01(\x05\"K\n\x14UpdateSpreadResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x32\xa0\x03\n\x0c\x41\x64minService\x12\x34\n\x07\x41\x64\x64User\x12\x13.mt5.AddUserRequest\x1a\x14.mt5.AddUserResponse\x12=\n\nUpdateUser\x12\x16.mt5.UpdateUserRequest\x1a\x17.mt5.UpdateUserResponse\x12\x43\n\x0cUpsertSymbol\x12\x18.mt5.UpsertSymbolRequest\x1a\x19.mt5.UpsertSymbolResponse\x12\x43\n\x0c\x44\x65leteSymbol\x12\x18.mt5.DeleteSymbolRequest\x1a\x19.mt5.DeleteSymbolResponse\x12L\n\x0fGetSpreadConfig\x12\x1b.mt5.GetSpreadConfigRequest\x1a\x1c.mt5.GetSpreadConfigResponse\x12\x43\n\x0cUpdateSpread\x12\x18.mt5.UpdateSpreadRequest\x1a\x19.mt5.UpdateSpreadResponseB\x06Z\x04.;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,47 +34,33 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z\004.;pb'
   _globals['_ADDUSERREQUEST']._serialized_start=35
-  _globals['_ADDUSERREQUEST']._serialized_end=451
-  _globals['_ADDUSERRESPONSE']._serialized_start=453
-  _globals['_ADDUSERRESPONSE']._serialized_end=556
-  _globals['_UPDATEUSERREQUEST']._serialized_start=559
-  _globals['_UPDATEUSERREQUEST']._serialized_end=861
-  _globals['_UPDATEUSERRESPONSE']._serialized_start=863
-  _globals['_UPDATEUSERRESPONSE']._serialized_end=969
-  _globals['_GETUSERREQUEST']._serialized_start=971
-  _globals['_GETUSERREQUEST']._serialized_end=1002
-  _globals['_GETUSERRESPONSE']._serialized_start=1004
-  _globals['_GETUSERRESPONSE']._serialized_end=1107
-  _globals['_GETUSERSFROMGROUPREQUEST']._serialized_start=1109
-  _globals['_GETUSERSFROMGROUPREQUEST']._serialized_end=1150
-  _globals['_GETUSERSFROMGROUPRESPONSE']._serialized_start=1153
-  _globals['_GETUSERSFROMGROUPRESPONSE']._serialized_end=1325
-  _globals['_GETUSERSFROMGROUPRESPONSE_RESULT']._serialized_start=1290
-  _globals['_GETUSERSFROMGROUPRESPONSE_RESULT']._serialized_end=1325
-  _globals['_GETUSERSTOTALREQUEST']._serialized_start=1327
-  _globals['_GETUSERSTOTALREQUEST']._serialized_end=1349
-  _globals['_GETUSERSTOTALRESPONSE']._serialized_start=1352
-  _globals['_GETUSERSTOTALRESPONSE']._serialized_end=1504
-  _globals['_GETUSERSTOTALRESPONSE_RESULT']._serialized_start=1481
-  _globals['_GETUSERSTOTALRESPONSE_RESULT']._serialized_end=1504
-  _globals['_GETALLGROUPSREQUEST']._serialized_start=1506
-  _globals['_GETALLGROUPSREQUEST']._serialized_end=1527
-  _globals['_GETALLGROUPSRESPONSE']._serialized_start=1530
-  _globals['_GETALLGROUPSRESPONSE']._serialized_end=1696
-  _globals['_GETALLGROUPSRESPONSE_RESULT']._serialized_start=1657
-  _globals['_GETALLGROUPSRESPONSE_RESULT']._serialized_end=1696
-  _globals['_MTCONGROUP']._serialized_start=1699
-  _globals['_MTCONGROUP']._serialized_end=1908
-  _globals['_MTCONGROUPSYMBOL']._serialized_start=1910
-  _globals['_MTCONGROUPSYMBOL']._serialized_end=1992
-  _globals['_CREATEORUPDATESYMBOLREQUEST']._serialized_start=1994
-  _globals['_CREATEORUPDATESYMBOLREQUEST']._serialized_end=2057
-  _globals['_CREATEORUPDATESYMBOLRESPONSE']._serialized_start=2059
-  _globals['_CREATEORUPDATESYMBOLRESPONSE']._serialized_end=2176
-  _globals['_DELETESYMBOLREQUEST']._serialized_start=2178
-  _globals['_DELETESYMBOLREQUEST']._serialized_end=2215
-  _globals['_DELETESYMBOLRESPONSE']._serialized_start=2217
-  _globals['_DELETESYMBOLRESPONSE']._serialized_end=2292
-  _globals['_ADMINSERVICE']._serialized_start=2295
-  _globals['_ADMINSERVICE']._serialized_end=2867
+  _globals['_ADDUSERREQUEST']._serialized_end=396
+  _globals['_ADDUSERRESPONSE']._serialized_start=398
+  _globals['_ADDUSERRESPONSE']._serialized_end=497
+  _globals['_UPDATEUSERREQUEST']._serialized_start=500
+  _globals['_UPDATEUSERREQUEST']._serialized_end=818
+  _globals['_UPDATEUSERRESPONSE']._serialized_start=820
+  _globals['_UPDATEUSERRESPONSE']._serialized_end=922
+  _globals['_UPSERTSYMBOLREQUEST']._serialized_start=924
+  _globals['_UPSERTSYMBOLREQUEST']._serialized_end=979
+  _globals['_UPSERTSYMBOLRESPONSE']._serialized_start=981
+  _globals['_UPSERTSYMBOLRESPONSE']._serialized_end=1090
+  _globals['_DELETESYMBOLREQUEST']._serialized_start=1092
+  _globals['_DELETESYMBOLREQUEST']._serialized_end=1129
+  _globals['_DELETESYMBOLRESPONSE']._serialized_start=1131
+  _globals['_DELETESYMBOLRESPONSE']._serialized_end=1206
+  _globals['_GETSPREADCONFIGREQUEST']._serialized_start=1208
+  _globals['_GETSPREADCONFIGREQUEST']._serialized_end=1248
+  _globals['_GETSPREADCONFIGRESPONSE']._serialized_start=1251
+  _globals['_GETSPREADCONFIGRESPONSE']._serialized_end=1524
+  _globals['_GETSPREADCONFIGRESPONSE_RESULT']._serialized_start=1384
+  _globals['_GETSPREADCONFIGRESPONSE_RESULT']._serialized_end=1452
+  _globals['_GETSPREADCONFIGRESPONSE_SPREADCONFIG']._serialized_start=1454
+  _globals['_GETSPREADCONFIGRESPONSE_SPREADCONFIG']._serialized_end=1524
+  _globals['_UPDATESPREADREQUEST']._serialized_start=1526
+  _globals['_UPDATESPREADREQUEST']._serialized_end=1603
+  _globals['_UPDATESPREADRESPONSE']._serialized_start=1605
+  _globals['_UPDATESPREADRESPONSE']._serialized_end=1680
+  _globals['_ADMINSERVICE']._serialized_start=1683
+  _globals['_ADMINSERVICE']._serialized_end=2099
 # @@protoc_insertion_point(module_scope)

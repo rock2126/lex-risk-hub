@@ -19,25 +19,6 @@ httpRoute:
         type: PathPrefix
         value: /api/v1/monitoring
 
-grpcRoute:
-  enabled: true
-  methods:
-  - GetOnlineUsers
-  - GetSystemMetrics
-  - GetConnectionPoolStats
-  - GetSubscriberStats
-  - HealthCheck
-  - GetServerTime
-  - GetServerInfo
-
-httpRoute:
-  enabled: true
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /api/v1/monitoring
-
 environments:
 - name: MT5_SERVICE_MODE
   value: "monitoring"

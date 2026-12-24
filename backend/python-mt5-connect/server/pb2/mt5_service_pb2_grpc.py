@@ -3,15 +3,16 @@
 import grpc
 import warnings
 
-from . import admin_pb2 as admin__pb2
-from . import async_trade_pb2 as async__trade__pb2
-from . import config_pb2 as config__pb2
-from . import monitoring_pb2 as monitoring__pb2
-from . import notification_pb2 as notification__pb2
-from . import query_pb2 as query__pb2
-from . import quotes_pb2 as quotes__pb2
-from . import reports_pb2 as reports__pb2
-from . import trade_pb2 as trade__pb2
+from pb2 import admin_pb2 as admin__pb2
+from pb2 import balance_pb2 as balance__pb2
+from pb2 import batch_trade_pb2 as batch__trade__pb2
+from pb2 import config_pb2 as config__pb2
+from pb2 import monitoring_pb2 as monitoring__pb2
+from pb2 import notification_pb2 as notification__pb2
+from pb2 import query_pb2 as query__pb2
+from pb2 import quotes_pb2 as quotes__pb2
+from pb2 import reports_pb2 as reports__pb2
+from pb2 import trade_pb2 as trade__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -34,19 +35,7 @@ if _version_not_supported:
 
 
 class MT5ManagerStub(object):
-    """Combined service (for backward compatibility)
-    Individual services are defined in their respective proto files:
-    - AdminService (admin.proto)
-    - TradeService (trade.proto)
-    - AsyncTradeService (async_trade.proto)
-    - QueryService (query.proto)
-    - QuotesService (quotes.proto)
-    - NotificationService (notification.proto)
-    - MonitoringService (monitoring.proto)
-    - ConfigService (config.proto)
-    - ReportsService (reports.proto)
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -64,25 +53,165 @@ class MT5ManagerStub(object):
                 request_serializer=admin__pb2.UpdateUserRequest.SerializeToString,
                 response_deserializer=admin__pb2.UpdateUserResponse.FromString,
                 _registered_method=True)
+        self.UpsertSymbol = channel.unary_unary(
+                '/mt5.MT5Manager/UpsertSymbol',
+                request_serializer=admin__pb2.UpsertSymbolRequest.SerializeToString,
+                response_deserializer=admin__pb2.UpsertSymbolResponse.FromString,
+                _registered_method=True)
+        self.DeleteSymbol = channel.unary_unary(
+                '/mt5.MT5Manager/DeleteSymbol',
+                request_serializer=admin__pb2.DeleteSymbolRequest.SerializeToString,
+                response_deserializer=admin__pb2.DeleteSymbolResponse.FromString,
+                _registered_method=True)
+        self.GetSpreadConfig = channel.unary_unary(
+                '/mt5.MT5Manager/GetSpreadConfig',
+                request_serializer=admin__pb2.GetSpreadConfigRequest.SerializeToString,
+                response_deserializer=admin__pb2.GetSpreadConfigResponse.FromString,
+                _registered_method=True)
+        self.UpdateSpread = channel.unary_unary(
+                '/mt5.MT5Manager/UpdateSpread',
+                request_serializer=admin__pb2.UpdateSpreadRequest.SerializeToString,
+                response_deserializer=admin__pb2.UpdateSpreadResponse.FromString,
+                _registered_method=True)
+        self.SendOrder = channel.unary_unary(
+                '/mt5.MT5Manager/SendOrder',
+                request_serializer=trade__pb2.SendOrderRequest.SerializeToString,
+                response_deserializer=trade__pb2.SendOrderResponse.FromString,
+                _registered_method=True)
+        self.ModifyOrder = channel.unary_unary(
+                '/mt5.MT5Manager/ModifyOrder',
+                request_serializer=trade__pb2.ModifyOrderRequest.SerializeToString,
+                response_deserializer=trade__pb2.ModifyOrderResponse.FromString,
+                _registered_method=True)
+        self.ModifyPosition = channel.unary_unary(
+                '/mt5.MT5Manager/ModifyPosition',
+                request_serializer=trade__pb2.ModifyPositionRequest.SerializeToString,
+                response_deserializer=trade__pb2.ModifyPositionResponse.FromString,
+                _registered_method=True)
+        self.CancelOrder = channel.unary_unary(
+                '/mt5.MT5Manager/CancelOrder',
+                request_serializer=trade__pb2.CancelOrderRequest.SerializeToString,
+                response_deserializer=trade__pb2.CancelOrderResponse.FromString,
+                _registered_method=True)
+        self.ClosePosition = channel.unary_unary(
+                '/mt5.MT5Manager/ClosePosition',
+                request_serializer=trade__pb2.ClosePositionRequest.SerializeToString,
+                response_deserializer=trade__pb2.ClosePositionResponse.FromString,
+                _registered_method=True)
+        self.DealerGetRequest = channel.unary_unary(
+                '/mt5.MT5Manager/DealerGetRequest',
+                request_serializer=trade__pb2.DealerGetRequestRequest.SerializeToString,
+                response_deserializer=trade__pb2.DealerGetRequestResponse.FromString,
+                _registered_method=True)
+        self.DealerLockRequest = channel.unary_unary(
+                '/mt5.MT5Manager/DealerLockRequest',
+                request_serializer=trade__pb2.DealerLockRequestRequest.SerializeToString,
+                response_deserializer=trade__pb2.DealerLockRequestResponse.FromString,
+                _registered_method=True)
+        self.DealerAnswerRequest = channel.unary_unary(
+                '/mt5.MT5Manager/DealerAnswerRequest',
+                request_serializer=trade__pb2.DealerAnswerRequestRequest.SerializeToString,
+                response_deserializer=trade__pb2.DealerAnswerRequestResponse.FromString,
+                _registered_method=True)
+        self.Deposit = channel.unary_unary(
+                '/mt5.MT5Manager/Deposit',
+                request_serializer=balance__pb2.DepositRequest.SerializeToString,
+                response_deserializer=balance__pb2.BalanceOperationResponse.FromString,
+                _registered_method=True)
+        self.Withdraw = channel.unary_unary(
+                '/mt5.MT5Manager/Withdraw',
+                request_serializer=balance__pb2.WithdrawRequest.SerializeToString,
+                response_deserializer=balance__pb2.BalanceOperationResponse.FromString,
+                _registered_method=True)
+        self.CreditDeposit = channel.unary_unary(
+                '/mt5.MT5Manager/CreditDeposit',
+                request_serializer=balance__pb2.CreditDepositRequest.SerializeToString,
+                response_deserializer=balance__pb2.BalanceOperationResponse.FromString,
+                _registered_method=True)
+        self.CreditWithdraw = channel.unary_unary(
+                '/mt5.MT5Manager/CreditWithdraw',
+                request_serializer=balance__pb2.CreditWithdrawRequest.SerializeToString,
+                response_deserializer=balance__pb2.BalanceOperationResponse.FromString,
+                _registered_method=True)
+        self.BatchSendOrders = channel.unary_unary(
+                '/mt5.MT5Manager/BatchSendOrders',
+                request_serializer=batch__trade__pb2.BatchSendOrdersRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.BatchSendOrdersResponse.FromString,
+                _registered_method=True)
+        self.BatchCancelOrders = channel.unary_unary(
+                '/mt5.MT5Manager/BatchCancelOrders',
+                request_serializer=batch__trade__pb2.BatchCancelOrdersRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.BatchCancelOrdersResponse.FromString,
+                _registered_method=True)
+        self.BatchClosePositions = channel.unary_unary(
+                '/mt5.MT5Manager/BatchClosePositions',
+                request_serializer=batch__trade__pb2.BatchClosePositionsRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.BatchClosePositionsResponse.FromString,
+                _registered_method=True)
+        self.CopyTrade = channel.unary_unary(
+                '/mt5.MT5Manager/CopyTrade',
+                request_serializer=batch__trade__pb2.CopyTradeRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.CopyTradeResponse.FromString,
+                _registered_method=True)
+        self.CopyClose = channel.unary_unary(
+                '/mt5.MT5Manager/CopyClose',
+                request_serializer=batch__trade__pb2.CopyCloseRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.CopyTradeResponse.FromString,
+                _registered_method=True)
         self.GetUser = channel.unary_unary(
                 '/mt5.MT5Manager/GetUser',
-                request_serializer=admin__pb2.GetUserRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetUserResponse.FromString,
+                request_serializer=query__pb2.GetUserRequest.SerializeToString,
+                response_deserializer=query__pb2.GetUserResponse.FromString,
                 _registered_method=True)
-        self.GetUsersFromGroup = channel.unary_unary(
-                '/mt5.MT5Manager/GetUsersFromGroup',
-                request_serializer=admin__pb2.GetUsersFromGroupRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetUsersFromGroupResponse.FromString,
+        self.GetUsersByGroup = channel.unary_unary(
+                '/mt5.MT5Manager/GetUsersByGroup',
+                request_serializer=query__pb2.GetUsersByGroupRequest.SerializeToString,
+                response_deserializer=query__pb2.GetUsersByGroupResponse.FromString,
                 _registered_method=True)
         self.GetUsersTotal = channel.unary_unary(
                 '/mt5.MT5Manager/GetUsersTotal',
-                request_serializer=admin__pb2.GetUsersTotalRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetUsersTotalResponse.FromString,
+                request_serializer=query__pb2.GetUsersTotalRequest.SerializeToString,
+                response_deserializer=query__pb2.GetUsersTotalResponse.FromString,
                 _registered_method=True)
-        self.GetAllGroups = channel.unary_unary(
-                '/mt5.MT5Manager/GetAllGroups',
-                request_serializer=admin__pb2.GetAllGroupsRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetAllGroupsResponse.FromString,
+        self.GetAccount = channel.unary_unary(
+                '/mt5.MT5Manager/GetAccount',
+                request_serializer=query__pb2.GetAccountRequest.SerializeToString,
+                response_deserializer=query__pb2.GetAccountResponse.FromString,
+                _registered_method=True)
+        self.GetAccounts = channel.unary_unary(
+                '/mt5.MT5Manager/GetAccounts',
+                request_serializer=query__pb2.GetAccountsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetAccountsResponse.FromString,
+                _registered_method=True)
+        self.GetPositions = channel.unary_unary(
+                '/mt5.MT5Manager/GetPositions',
+                request_serializer=query__pb2.GetPositionsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetPositionsResponse.FromString,
+                _registered_method=True)
+        self.GetOpenOrders = channel.unary_unary(
+                '/mt5.MT5Manager/GetOpenOrders',
+                request_serializer=query__pb2.GetOpenOrdersRequest.SerializeToString,
+                response_deserializer=query__pb2.GetOpenOrdersResponse.FromString,
+                _registered_method=True)
+        self.GetOrder = channel.unary_unary(
+                '/mt5.MT5Manager/GetOrder',
+                request_serializer=query__pb2.GetOrderRequest.SerializeToString,
+                response_deserializer=query__pb2.GetOrderResponse.FromString,
+                _registered_method=True)
+        self.GetHistoryOrders = channel.unary_unary(
+                '/mt5.MT5Manager/GetHistoryOrders',
+                request_serializer=query__pb2.GetHistoryOrdersRequest.SerializeToString,
+                response_deserializer=query__pb2.GetHistoryOrdersResponse.FromString,
+                _registered_method=True)
+        self.GetHistoryOrdersByTickets = channel.unary_unary(
+                '/mt5.MT5Manager/GetHistoryOrdersByTickets',
+                request_serializer=query__pb2.GetHistoryOrdersByTicketsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetHistoryOrdersByTicketsResponse.FromString,
+                _registered_method=True)
+        self.GetDeals = channel.unary_unary(
+                '/mt5.MT5Manager/GetDeals',
+                request_serializer=query__pb2.GetDealsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealsResponse.FromString,
                 _registered_method=True)
         self.GetAllSymbols = channel.unary_unary(
                 '/mt5.MT5Manager/GetAllSymbols',
@@ -94,165 +223,40 @@ class MT5ManagerStub(object):
                 request_serializer=query__pb2.GetSymbolRequest.SerializeToString,
                 response_deserializer=query__pb2.GetSymbolResponse.FromString,
                 _registered_method=True)
-        self.CreateOrUpdateSymbol = channel.unary_unary(
-                '/mt5.MT5Manager/CreateOrUpdateSymbol',
-                request_serializer=admin__pb2.CreateOrUpdateSymbolRequest.SerializeToString,
-                response_deserializer=admin__pb2.CreateOrUpdateSymbolResponse.FromString,
+        self.GetAllGroups = channel.unary_unary(
+                '/mt5.MT5Manager/GetAllGroups',
+                request_serializer=query__pb2.GetAllGroupsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetAllGroupsResponse.FromString,
                 _registered_method=True)
-        self.DeleteSymbol = channel.unary_unary(
-                '/mt5.MT5Manager/DeleteSymbol',
-                request_serializer=admin__pb2.DeleteSymbolRequest.SerializeToString,
-                response_deserializer=admin__pb2.DeleteSymbolResponse.FromString,
+        self.GetDealerRequests = channel.unary_unary(
+                '/mt5.MT5Manager/GetDealerRequests',
+                request_serializer=query__pb2.GetDealerRequestsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealerRequestsResponse.FromString,
                 _registered_method=True)
-        self.SendOrder = channel.unary_unary(
-                '/mt5.MT5Manager/SendOrder',
-                request_serializer=trade__pb2.SendOrderRequest.SerializeToString,
-                response_deserializer=trade__pb2.SendOrderResponse.FromString,
+        self.GetDealerRequest = channel.unary_unary(
+                '/mt5.MT5Manager/GetDealerRequest',
+                request_serializer=query__pb2.GetDealerRequestRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealerRequestResponse.FromString,
                 _registered_method=True)
-        self.UpdateOrder = channel.unary_unary(
-                '/mt5.MT5Manager/UpdateOrder',
-                request_serializer=trade__pb2.UpdateOrderRequest.SerializeToString,
-                response_deserializer=trade__pb2.UpdateOrderResponse.FromString,
-                _registered_method=True)
-        self.DeleteOrder = channel.unary_unary(
-                '/mt5.MT5Manager/DeleteOrder',
-                request_serializer=trade__pb2.DeleteOrderRequest.SerializeToString,
-                response_deserializer=trade__pb2.DeleteOrderResponse.FromString,
-                _registered_method=True)
-        self.ClosePosition = channel.unary_unary(
-                '/mt5.MT5Manager/ClosePosition',
-                request_serializer=trade__pb2.ClosePositionRequest.SerializeToString,
-                response_deserializer=trade__pb2.ClosePositionResponse.FromString,
-                _registered_method=True)
-        self.Deposit = channel.unary_unary(
-                '/mt5.MT5Manager/Deposit',
-                request_serializer=trade__pb2.DepositRequest.SerializeToString,
-                response_deserializer=trade__pb2.DepositResponse.FromString,
-                _registered_method=True)
-        self.Withdraw = channel.unary_unary(
-                '/mt5.MT5Manager/Withdraw',
-                request_serializer=trade__pb2.WithdrawRequest.SerializeToString,
-                response_deserializer=trade__pb2.WithdrawResponse.FromString,
-                _registered_method=True)
-        self.CreditDeposit = channel.unary_unary(
-                '/mt5.MT5Manager/CreditDeposit',
-                request_serializer=trade__pb2.CreditDepositRequest.SerializeToString,
-                response_deserializer=trade__pb2.CreditDepositResponse.FromString,
-                _registered_method=True)
-        self.CreditWithdraw = channel.unary_unary(
-                '/mt5.MT5Manager/CreditWithdraw',
-                request_serializer=trade__pb2.CreditWithdrawRequest.SerializeToString,
-                response_deserializer=trade__pb2.CreditWithdrawResponse.FromString,
-                _registered_method=True)
-        self.RequestFirst = channel.unary_unary(
-                '/mt5.MT5Manager/RequestFirst',
-                request_serializer=trade__pb2.RequestFirstRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestFirstResponse.FromString,
-                _registered_method=True)
-        self.RequestLock = channel.unary_unary(
-                '/mt5.MT5Manager/RequestLock',
-                request_serializer=trade__pb2.RequestLockRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestLockResponse.FromString,
-                _registered_method=True)
-        self.RequestConfirm = channel.unary_unary(
-                '/mt5.MT5Manager/RequestConfirm',
-                request_serializer=trade__pb2.RequestConfirmRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestConfirmResponse.FromString,
-                _registered_method=True)
-        self.RequestSend = channel.unary_unary(
-                '/mt5.MT5Manager/RequestSend',
-                request_serializer=trade__pb2.RequestSendRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestSendResponse.FromString,
-                _registered_method=True)
-        self.BatchClosePositions = channel.unary_unary(
-                '/mt5.MT5Manager/BatchClosePositions',
-                request_serializer=async__trade__pb2.BatchClosePositionsRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.BatchClosePositionsResponse.FromString,
-                _registered_method=True)
-        self.BatchSendOrders = channel.unary_unary(
-                '/mt5.MT5Manager/BatchSendOrders',
-                request_serializer=async__trade__pb2.BatchSendOrdersRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.BatchSendOrdersResponse.FromString,
-                _registered_method=True)
-        self.BatchDeleteOrders = channel.unary_unary(
-                '/mt5.MT5Manager/BatchDeleteOrders',
-                request_serializer=async__trade__pb2.BatchDeleteOrdersRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.BatchDeleteOrdersResponse.FromString,
-                _registered_method=True)
-        self.CopyTrade = channel.unary_unary(
-                '/mt5.MT5Manager/CopyTrade',
-                request_serializer=async__trade__pb2.CopyTradeRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.CopyTradeResponse.FromString,
-                _registered_method=True)
-        self.CopyClose = channel.unary_unary(
-                '/mt5.MT5Manager/CopyClose',
-                request_serializer=async__trade__pb2.CopyCloseRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.CopyTradeResponse.FromString,
-                _registered_method=True)
-        self.GetAccount = channel.unary_unary(
-                '/mt5.MT5Manager/GetAccount',
-                request_serializer=query__pb2.GetAccountRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAccountResponse.FromString,
-                _registered_method=True)
-        self.GetAllAccounts = channel.unary_unary(
-                '/mt5.MT5Manager/GetAllAccounts',
-                request_serializer=query__pb2.GetAllAccountsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAllAccountsResponse.FromString,
-                _registered_method=True)
-        self.GetAllOrders = channel.unary_unary(
-                '/mt5.MT5Manager/GetAllOrders',
-                request_serializer=query__pb2.GetAllOrdersRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAllOrdersResponse.FromString,
-                _registered_method=True)
-        self.GetOrder = channel.unary_unary(
-                '/mt5.MT5Manager/GetOrder',
-                request_serializer=query__pb2.GetOrderRequest.SerializeToString,
-                response_deserializer=query__pb2.GetOrderResponse.FromString,
-                _registered_method=True)
-        self.GetPositions = channel.unary_unary(
-                '/mt5.MT5Manager/GetPositions',
-                request_serializer=query__pb2.GetPositionsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetPositionsResponse.FromString,
-                _registered_method=True)
-        self.GetDeals = channel.unary_unary(
-                '/mt5.MT5Manager/GetDeals',
-                request_serializer=query__pb2.GetDealsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetDealsResponse.FromString,
-                _registered_method=True)
-        self.GetHistoryOrdersByTickets = channel.unary_unary(
-                '/mt5.MT5Manager/GetHistoryOrdersByTickets',
-                request_serializer=query__pb2.GetHistoryOrdersByTicketsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetHistoryOrdersByTicketsResponse.FromString,
-                _registered_method=True)
-        self.GetAllRequests = channel.unary_unary(
-                '/mt5.MT5Manager/GetAllRequests',
-                request_serializer=query__pb2.GetAllRequestsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAllRequestsResponse.FromString,
-                _registered_method=True)
-        self.GetRequest = channel.unary_unary(
-                '/mt5.MT5Manager/GetRequest',
-                request_serializer=query__pb2.GetRequestRequest.SerializeToString,
-                response_deserializer=query__pb2.GetRequestResponse.FromString,
-                _registered_method=True)
-        self.TotalRequest = channel.unary_unary(
-                '/mt5.MT5Manager/TotalRequest',
-                request_serializer=query__pb2.TotalRequestRequest.SerializeToString,
-                response_deserializer=query__pb2.TotalRequestResponse.FromString,
+        self.GetDealerRequestsTotal = channel.unary_unary(
+                '/mt5.MT5Manager/GetDealerRequestsTotal',
+                request_serializer=query__pb2.GetDealerRequestsTotalRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealerRequestsTotalResponse.FromString,
                 _registered_method=True)
         self.GetTicks = channel.unary_unary(
                 '/mt5.MT5Manager/GetTicks',
                 request_serializer=quotes__pb2.GetTicksRequest.SerializeToString,
                 response_deserializer=quotes__pb2.GetTicksResponse.FromString,
                 _registered_method=True)
-        self.GetKlines = channel.unary_unary(
-                '/mt5.MT5Manager/GetKlines',
-                request_serializer=quotes__pb2.GetKlinesRequest.SerializeToString,
-                response_deserializer=quotes__pb2.GetKlinesResponse.FromString,
+        self.GetChartBars = channel.unary_unary(
+                '/mt5.MT5Manager/GetChartBars',
+                request_serializer=quotes__pb2.GetChartBarsRequest.SerializeToString,
+                response_deserializer=quotes__pb2.GetChartBarsResponse.FromString,
                 _registered_method=True)
-        self.GetHistoryKlines = channel.unary_unary(
-                '/mt5.MT5Manager/GetHistoryKlines',
-                request_serializer=quotes__pb2.GetHistoryKlinesRequest.SerializeToString,
-                response_deserializer=quotes__pb2.GetHistoryKlinesResponse.FromString,
+        self.GetHistoryBars = channel.unary_unary(
+                '/mt5.MT5Manager/GetHistoryBars',
+                request_serializer=quotes__pb2.GetHistoryBarsRequest.SerializeToString,
+                response_deserializer=quotes__pb2.GetHistoryBarsResponse.FromString,
                 _registered_method=True)
         self.GetLatestQuote = channel.unary_unary(
                 '/mt5.MT5Manager/GetLatestQuote',
@@ -294,10 +298,10 @@ class MT5ManagerStub(object):
                 request_serializer=notification__pb2.SubscribeMarginCallNotificationsRequest.SerializeToString,
                 response_deserializer=notification__pb2.MarginCallNotification.FromString,
                 _registered_method=True)
-        self.SubscribeConfigNotifications = channel.unary_stream(
-                '/mt5.MT5Manager/SubscribeConfigNotifications',
-                request_serializer=notification__pb2.SubscribeConfigNotificationsRequest.SerializeToString,
-                response_deserializer=notification__pb2.ConfigNotification.FromString,
+        self.SubscribeUserNotifications = channel.unary_stream(
+                '/mt5.MT5Manager/SubscribeUserNotifications',
+                request_serializer=notification__pb2.SubscribeUserNotificationsRequest.SerializeToString,
+                response_deserializer=notification__pb2.UserNotification.FromString,
                 _registered_method=True)
         self.SubscribeQuotes = channel.unary_stream(
                 '/mt5.MT5Manager/SubscribeQuotes',
@@ -374,10 +378,10 @@ class MT5ManagerStub(object):
                 request_serializer=config__pb2.UpdateRouteRequest.SerializeToString,
                 response_deserializer=config__pb2.UpdateRouteResponse.FromString,
                 _registered_method=True)
-        self.GetDataSources = channel.unary_unary(
-                '/mt5.MT5Manager/GetDataSources',
-                request_serializer=config__pb2.GetDataSourcesRequest.SerializeToString,
-                response_deserializer=config__pb2.GetDataSourcesResponse.FromString,
+        self.GetFeeders = channel.unary_unary(
+                '/mt5.MT5Manager/GetFeeders',
+                request_serializer=config__pb2.GetFeedersRequest.SerializeToString,
+                response_deserializer=config__pb2.GetFeedersResponse.FromString,
                 _registered_method=True)
         self.GetAccountSummary = channel.unary_unary(
                 '/mt5.MT5Manager/GetAccountSummary',
@@ -399,16 +403,6 @@ class MT5ManagerStub(object):
                 request_serializer=reports__pb2.GenerateReportRequest.SerializeToString,
                 response_deserializer=reports__pb2.GenerateReportResponse.FromString,
                 _registered_method=True)
-        self.GetSpreadConfig = channel.unary_unary(
-                '/mt5.MT5Manager/GetSpreadConfig',
-                request_serializer=reports__pb2.GetSpreadConfigRequest.SerializeToString,
-                response_deserializer=reports__pb2.GetSpreadConfigResponse.FromString,
-                _registered_method=True)
-        self.UpdateSpread = channel.unary_unary(
-                '/mt5.MT5Manager/UpdateSpread',
-                request_serializer=reports__pb2.UpdateSpreadRequest.SerializeToString,
-                response_deserializer=reports__pb2.UpdateSpreadResponse.FromString,
-                _registered_method=True)
         self.GetJournalLogs = channel.unary_unary(
                 '/mt5.MT5Manager/GetJournalLogs',
                 request_serializer=reports__pb2.GetJournalLogsRequest.SerializeToString,
@@ -422,23 +416,10 @@ class MT5ManagerStub(object):
 
 
 class MT5ManagerServicer(object):
-    """Combined service (for backward compatibility)
-    Individual services are defined in their respective proto files:
-    - AdminService (admin.proto)
-    - TradeService (trade.proto)
-    - AsyncTradeService (async_trade.proto)
-    - QueryService (query.proto)
-    - QuotesService (quotes.proto)
-    - NotificationService (notification.proto)
-    - MonitoringService (monitoring.proto)
-    - ConfigService (config.proto)
-    - ReportsService (reports.proto)
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def AddUser(self, request, context):
-        """=== Admin ===
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -449,43 +430,7 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetUser(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetUsersFromGroup(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetUsersTotal(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetAllGroups(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetAllSymbols(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetSymbol(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def CreateOrUpdateSymbol(self, request, context):
+    def UpsertSymbol(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -497,26 +442,61 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SendOrder(self, request, context):
-        """=== Trade ===
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def UpdateOrder(self, request, context):
+    def GetSpreadConfig(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def DeleteOrder(self, request, context):
+    def UpdateSpread(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SendOrder(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ModifyOrder(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ModifyPosition(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CancelOrder(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def ClosePosition(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DealerGetRequest(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DealerLockRequest(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DealerAnswerRequest(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -546,44 +526,19 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def RequestFirst(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestLock(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestConfirm(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestSend(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def BatchClosePositions(self, request, context):
-        """=== Async Trade ===
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
     def BatchSendOrders(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def BatchDeleteOrders(self, request, context):
+    def BatchCancelOrders(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BatchClosePositions(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -601,26 +556,31 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetUser(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetUsersByGroup(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetUsersTotal(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetAccount(self, request, context):
-        """=== Query ===
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetAllAccounts(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetAllOrders(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetOrder(self, request, context):
+    def GetAccounts(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -632,7 +592,19 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetDeals(self, request, context):
+    def GetOpenOrders(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetOrder(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetHistoryOrders(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -644,38 +616,61 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetAllRequests(self, request, context):
+    def GetDeals(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetRequest(self, request, context):
+    def GetAllSymbols(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def TotalRequest(self, request, context):
+    def GetSymbol(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetAllGroups(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDealerRequests(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDealerRequest(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDealerRequestsTotal(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetTicks(self, request, context):
-        """=== Quotes ===
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetKlines(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetHistoryKlines(self, request, context):
+    def GetChartBars(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetHistoryBars(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -700,8 +695,7 @@ class MT5ManagerServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def StreamEvents(self, request, context):
-        """=== Notification ===
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -730,7 +724,7 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SubscribeConfigNotifications(self, request, context):
+    def SubscribeUserNotifications(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -743,8 +737,7 @@ class MT5ManagerServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetOnlineUsers(self, request, context):
-        """=== Monitoring ===
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -786,8 +779,7 @@ class MT5ManagerServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetServerConfig(self, request, context):
-        """=== Config ===
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -828,15 +820,14 @@ class MT5ManagerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetDataSources(self, request, context):
+    def GetFeeders(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetAccountSummary(self, request, context):
-        """=== Reports ===
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -854,18 +845,6 @@ class MT5ManagerServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GenerateReport(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetSpreadConfig(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def UpdateSpread(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -896,25 +875,165 @@ def add_MT5ManagerServicer_to_server(servicer, server):
                     request_deserializer=admin__pb2.UpdateUserRequest.FromString,
                     response_serializer=admin__pb2.UpdateUserResponse.SerializeToString,
             ),
+            'UpsertSymbol': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpsertSymbol,
+                    request_deserializer=admin__pb2.UpsertSymbolRequest.FromString,
+                    response_serializer=admin__pb2.UpsertSymbolResponse.SerializeToString,
+            ),
+            'DeleteSymbol': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteSymbol,
+                    request_deserializer=admin__pb2.DeleteSymbolRequest.FromString,
+                    response_serializer=admin__pb2.DeleteSymbolResponse.SerializeToString,
+            ),
+            'GetSpreadConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSpreadConfig,
+                    request_deserializer=admin__pb2.GetSpreadConfigRequest.FromString,
+                    response_serializer=admin__pb2.GetSpreadConfigResponse.SerializeToString,
+            ),
+            'UpdateSpread': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateSpread,
+                    request_deserializer=admin__pb2.UpdateSpreadRequest.FromString,
+                    response_serializer=admin__pb2.UpdateSpreadResponse.SerializeToString,
+            ),
+            'SendOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.SendOrder,
+                    request_deserializer=trade__pb2.SendOrderRequest.FromString,
+                    response_serializer=trade__pb2.SendOrderResponse.SerializeToString,
+            ),
+            'ModifyOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.ModifyOrder,
+                    request_deserializer=trade__pb2.ModifyOrderRequest.FromString,
+                    response_serializer=trade__pb2.ModifyOrderResponse.SerializeToString,
+            ),
+            'ModifyPosition': grpc.unary_unary_rpc_method_handler(
+                    servicer.ModifyPosition,
+                    request_deserializer=trade__pb2.ModifyPositionRequest.FromString,
+                    response_serializer=trade__pb2.ModifyPositionResponse.SerializeToString,
+            ),
+            'CancelOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.CancelOrder,
+                    request_deserializer=trade__pb2.CancelOrderRequest.FromString,
+                    response_serializer=trade__pb2.CancelOrderResponse.SerializeToString,
+            ),
+            'ClosePosition': grpc.unary_unary_rpc_method_handler(
+                    servicer.ClosePosition,
+                    request_deserializer=trade__pb2.ClosePositionRequest.FromString,
+                    response_serializer=trade__pb2.ClosePositionResponse.SerializeToString,
+            ),
+            'DealerGetRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.DealerGetRequest,
+                    request_deserializer=trade__pb2.DealerGetRequestRequest.FromString,
+                    response_serializer=trade__pb2.DealerGetRequestResponse.SerializeToString,
+            ),
+            'DealerLockRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.DealerLockRequest,
+                    request_deserializer=trade__pb2.DealerLockRequestRequest.FromString,
+                    response_serializer=trade__pb2.DealerLockRequestResponse.SerializeToString,
+            ),
+            'DealerAnswerRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.DealerAnswerRequest,
+                    request_deserializer=trade__pb2.DealerAnswerRequestRequest.FromString,
+                    response_serializer=trade__pb2.DealerAnswerRequestResponse.SerializeToString,
+            ),
+            'Deposit': grpc.unary_unary_rpc_method_handler(
+                    servicer.Deposit,
+                    request_deserializer=balance__pb2.DepositRequest.FromString,
+                    response_serializer=balance__pb2.BalanceOperationResponse.SerializeToString,
+            ),
+            'Withdraw': grpc.unary_unary_rpc_method_handler(
+                    servicer.Withdraw,
+                    request_deserializer=balance__pb2.WithdrawRequest.FromString,
+                    response_serializer=balance__pb2.BalanceOperationResponse.SerializeToString,
+            ),
+            'CreditDeposit': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreditDeposit,
+                    request_deserializer=balance__pb2.CreditDepositRequest.FromString,
+                    response_serializer=balance__pb2.BalanceOperationResponse.SerializeToString,
+            ),
+            'CreditWithdraw': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreditWithdraw,
+                    request_deserializer=balance__pb2.CreditWithdrawRequest.FromString,
+                    response_serializer=balance__pb2.BalanceOperationResponse.SerializeToString,
+            ),
+            'BatchSendOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchSendOrders,
+                    request_deserializer=batch__trade__pb2.BatchSendOrdersRequest.FromString,
+                    response_serializer=batch__trade__pb2.BatchSendOrdersResponse.SerializeToString,
+            ),
+            'BatchCancelOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchCancelOrders,
+                    request_deserializer=batch__trade__pb2.BatchCancelOrdersRequest.FromString,
+                    response_serializer=batch__trade__pb2.BatchCancelOrdersResponse.SerializeToString,
+            ),
+            'BatchClosePositions': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchClosePositions,
+                    request_deserializer=batch__trade__pb2.BatchClosePositionsRequest.FromString,
+                    response_serializer=batch__trade__pb2.BatchClosePositionsResponse.SerializeToString,
+            ),
+            'CopyTrade': grpc.unary_unary_rpc_method_handler(
+                    servicer.CopyTrade,
+                    request_deserializer=batch__trade__pb2.CopyTradeRequest.FromString,
+                    response_serializer=batch__trade__pb2.CopyTradeResponse.SerializeToString,
+            ),
+            'CopyClose': grpc.unary_unary_rpc_method_handler(
+                    servicer.CopyClose,
+                    request_deserializer=batch__trade__pb2.CopyCloseRequest.FromString,
+                    response_serializer=batch__trade__pb2.CopyTradeResponse.SerializeToString,
+            ),
             'GetUser': grpc.unary_unary_rpc_method_handler(
                     servicer.GetUser,
-                    request_deserializer=admin__pb2.GetUserRequest.FromString,
-                    response_serializer=admin__pb2.GetUserResponse.SerializeToString,
+                    request_deserializer=query__pb2.GetUserRequest.FromString,
+                    response_serializer=query__pb2.GetUserResponse.SerializeToString,
             ),
-            'GetUsersFromGroup': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetUsersFromGroup,
-                    request_deserializer=admin__pb2.GetUsersFromGroupRequest.FromString,
-                    response_serializer=admin__pb2.GetUsersFromGroupResponse.SerializeToString,
+            'GetUsersByGroup': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetUsersByGroup,
+                    request_deserializer=query__pb2.GetUsersByGroupRequest.FromString,
+                    response_serializer=query__pb2.GetUsersByGroupResponse.SerializeToString,
             ),
             'GetUsersTotal': grpc.unary_unary_rpc_method_handler(
                     servicer.GetUsersTotal,
-                    request_deserializer=admin__pb2.GetUsersTotalRequest.FromString,
-                    response_serializer=admin__pb2.GetUsersTotalResponse.SerializeToString,
+                    request_deserializer=query__pb2.GetUsersTotalRequest.FromString,
+                    response_serializer=query__pb2.GetUsersTotalResponse.SerializeToString,
             ),
-            'GetAllGroups': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllGroups,
-                    request_deserializer=admin__pb2.GetAllGroupsRequest.FromString,
-                    response_serializer=admin__pb2.GetAllGroupsResponse.SerializeToString,
+            'GetAccount': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetAccount,
+                    request_deserializer=query__pb2.GetAccountRequest.FromString,
+                    response_serializer=query__pb2.GetAccountResponse.SerializeToString,
+            ),
+            'GetAccounts': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetAccounts,
+                    request_deserializer=query__pb2.GetAccountsRequest.FromString,
+                    response_serializer=query__pb2.GetAccountsResponse.SerializeToString,
+            ),
+            'GetPositions': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetPositions,
+                    request_deserializer=query__pb2.GetPositionsRequest.FromString,
+                    response_serializer=query__pb2.GetPositionsResponse.SerializeToString,
+            ),
+            'GetOpenOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetOpenOrders,
+                    request_deserializer=query__pb2.GetOpenOrdersRequest.FromString,
+                    response_serializer=query__pb2.GetOpenOrdersResponse.SerializeToString,
+            ),
+            'GetOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetOrder,
+                    request_deserializer=query__pb2.GetOrderRequest.FromString,
+                    response_serializer=query__pb2.GetOrderResponse.SerializeToString,
+            ),
+            'GetHistoryOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetHistoryOrders,
+                    request_deserializer=query__pb2.GetHistoryOrdersRequest.FromString,
+                    response_serializer=query__pb2.GetHistoryOrdersResponse.SerializeToString,
+            ),
+            'GetHistoryOrdersByTickets': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetHistoryOrdersByTickets,
+                    request_deserializer=query__pb2.GetHistoryOrdersByTicketsRequest.FromString,
+                    response_serializer=query__pb2.GetHistoryOrdersByTicketsResponse.SerializeToString,
+            ),
+            'GetDeals': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDeals,
+                    request_deserializer=query__pb2.GetDealsRequest.FromString,
+                    response_serializer=query__pb2.GetDealsResponse.SerializeToString,
             ),
             'GetAllSymbols': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAllSymbols,
@@ -926,165 +1045,40 @@ def add_MT5ManagerServicer_to_server(servicer, server):
                     request_deserializer=query__pb2.GetSymbolRequest.FromString,
                     response_serializer=query__pb2.GetSymbolResponse.SerializeToString,
             ),
-            'CreateOrUpdateSymbol': grpc.unary_unary_rpc_method_handler(
-                    servicer.CreateOrUpdateSymbol,
-                    request_deserializer=admin__pb2.CreateOrUpdateSymbolRequest.FromString,
-                    response_serializer=admin__pb2.CreateOrUpdateSymbolResponse.SerializeToString,
+            'GetAllGroups': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetAllGroups,
+                    request_deserializer=query__pb2.GetAllGroupsRequest.FromString,
+                    response_serializer=query__pb2.GetAllGroupsResponse.SerializeToString,
             ),
-            'DeleteSymbol': grpc.unary_unary_rpc_method_handler(
-                    servicer.DeleteSymbol,
-                    request_deserializer=admin__pb2.DeleteSymbolRequest.FromString,
-                    response_serializer=admin__pb2.DeleteSymbolResponse.SerializeToString,
+            'GetDealerRequests': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDealerRequests,
+                    request_deserializer=query__pb2.GetDealerRequestsRequest.FromString,
+                    response_serializer=query__pb2.GetDealerRequestsResponse.SerializeToString,
             ),
-            'SendOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.SendOrder,
-                    request_deserializer=trade__pb2.SendOrderRequest.FromString,
-                    response_serializer=trade__pb2.SendOrderResponse.SerializeToString,
+            'GetDealerRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDealerRequest,
+                    request_deserializer=query__pb2.GetDealerRequestRequest.FromString,
+                    response_serializer=query__pb2.GetDealerRequestResponse.SerializeToString,
             ),
-            'UpdateOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.UpdateOrder,
-                    request_deserializer=trade__pb2.UpdateOrderRequest.FromString,
-                    response_serializer=trade__pb2.UpdateOrderResponse.SerializeToString,
-            ),
-            'DeleteOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.DeleteOrder,
-                    request_deserializer=trade__pb2.DeleteOrderRequest.FromString,
-                    response_serializer=trade__pb2.DeleteOrderResponse.SerializeToString,
-            ),
-            'ClosePosition': grpc.unary_unary_rpc_method_handler(
-                    servicer.ClosePosition,
-                    request_deserializer=trade__pb2.ClosePositionRequest.FromString,
-                    response_serializer=trade__pb2.ClosePositionResponse.SerializeToString,
-            ),
-            'Deposit': grpc.unary_unary_rpc_method_handler(
-                    servicer.Deposit,
-                    request_deserializer=trade__pb2.DepositRequest.FromString,
-                    response_serializer=trade__pb2.DepositResponse.SerializeToString,
-            ),
-            'Withdraw': grpc.unary_unary_rpc_method_handler(
-                    servicer.Withdraw,
-                    request_deserializer=trade__pb2.WithdrawRequest.FromString,
-                    response_serializer=trade__pb2.WithdrawResponse.SerializeToString,
-            ),
-            'CreditDeposit': grpc.unary_unary_rpc_method_handler(
-                    servicer.CreditDeposit,
-                    request_deserializer=trade__pb2.CreditDepositRequest.FromString,
-                    response_serializer=trade__pb2.CreditDepositResponse.SerializeToString,
-            ),
-            'CreditWithdraw': grpc.unary_unary_rpc_method_handler(
-                    servicer.CreditWithdraw,
-                    request_deserializer=trade__pb2.CreditWithdrawRequest.FromString,
-                    response_serializer=trade__pb2.CreditWithdrawResponse.SerializeToString,
-            ),
-            'RequestFirst': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestFirst,
-                    request_deserializer=trade__pb2.RequestFirstRequest.FromString,
-                    response_serializer=trade__pb2.RequestFirstResponse.SerializeToString,
-            ),
-            'RequestLock': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestLock,
-                    request_deserializer=trade__pb2.RequestLockRequest.FromString,
-                    response_serializer=trade__pb2.RequestLockResponse.SerializeToString,
-            ),
-            'RequestConfirm': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestConfirm,
-                    request_deserializer=trade__pb2.RequestConfirmRequest.FromString,
-                    response_serializer=trade__pb2.RequestConfirmResponse.SerializeToString,
-            ),
-            'RequestSend': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestSend,
-                    request_deserializer=trade__pb2.RequestSendRequest.FromString,
-                    response_serializer=trade__pb2.RequestSendResponse.SerializeToString,
-            ),
-            'BatchClosePositions': grpc.unary_unary_rpc_method_handler(
-                    servicer.BatchClosePositions,
-                    request_deserializer=async__trade__pb2.BatchClosePositionsRequest.FromString,
-                    response_serializer=async__trade__pb2.BatchClosePositionsResponse.SerializeToString,
-            ),
-            'BatchSendOrders': grpc.unary_unary_rpc_method_handler(
-                    servicer.BatchSendOrders,
-                    request_deserializer=async__trade__pb2.BatchSendOrdersRequest.FromString,
-                    response_serializer=async__trade__pb2.BatchSendOrdersResponse.SerializeToString,
-            ),
-            'BatchDeleteOrders': grpc.unary_unary_rpc_method_handler(
-                    servicer.BatchDeleteOrders,
-                    request_deserializer=async__trade__pb2.BatchDeleteOrdersRequest.FromString,
-                    response_serializer=async__trade__pb2.BatchDeleteOrdersResponse.SerializeToString,
-            ),
-            'CopyTrade': grpc.unary_unary_rpc_method_handler(
-                    servicer.CopyTrade,
-                    request_deserializer=async__trade__pb2.CopyTradeRequest.FromString,
-                    response_serializer=async__trade__pb2.CopyTradeResponse.SerializeToString,
-            ),
-            'CopyClose': grpc.unary_unary_rpc_method_handler(
-                    servicer.CopyClose,
-                    request_deserializer=async__trade__pb2.CopyCloseRequest.FromString,
-                    response_serializer=async__trade__pb2.CopyTradeResponse.SerializeToString,
-            ),
-            'GetAccount': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAccount,
-                    request_deserializer=query__pb2.GetAccountRequest.FromString,
-                    response_serializer=query__pb2.GetAccountResponse.SerializeToString,
-            ),
-            'GetAllAccounts': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllAccounts,
-                    request_deserializer=query__pb2.GetAllAccountsRequest.FromString,
-                    response_serializer=query__pb2.GetAllAccountsResponse.SerializeToString,
-            ),
-            'GetAllOrders': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllOrders,
-                    request_deserializer=query__pb2.GetAllOrdersRequest.FromString,
-                    response_serializer=query__pb2.GetAllOrdersResponse.SerializeToString,
-            ),
-            'GetOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetOrder,
-                    request_deserializer=query__pb2.GetOrderRequest.FromString,
-                    response_serializer=query__pb2.GetOrderResponse.SerializeToString,
-            ),
-            'GetPositions': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetPositions,
-                    request_deserializer=query__pb2.GetPositionsRequest.FromString,
-                    response_serializer=query__pb2.GetPositionsResponse.SerializeToString,
-            ),
-            'GetDeals': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetDeals,
-                    request_deserializer=query__pb2.GetDealsRequest.FromString,
-                    response_serializer=query__pb2.GetDealsResponse.SerializeToString,
-            ),
-            'GetHistoryOrdersByTickets': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetHistoryOrdersByTickets,
-                    request_deserializer=query__pb2.GetHistoryOrdersByTicketsRequest.FromString,
-                    response_serializer=query__pb2.GetHistoryOrdersByTicketsResponse.SerializeToString,
-            ),
-            'GetAllRequests': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllRequests,
-                    request_deserializer=query__pb2.GetAllRequestsRequest.FromString,
-                    response_serializer=query__pb2.GetAllRequestsResponse.SerializeToString,
-            ),
-            'GetRequest': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetRequest,
-                    request_deserializer=query__pb2.GetRequestRequest.FromString,
-                    response_serializer=query__pb2.GetRequestResponse.SerializeToString,
-            ),
-            'TotalRequest': grpc.unary_unary_rpc_method_handler(
-                    servicer.TotalRequest,
-                    request_deserializer=query__pb2.TotalRequestRequest.FromString,
-                    response_serializer=query__pb2.TotalRequestResponse.SerializeToString,
+            'GetDealerRequestsTotal': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDealerRequestsTotal,
+                    request_deserializer=query__pb2.GetDealerRequestsTotalRequest.FromString,
+                    response_serializer=query__pb2.GetDealerRequestsTotalResponse.SerializeToString,
             ),
             'GetTicks': grpc.unary_unary_rpc_method_handler(
                     servicer.GetTicks,
                     request_deserializer=quotes__pb2.GetTicksRequest.FromString,
                     response_serializer=quotes__pb2.GetTicksResponse.SerializeToString,
             ),
-            'GetKlines': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetKlines,
-                    request_deserializer=quotes__pb2.GetKlinesRequest.FromString,
-                    response_serializer=quotes__pb2.GetKlinesResponse.SerializeToString,
+            'GetChartBars': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetChartBars,
+                    request_deserializer=quotes__pb2.GetChartBarsRequest.FromString,
+                    response_serializer=quotes__pb2.GetChartBarsResponse.SerializeToString,
             ),
-            'GetHistoryKlines': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetHistoryKlines,
-                    request_deserializer=quotes__pb2.GetHistoryKlinesRequest.FromString,
-                    response_serializer=quotes__pb2.GetHistoryKlinesResponse.SerializeToString,
+            'GetHistoryBars': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetHistoryBars,
+                    request_deserializer=quotes__pb2.GetHistoryBarsRequest.FromString,
+                    response_serializer=quotes__pb2.GetHistoryBarsResponse.SerializeToString,
             ),
             'GetLatestQuote': grpc.unary_unary_rpc_method_handler(
                     servicer.GetLatestQuote,
@@ -1126,10 +1120,10 @@ def add_MT5ManagerServicer_to_server(servicer, server):
                     request_deserializer=notification__pb2.SubscribeMarginCallNotificationsRequest.FromString,
                     response_serializer=notification__pb2.MarginCallNotification.SerializeToString,
             ),
-            'SubscribeConfigNotifications': grpc.unary_stream_rpc_method_handler(
-                    servicer.SubscribeConfigNotifications,
-                    request_deserializer=notification__pb2.SubscribeConfigNotificationsRequest.FromString,
-                    response_serializer=notification__pb2.ConfigNotification.SerializeToString,
+            'SubscribeUserNotifications': grpc.unary_stream_rpc_method_handler(
+                    servicer.SubscribeUserNotifications,
+                    request_deserializer=notification__pb2.SubscribeUserNotificationsRequest.FromString,
+                    response_serializer=notification__pb2.UserNotification.SerializeToString,
             ),
             'SubscribeQuotes': grpc.unary_stream_rpc_method_handler(
                     servicer.SubscribeQuotes,
@@ -1206,10 +1200,10 @@ def add_MT5ManagerServicer_to_server(servicer, server):
                     request_deserializer=config__pb2.UpdateRouteRequest.FromString,
                     response_serializer=config__pb2.UpdateRouteResponse.SerializeToString,
             ),
-            'GetDataSources': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetDataSources,
-                    request_deserializer=config__pb2.GetDataSourcesRequest.FromString,
-                    response_serializer=config__pb2.GetDataSourcesResponse.SerializeToString,
+            'GetFeeders': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetFeeders,
+                    request_deserializer=config__pb2.GetFeedersRequest.FromString,
+                    response_serializer=config__pb2.GetFeedersResponse.SerializeToString,
             ),
             'GetAccountSummary': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAccountSummary,
@@ -1231,16 +1225,6 @@ def add_MT5ManagerServicer_to_server(servicer, server):
                     request_deserializer=reports__pb2.GenerateReportRequest.FromString,
                     response_serializer=reports__pb2.GenerateReportResponse.SerializeToString,
             ),
-            'GetSpreadConfig': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetSpreadConfig,
-                    request_deserializer=reports__pb2.GetSpreadConfigRequest.FromString,
-                    response_serializer=reports__pb2.GetSpreadConfigResponse.SerializeToString,
-            ),
-            'UpdateSpread': grpc.unary_unary_rpc_method_handler(
-                    servicer.UpdateSpread,
-                    request_deserializer=reports__pb2.UpdateSpreadRequest.FromString,
-                    response_serializer=reports__pb2.UpdateSpreadResponse.SerializeToString,
-            ),
             'GetJournalLogs': grpc.unary_unary_rpc_method_handler(
                     servicer.GetJournalLogs,
                     request_deserializer=reports__pb2.GetJournalLogsRequest.FromString,
@@ -1260,19 +1244,7 @@ def add_MT5ManagerServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class MT5Manager(object):
-    """Combined service (for backward compatibility)
-    Individual services are defined in their respective proto files:
-    - AdminService (admin.proto)
-    - TradeService (trade.proto)
-    - AsyncTradeService (async_trade.proto)
-    - QueryService (query.proto)
-    - QuotesService (quotes.proto)
-    - NotificationService (notification.proto)
-    - MonitoringService (monitoring.proto)
-    - ConfigService (config.proto)
-    - ReportsService (reports.proto)
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def AddUser(request,
@@ -1329,6 +1301,573 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
+    def UpsertSymbol(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/UpsertSymbol',
+            admin__pb2.UpsertSymbolRequest.SerializeToString,
+            admin__pb2.UpsertSymbolResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteSymbol(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/DeleteSymbol',
+            admin__pb2.DeleteSymbolRequest.SerializeToString,
+            admin__pb2.DeleteSymbolResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSpreadConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetSpreadConfig',
+            admin__pb2.GetSpreadConfigRequest.SerializeToString,
+            admin__pb2.GetSpreadConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UpdateSpread(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/UpdateSpread',
+            admin__pb2.UpdateSpreadRequest.SerializeToString,
+            admin__pb2.UpdateSpreadResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SendOrder(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/SendOrder',
+            trade__pb2.SendOrderRequest.SerializeToString,
+            trade__pb2.SendOrderResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ModifyOrder(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/ModifyOrder',
+            trade__pb2.ModifyOrderRequest.SerializeToString,
+            trade__pb2.ModifyOrderResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ModifyPosition(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/ModifyPosition',
+            trade__pb2.ModifyPositionRequest.SerializeToString,
+            trade__pb2.ModifyPositionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CancelOrder(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/CancelOrder',
+            trade__pb2.CancelOrderRequest.SerializeToString,
+            trade__pb2.CancelOrderResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ClosePosition(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/ClosePosition',
+            trade__pb2.ClosePositionRequest.SerializeToString,
+            trade__pb2.ClosePositionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DealerGetRequest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/DealerGetRequest',
+            trade__pb2.DealerGetRequestRequest.SerializeToString,
+            trade__pb2.DealerGetRequestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DealerLockRequest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/DealerLockRequest',
+            trade__pb2.DealerLockRequestRequest.SerializeToString,
+            trade__pb2.DealerLockRequestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DealerAnswerRequest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/DealerAnswerRequest',
+            trade__pb2.DealerAnswerRequestRequest.SerializeToString,
+            trade__pb2.DealerAnswerRequestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Deposit(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/Deposit',
+            balance__pb2.DepositRequest.SerializeToString,
+            balance__pb2.BalanceOperationResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Withdraw(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/Withdraw',
+            balance__pb2.WithdrawRequest.SerializeToString,
+            balance__pb2.BalanceOperationResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreditDeposit(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/CreditDeposit',
+            balance__pb2.CreditDepositRequest.SerializeToString,
+            balance__pb2.BalanceOperationResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreditWithdraw(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/CreditWithdraw',
+            balance__pb2.CreditWithdrawRequest.SerializeToString,
+            balance__pb2.BalanceOperationResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BatchSendOrders(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/BatchSendOrders',
+            batch__trade__pb2.BatchSendOrdersRequest.SerializeToString,
+            batch__trade__pb2.BatchSendOrdersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BatchCancelOrders(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/BatchCancelOrders',
+            batch__trade__pb2.BatchCancelOrdersRequest.SerializeToString,
+            batch__trade__pb2.BatchCancelOrdersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BatchClosePositions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/BatchClosePositions',
+            batch__trade__pb2.BatchClosePositionsRequest.SerializeToString,
+            batch__trade__pb2.BatchClosePositionsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CopyTrade(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/CopyTrade',
+            batch__trade__pb2.CopyTradeRequest.SerializeToString,
+            batch__trade__pb2.CopyTradeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CopyClose(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/CopyClose',
+            batch__trade__pb2.CopyCloseRequest.SerializeToString,
+            batch__trade__pb2.CopyTradeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
     def GetUser(request,
             target,
             options=(),
@@ -1343,8 +1882,8 @@ class MT5Manager(object):
             request,
             target,
             '/mt5.MT5Manager/GetUser',
-            admin__pb2.GetUserRequest.SerializeToString,
-            admin__pb2.GetUserResponse.FromString,
+            query__pb2.GetUserRequest.SerializeToString,
+            query__pb2.GetUserResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1356,7 +1895,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def GetUsersFromGroup(request,
+    def GetUsersByGroup(request,
             target,
             options=(),
             channel_credentials=None,
@@ -1369,9 +1908,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/GetUsersFromGroup',
-            admin__pb2.GetUsersFromGroupRequest.SerializeToString,
-            admin__pb2.GetUsersFromGroupResponse.FromString,
+            '/mt5.MT5Manager/GetUsersByGroup',
+            query__pb2.GetUsersByGroupRequest.SerializeToString,
+            query__pb2.GetUsersByGroupResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1397,8 +1936,8 @@ class MT5Manager(object):
             request,
             target,
             '/mt5.MT5Manager/GetUsersTotal',
-            admin__pb2.GetUsersTotalRequest.SerializeToString,
-            admin__pb2.GetUsersTotalResponse.FromString,
+            query__pb2.GetUsersTotalRequest.SerializeToString,
+            query__pb2.GetUsersTotalResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1410,7 +1949,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def GetAllGroups(request,
+    def GetAccount(request,
             target,
             options=(),
             channel_credentials=None,
@@ -1423,9 +1962,198 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/GetAllGroups',
-            admin__pb2.GetAllGroupsRequest.SerializeToString,
-            admin__pb2.GetAllGroupsResponse.FromString,
+            '/mt5.MT5Manager/GetAccount',
+            query__pb2.GetAccountRequest.SerializeToString,
+            query__pb2.GetAccountResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetAccounts(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetAccounts',
+            query__pb2.GetAccountsRequest.SerializeToString,
+            query__pb2.GetAccountsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetPositions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetPositions',
+            query__pb2.GetPositionsRequest.SerializeToString,
+            query__pb2.GetPositionsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetOpenOrders(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetOpenOrders',
+            query__pb2.GetOpenOrdersRequest.SerializeToString,
+            query__pb2.GetOpenOrdersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetOrder(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetOrder',
+            query__pb2.GetOrderRequest.SerializeToString,
+            query__pb2.GetOrderResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetHistoryOrders(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetHistoryOrders',
+            query__pb2.GetHistoryOrdersRequest.SerializeToString,
+            query__pb2.GetHistoryOrdersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetHistoryOrdersByTickets(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetHistoryOrdersByTickets',
+            query__pb2.GetHistoryOrdersByTicketsRequest.SerializeToString,
+            query__pb2.GetHistoryOrdersByTicketsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetDeals(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.MT5Manager/GetDeals',
+            query__pb2.GetDealsRequest.SerializeToString,
+            query__pb2.GetDealsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1491,7 +2219,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def CreateOrUpdateSymbol(request,
+    def GetAllGroups(request,
             target,
             options=(),
             channel_credentials=None,
@@ -1504,9 +2232,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/CreateOrUpdateSymbol',
-            admin__pb2.CreateOrUpdateSymbolRequest.SerializeToString,
-            admin__pb2.CreateOrUpdateSymbolResponse.FromString,
+            '/mt5.MT5Manager/GetAllGroups',
+            query__pb2.GetAllGroupsRequest.SerializeToString,
+            query__pb2.GetAllGroupsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1518,7 +2246,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def DeleteSymbol(request,
+    def GetDealerRequests(request,
             target,
             options=(),
             channel_credentials=None,
@@ -1531,9 +2259,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/DeleteSymbol',
-            admin__pb2.DeleteSymbolRequest.SerializeToString,
-            admin__pb2.DeleteSymbolResponse.FromString,
+            '/mt5.MT5Manager/GetDealerRequests',
+            query__pb2.GetDealerRequestsRequest.SerializeToString,
+            query__pb2.GetDealerRequestsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1545,7 +2273,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def SendOrder(request,
+    def GetDealerRequest(request,
             target,
             options=(),
             channel_credentials=None,
@@ -1558,9 +2286,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/SendOrder',
-            trade__pb2.SendOrderRequest.SerializeToString,
-            trade__pb2.SendOrderResponse.FromString,
+            '/mt5.MT5Manager/GetDealerRequest',
+            query__pb2.GetDealerRequestRequest.SerializeToString,
+            query__pb2.GetDealerRequestResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1572,7 +2300,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def UpdateOrder(request,
+    def GetDealerRequestsTotal(request,
             target,
             options=(),
             channel_credentials=None,
@@ -1585,684 +2313,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/UpdateOrder',
-            trade__pb2.UpdateOrderRequest.SerializeToString,
-            trade__pb2.UpdateOrderResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def DeleteOrder(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/DeleteOrder',
-            trade__pb2.DeleteOrderRequest.SerializeToString,
-            trade__pb2.DeleteOrderResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def ClosePosition(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/ClosePosition',
-            trade__pb2.ClosePositionRequest.SerializeToString,
-            trade__pb2.ClosePositionResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def Deposit(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/Deposit',
-            trade__pb2.DepositRequest.SerializeToString,
-            trade__pb2.DepositResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def Withdraw(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/Withdraw',
-            trade__pb2.WithdrawRequest.SerializeToString,
-            trade__pb2.WithdrawResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def CreditDeposit(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/CreditDeposit',
-            trade__pb2.CreditDepositRequest.SerializeToString,
-            trade__pb2.CreditDepositResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def CreditWithdraw(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/CreditWithdraw',
-            trade__pb2.CreditWithdrawRequest.SerializeToString,
-            trade__pb2.CreditWithdrawResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestFirst(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/RequestFirst',
-            trade__pb2.RequestFirstRequest.SerializeToString,
-            trade__pb2.RequestFirstResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestLock(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/RequestLock',
-            trade__pb2.RequestLockRequest.SerializeToString,
-            trade__pb2.RequestLockResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestConfirm(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/RequestConfirm',
-            trade__pb2.RequestConfirmRequest.SerializeToString,
-            trade__pb2.RequestConfirmResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestSend(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/RequestSend',
-            trade__pb2.RequestSendRequest.SerializeToString,
-            trade__pb2.RequestSendResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def BatchClosePositions(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/BatchClosePositions',
-            async__trade__pb2.BatchClosePositionsRequest.SerializeToString,
-            async__trade__pb2.BatchClosePositionsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def BatchSendOrders(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/BatchSendOrders',
-            async__trade__pb2.BatchSendOrdersRequest.SerializeToString,
-            async__trade__pb2.BatchSendOrdersResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def BatchDeleteOrders(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/BatchDeleteOrders',
-            async__trade__pb2.BatchDeleteOrdersRequest.SerializeToString,
-            async__trade__pb2.BatchDeleteOrdersResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def CopyTrade(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/CopyTrade',
-            async__trade__pb2.CopyTradeRequest.SerializeToString,
-            async__trade__pb2.CopyTradeResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def CopyClose(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/CopyClose',
-            async__trade__pb2.CopyCloseRequest.SerializeToString,
-            async__trade__pb2.CopyTradeResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetAccount(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetAccount',
-            query__pb2.GetAccountRequest.SerializeToString,
-            query__pb2.GetAccountResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetAllAccounts(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetAllAccounts',
-            query__pb2.GetAllAccountsRequest.SerializeToString,
-            query__pb2.GetAllAccountsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetAllOrders(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetAllOrders',
-            query__pb2.GetAllOrdersRequest.SerializeToString,
-            query__pb2.GetAllOrdersResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetOrder(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetOrder',
-            query__pb2.GetOrderRequest.SerializeToString,
-            query__pb2.GetOrderResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetPositions(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetPositions',
-            query__pb2.GetPositionsRequest.SerializeToString,
-            query__pb2.GetPositionsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetDeals(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetDeals',
-            query__pb2.GetDealsRequest.SerializeToString,
-            query__pb2.GetDealsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetHistoryOrdersByTickets(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetHistoryOrdersByTickets',
-            query__pb2.GetHistoryOrdersByTicketsRequest.SerializeToString,
-            query__pb2.GetHistoryOrdersByTicketsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetAllRequests(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetAllRequests',
-            query__pb2.GetAllRequestsRequest.SerializeToString,
-            query__pb2.GetAllRequestsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetRequest(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetRequest',
-            query__pb2.GetRequestRequest.SerializeToString,
-            query__pb2.GetRequestResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def TotalRequest(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/TotalRequest',
-            query__pb2.TotalRequestRequest.SerializeToString,
-            query__pb2.TotalRequestResponse.FromString,
+            '/mt5.MT5Manager/GetDealerRequestsTotal',
+            query__pb2.GetDealerRequestsTotalRequest.SerializeToString,
+            query__pb2.GetDealerRequestsTotalResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -2301,7 +2354,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def GetKlines(request,
+    def GetChartBars(request,
             target,
             options=(),
             channel_credentials=None,
@@ -2314,9 +2367,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/GetKlines',
-            quotes__pb2.GetKlinesRequest.SerializeToString,
-            quotes__pb2.GetKlinesResponse.FromString,
+            '/mt5.MT5Manager/GetChartBars',
+            quotes__pb2.GetChartBarsRequest.SerializeToString,
+            quotes__pb2.GetChartBarsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -2328,7 +2381,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def GetHistoryKlines(request,
+    def GetHistoryBars(request,
             target,
             options=(),
             channel_credentials=None,
@@ -2341,9 +2394,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/GetHistoryKlines',
-            quotes__pb2.GetHistoryKlinesRequest.SerializeToString,
-            quotes__pb2.GetHistoryKlinesResponse.FromString,
+            '/mt5.MT5Manager/GetHistoryBars',
+            quotes__pb2.GetHistoryBarsRequest.SerializeToString,
+            quotes__pb2.GetHistoryBarsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -2571,7 +2624,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def SubscribeConfigNotifications(request,
+    def SubscribeUserNotifications(request,
             target,
             options=(),
             channel_credentials=None,
@@ -2584,9 +2637,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/mt5.MT5Manager/SubscribeConfigNotifications',
-            notification__pb2.SubscribeConfigNotificationsRequest.SerializeToString,
-            notification__pb2.ConfigNotification.FromString,
+            '/mt5.MT5Manager/SubscribeUserNotifications',
+            notification__pb2.SubscribeUserNotificationsRequest.SerializeToString,
+            notification__pb2.UserNotification.FromString,
             options,
             channel_credentials,
             insecure,
@@ -3003,7 +3056,7 @@ class MT5Manager(object):
             _registered_method=True)
 
     @staticmethod
-    def GetDataSources(request,
+    def GetFeeders(request,
             target,
             options=(),
             channel_credentials=None,
@@ -3016,9 +3069,9 @@ class MT5Manager(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.MT5Manager/GetDataSources',
-            config__pb2.GetDataSourcesRequest.SerializeToString,
-            config__pb2.GetDataSourcesResponse.FromString,
+            '/mt5.MT5Manager/GetFeeders',
+            config__pb2.GetFeedersRequest.SerializeToString,
+            config__pb2.GetFeedersResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -3127,60 +3180,6 @@ class MT5Manager(object):
             '/mt5.MT5Manager/GenerateReport',
             reports__pb2.GenerateReportRequest.SerializeToString,
             reports__pb2.GenerateReportResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetSpreadConfig(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/GetSpreadConfig',
-            reports__pb2.GetSpreadConfigRequest.SerializeToString,
-            reports__pb2.GetSpreadConfigResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def UpdateSpread(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.MT5Manager/UpdateSpread',
-            reports__pb2.UpdateSpreadRequest.SerializeToString,
-            reports__pb2.UpdateSpreadResponse.FromString,
             options,
             channel_credentials,
             insecure,

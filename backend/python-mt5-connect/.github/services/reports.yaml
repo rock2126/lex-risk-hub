@@ -18,24 +18,6 @@ httpRoute:
         type: PathPrefix
         value: /api/v1/reports
 
-grpcRoute:
-  enabled: true
-  methods:
-  - GetAccountSummary
-  - GetCurrencySummary
-  - GetDailyReport
-  - GenerateReport
-  - GetJournalLogs
-  - GetMarketSummary
-
-httpRoute:
-  enabled: true
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /api/v1/reports
-
 environments:
 - name: MT5_SERVICE_MODE
   value: "reports"

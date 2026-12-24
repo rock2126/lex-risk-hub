@@ -32,7 +32,7 @@ from grpc_health.v1.health import HealthServicer
 from connection_pool import create_pool_from_env, start_metrics_server
 from services import (
     TradeService, BalanceService, QueryService, AdminService,
-    AsyncTradeService, NotificationService, QuotesService,
+    BatchTradeService, NotificationService, QuotesService,
     MonitoringService, ConfigService, ReportsService
 )
 from cache import RedisCache
@@ -66,6 +66,7 @@ _services = []
 admin_service = None
 _grpc_server = None
 _http_server = None
+_trade_bridge = None
 _manager_pool = None
 _reconciler = None
 _redis_cache = None
@@ -81,6 +82,12 @@ def _shutdown_handler(signum, frame):
     if _notifier:
         _notifier.service_stop(f"Signal {signum}")
     
+    if _trade_bridge:
+        try:
+            _trade_bridge.shutdown()
+        except Exception as e:
+            logger.warning("Failed to stop trade bridge: %s", e)
+
     if _grpc_server:
         stopped = _grpc_server.stop(grace=10)
     if _http_server:
@@ -124,7 +131,7 @@ def _shutdown_handler(signum, frame):
 
 
 def serve():
-    global _reconciler, _grpc_server, _http_server, _services, _manager_pool, _redis_cache, _pumping_manager, _telemetry, _notifier, _mq_manager, admin_service
+    global _reconciler, _grpc_server, _http_server, _trade_bridge, _services, _manager_pool, _redis_cache, _pumping_manager, _telemetry, _notifier, _mq_manager, admin_service
     
     
     configure_trace_logging()
@@ -155,9 +162,8 @@ def serve():
     )
 
     if os.getenv("MT5_JOURNAL_URL"):
-        from execution_journal import configured_journal
-        from reconciliation import Reconciler
-        _reconciler = Reconciler(_manager_pool,configured_journal())
+        from execution_journal import Reconciler, configured_journal
+        _reconciler = Reconciler(_manager_pool, configured_journal())
         _reconciler.thread.start()
 
     if pumping_enabled:
@@ -251,12 +257,17 @@ def serve():
     logger.info("Using pump_mode: %s (0x%x)", pump_mode_str, pump_mode)
     
     
-    async_trade_service = None
+    batch_trade_service = None
     notification_service = None
     quotes_service = None
     
     if SERVICE_MODE in ("all", "trade"):
-        trade_service = TradeService(_manager_pool, cache=_redis_cache, lanes=int(os.getenv("MT5_TRADE_LANES","0")))
+        trade_service = TradeService(
+            _manager_pool,
+            cache=_redis_cache,
+            lanes=int(os.getenv("MT5_TRADE_LANES", "0")),
+            pumping=_pumping_manager,
+        )
         _services.append(trade_service)
         logger.info("  - TradeService created (%d methods, cache=%s)", 
                     len(TradeService.METHODS),
@@ -294,10 +305,10 @@ def serve():
                     len(AdminService.METHODS), "enabled" if _redis_cache and _redis_cache.enabled else "disabled")
         
     
-    if SERVICE_MODE in ("all", "async"):
-        async_trade_service = AsyncTradeService(_manager_pool, cache=_redis_cache)
-        _services.append(async_trade_service)
-        logger.info("  - AsyncTradeService created (%d methods)", len(AsyncTradeService.METHODS))
+    if SERVICE_MODE in ("all", "batch_trade"):
+        batch_trade_service = BatchTradeService(_manager_pool, cache=_redis_cache)
+        _services.append(batch_trade_service)
+        logger.info("  - BatchTradeService created (%d methods)", len(BatchTradeService.METHODS))
     
     if SERVICE_MODE in ("all", "notification"):
         notification_service = NotificationService(
@@ -329,7 +340,7 @@ def serve():
             pumping_manager=_pumping_manager,
             notification_service=notification_service if SERVICE_MODE == "all" else None,
             quotes_service=quotes_service if SERVICE_MODE == "all" else None,
-            async_trade_service=async_trade_service if SERVICE_MODE == "all" else None,
+            batch_trade_service=batch_trade_service if SERVICE_MODE == "all" else None,
         )
         _services.append(monitoring_service)
         logger.info("  - MonitoringService created (%d methods)", len(MonitoringService.METHODS))
@@ -420,6 +431,15 @@ def serve():
             )
         except Exception as e:
             logger.error("Failed to start HTTP server: %s", e)
+
+    trade_svc = next((s for s in _services if isinstance(s, TradeService)), None)
+    if trade_svc is not None and trade_svc.dispatcher is not None:
+        try:
+            from trade_bridge import start_trade_bridge
+
+            _trade_bridge = start_trade_bridge(trade_svc.dispatcher)
+        except Exception as e:
+            logger.error("Failed to start TradeBridgeServer: %s", e)
     
     try:
         _grpc_server.wait_for_termination()

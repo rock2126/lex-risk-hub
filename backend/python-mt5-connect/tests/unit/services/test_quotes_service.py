@@ -35,8 +35,8 @@ class TestQuotesServiceInit:
                 service = QuotesService(mock_pool)
                 
                 assert len(service.METHODS) == 7
-                assert "GetKlines" in service.METHODS
-                assert "GetHistoryKlines" in service.METHODS
+                assert "GetChartBars" in service.METHODS
+                assert "GetHistoryBars" in service.METHODS
                 assert "GetTicks" in service.METHODS
                 assert "GetLatestQuote" in service.METHODS
                 assert "GetLatestQuotes" in service.METHODS
@@ -59,8 +59,8 @@ class TestGetTicks:
                     
                     class SimpleRequest:
                         symbol = ""
-                        from_timestamp = 0
-                        to_timestamp = 0
+                        from_time = 0
+                        to_time = 0
                         limit = 10
                         raw = False
                         
@@ -85,8 +85,8 @@ class TestGetTicks:
                     
                     class SimpleRequest:
                         symbol = "EURUSD"
-                        from_timestamp = 0
-                        to_timestamp = 0
+                        from_time = 0
+                        to_time = 0
                         limit = 10
                         raw = False
                         
@@ -112,8 +112,8 @@ class TestGetTicks:
                     
                     class SimpleRequest:
                         symbol = "XAUUSD"
-                        from_timestamp = 0
-                        to_timestamp = 0
+                        from_time = 0
+                        to_time = 0
                         limit = 10
                         raw = False
                         
@@ -124,9 +124,9 @@ class TestGetTicks:
                     assert response.result is None or len(response.result.data) == 0
 
 
-class TestGetKlines:
+class TestGetChartBars:
     
-    def test_get_klines_invalid_symbol(self):
+    def test_get_chart_bars_invalid_symbol(self):
         with patch('services.quotes_service.MT5ConnectionPool'):
             with patch('services.quotes_service.PUMPING_AVAILABLE', False):
                 with patch('services.quotes_service.get_current_timestamp', return_value=1704067200):
@@ -139,21 +139,21 @@ class TestGetKlines:
                     
                     class SimpleRequest:
                         symbol = ""
-                        interval = "1m"
-                        from_timestamp = 0
-                        to_timestamp = 0
+                        timeframe = "M1"
+                        from_time = 0
+                        to_time = 0
                         limit = 100
                         
                     request = SimpleRequest()
-                    response = service.GetKlines(request, Mock())
+                    response = service.GetChartBars(request, Mock())
                     
                     assert response.ret_code == ERROR_INVALID_PARAM
 
-    def test_get_klines_invalid_interval(self):
+    def test_get_chart_bars_invalid_timeframe(self):
         with patch('services.quotes_service.MT5ConnectionPool'):
             with patch('services.quotes_service.PUMPING_AVAILABLE', False):
                 with patch('services.quotes_service.get_current_timestamp', return_value=1704067200):
-                    from services.quotes_service import QuotesService, SUCCESS
+                    from services.quotes_service import QuotesService, ERROR_INVALID_PARAM
                     
                     mock_pool = Mock()
                     mock_pool.stats.return_value = {}
@@ -162,18 +162,17 @@ class TestGetKlines:
                     
                     class SimpleRequest:
                         symbol = "EURUSD"
-                        interval = "invalid"
-                        from_timestamp = 0
-                        to_timestamp = 0
+                        timeframe = "invalid"
+                        from_time = 0
+                        to_time = 0
                         limit = 100
                         
                     request = SimpleRequest()
-                    response = service.GetKlines(request, Mock())
+                    response = service.GetChartBars(request, Mock())
                     
-                    assert response.ret_code == SUCCESS
-                    assert len(response.result.klines) == 0
+                    assert response.ret_code == ERROR_INVALID_PARAM
 
-    def test_get_klines_mt5_fallback_with_aggregation(self):
+    def test_get_chart_bars_mt5_fallback_with_aggregation(self):
         with patch('services.quotes_service.MT5ConnectionPool'):
             with patch('services.quotes_service.PUMPING_AVAILABLE', False):
                 with patch('services.quotes_service.get_current_timestamp', return_value=1704067200):
@@ -188,28 +187,28 @@ class TestGetKlines:
                         {'time': 1704063600, 'open': 1.08, 'high': 1.09, 'low': 1.07, 'close': 1.085,
                          'volume': 1000, 'tick_volume': 500, 'spread': 1},
                     ]
-                    service._get_history_klines_from_mt5 = Mock(return_value=fake_h1)
+                    service._get_history_bars_from_mt5 = Mock(return_value=fake_h1)
                     
                     class SimpleRequest:
                         symbol = "EURUSD"
-                        interval = "1H"
-                        from_timestamp = 0
-                        to_timestamp = 0
+                        timeframe = "H1"
+                        from_time = 0
+                        to_time = 0
                         limit = 100
                         
                     request = SimpleRequest()
-                    response = service.GetKlines(request, Mock())
+                    response = service.GetChartBars(request, Mock())
                     
                     assert response.ret_code == SUCCESS
-                    assert len(response.result.klines) == 1
-                    assert response.result.klines[0].open == 1.08
-                    assert response.result.klines[0].high == 1.09
-                    service._get_history_klines_from_mt5.assert_called_once()
-                    call_args = service._get_history_klines_from_mt5.call_args
+                    assert len(response.result.bars) == 1
+                    assert response.result.bars[0].open == 1.08
+                    assert response.result.bars[0].high == 1.09
+                    service._get_history_bars_from_mt5.assert_called_once()
+                    call_args = service._get_history_bars_from_mt5.call_args
                     assert call_args[0][3] == 3600
 
 
-class TestAggregateKlines:
+class TestAggregateBars:
     
     def test_aggregate_m1_to_h1(self):
         with patch('services.quotes_service.MT5ConnectionPool'):
@@ -234,7 +233,7 @@ class TestAggregateKlines:
                         'spread': 1,
                     })
                 
-                result = service._aggregate_klines(m1_klines, 3600)
+                result = service._aggregate_bars(m1_klines, 3600)
                 
                 assert len(result) == 1
                 assert result[0]['time'] == base_time
@@ -270,7 +269,7 @@ class TestAggregateKlines:
                         'volume': 200, 'tick_volume': 80, 'spread': 2,
                     })
                 
-                result = service._aggregate_klines(m1_klines, 86400)
+                result = service._aggregate_bars(m1_klines, 86400)
                 
                 assert len(result) == 2
                 assert result[0]['time'] == day1_start
@@ -287,7 +286,7 @@ class TestAggregateKlines:
                 mock_pool.stats.return_value = {}
                 service = QuotesService(mock_pool)
                 
-                result = service._aggregate_klines([], 3600)
+                result = service._aggregate_bars([], 3600)
                 assert result == []
 
 
@@ -306,7 +305,7 @@ class TestNegativeCache:
                 key = ("COPPER", 1704067200 // 86400, 1704153600 // 86400)
                 service._chart_empty_cache[key] = _time.time() + 300
 
-                result = service._get_history_klines_from_mt5("COPPER", 1704067200, 1704153600)
+                result = service._get_history_bars_from_mt5("COPPER", 1704067200, 1704153600)
                 
                 assert result == []
                 mock_pool.get_connection.assert_not_called()
@@ -329,7 +328,7 @@ class TestNegativeCache:
                 mock_pool.get_connection.return_value.__enter__ = Mock(return_value=mock_conn)
                 mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
                 
-                result = service._get_history_klines_from_mt5("COPPER", 1704067200, 1704153600)
+                result = service._get_history_bars_from_mt5("COPPER", 1704067200, 1704153600)
                 
                 assert result == []
                 mock_pool.get_connection.assert_called_once()
@@ -381,16 +380,16 @@ class TestGetLatestQuote:
                     assert response.ret_code != 0 or response.result is None
 
 
-class TestKlineAggregator:
+class TestChartBarAggregator:
     
     def test_add_tick_creates_new_kline(self):
-        from services.quotes_service import KlineAggregator
+        from services.quotes_service import ChartBarAggregator
         
-        aggregator = KlineAggregator(interval_seconds=60)
+        aggregator = ChartBarAggregator(interval_seconds=60)
         
         aggregator.add_tick("EURUSD", 1.08550, 100, 1704067200)
         
-        klines = aggregator.get_klines("EURUSD")
+        klines = aggregator.get_bars("EURUSD")
         assert len(klines) == 1
         assert klines[0].symbol == "EURUSD"
         assert klines[0].open == 1.08550
@@ -400,16 +399,16 @@ class TestKlineAggregator:
         assert klines[0].volume == 100
         
     def test_add_tick_updates_existing_kline(self):
-        from services.quotes_service import KlineAggregator
+        from services.quotes_service import ChartBarAggregator
         
-        aggregator = KlineAggregator(interval_seconds=60)
+        aggregator = ChartBarAggregator(interval_seconds=60)
         
         aggregator.add_tick("EURUSD", 1.08550, 100, 1704067200)
         aggregator.add_tick("EURUSD", 1.08600, 200, 1704067210)
         aggregator.add_tick("EURUSD", 1.08500, 150, 1704067220)
         aggregator.add_tick("EURUSD", 1.08580, 180, 1704067230)
         
-        klines = aggregator.get_klines("EURUSD")
+        klines = aggregator.get_bars("EURUSD")
         assert len(klines) == 1
         assert klines[0].open == 1.08550
         assert klines[0].high == 1.08600
@@ -419,14 +418,14 @@ class TestKlineAggregator:
         assert klines[0].tick_count == 4
         
     def test_add_tick_creates_new_kline_for_new_interval(self):
-        from services.quotes_service import KlineAggregator
+        from services.quotes_service import ChartBarAggregator
         
-        aggregator = KlineAggregator(interval_seconds=60)
+        aggregator = ChartBarAggregator(interval_seconds=60)
         
         aggregator.add_tick("EURUSD", 1.08550, 100, 1704067200)
         aggregator.add_tick("EURUSD", 1.08600, 200, 1704067260)
         
-        klines = aggregator.get_klines("EURUSD")
+        klines = aggregator.get_bars("EURUSD")
         assert len(klines) == 2
         assert klines[0].timestamp == 1704067200
         assert klines[1].timestamp == 1704067260
@@ -459,17 +458,17 @@ class TestKlineRangeClamp:
 
     def test_range_clamped_to_cap(self):
         import time as _time
-        from services.quotes_service import MAX_KLINE_QUERY_RANGE
+        from services.quotes_service import MAX_BAR_QUERY_RANGE
         captured = {}
         service = self._make_service(captured)
 
         to_time = int(_time.time())
         from_time = 0
-        service._get_history_klines_from_mt5("BTCUSD", from_time, to_time, 60)
+        service._get_history_bars_from_mt5("BTCUSD", from_time, to_time, 60)
 
         assert 'from_dt' in captured
         span = (captured['to_dt'] - captured['from_dt']).total_seconds()
-        assert span <= MAX_KLINE_QUERY_RANGE + 1
+        assert span <= MAX_BAR_QUERY_RANGE + 1
 
     def test_range_within_cap_untouched(self):
         import time as _time
@@ -478,7 +477,7 @@ class TestKlineRangeClamp:
 
         to_time = int(_time.time())
         from_time = to_time - 3600
-        service._get_history_klines_from_mt5("BTCUSD", from_time, to_time, 60)
+        service._get_history_bars_from_mt5("BTCUSD", from_time, to_time, 60)
 
         span = (captured['to_dt'] - captured['from_dt']).total_seconds()
         assert abs(span - 3600) < 2
@@ -487,25 +486,25 @@ class TestKlineRangeClamp:
 class TestWeeklyKline:
 
     def test_weekly_aggregator_aligns_to_monday(self):
-        from services.quotes_service import KlineAggregator, WEEK_ALIGN_OFFSET_SECONDS
+        from services.quotes_service import ChartBarAggregator, WEEK_ALIGN_OFFSET_SECONDS
 
-        aggregator = KlineAggregator(interval_seconds=604800, align_offset=WEEK_ALIGN_OFFSET_SECONDS)
+        aggregator = ChartBarAggregator(interval_seconds=604800, align_offset=WEEK_ALIGN_OFFSET_SECONDS)
         aggregator.add_tick("EURUSD", 1.08550, 100, 1704283200)
 
-        klines = aggregator.get_klines("EURUSD")
+        klines = aggregator.get_bars("EURUSD")
         assert len(klines) == 1
         assert klines[0].timestamp == 1704067200
         assert klines[0].timestamp % 604800 == WEEK_ALIGN_OFFSET_SECONDS % 604800
 
     def test_weekly_ticks_same_week_merge(self):
-        from services.quotes_service import KlineAggregator, WEEK_ALIGN_OFFSET_SECONDS
+        from services.quotes_service import ChartBarAggregator, WEEK_ALIGN_OFFSET_SECONDS
 
-        aggregator = KlineAggregator(interval_seconds=604800, align_offset=WEEK_ALIGN_OFFSET_SECONDS)
+        aggregator = ChartBarAggregator(interval_seconds=604800, align_offset=WEEK_ALIGN_OFFSET_SECONDS)
         aggregator.add_tick("EURUSD", 1.0, 1, 1704283200)
         aggregator.add_tick("EURUSD", 1.1, 1, 1704369600)
         aggregator.add_tick("EURUSD", 1.2, 1, 1704888000)
 
-        klines = aggregator.get_klines("EURUSD")
+        klines = aggregator.get_bars("EURUSD")
         assert len(klines) == 2
         assert klines[0].high == 1.1
         assert klines[1].open == 1.2
@@ -522,13 +521,13 @@ class TestWeeklyKline:
 
                 class SimpleRequest:
                     symbol = "EURUSD"
-                    interval = "W1"
-                    from_timestamp = 0
-                    to_timestamp = 0
+                    timeframe = "W1"
+                    from_time = 0
+                    to_time = 0
                     limit = 10
 
-                with patch.object(service, '_get_history_klines_from_mt5', return_value=[]):
-                    response = service.GetKlines(SimpleRequest(), Mock())
+                with patch.object(service, '_get_history_bars_from_mt5', return_value=[]):
+                    response = service.GetChartBars(SimpleRequest(), Mock())
                 assert response.ret_code != ERROR_INVALID_PARAM
 
     def test_aggregate_klines_weekly_monday_aligned(self):
@@ -545,7 +544,7 @@ class TestWeeklyKline:
                     {'time': 1704283200, 'open': 1.0, 'high': 1.2, 'low': 0.9, 'close': 1.1, 'volume': 1, 'tick_volume': 1, 'spread': 1},
                     {'time': 1704888000, 'open': 2.0, 'high': 2.2, 'low': 1.9, 'close': 2.1, 'volume': 1, 'tick_volume': 1, 'spread': 1},
                 ]
-                out = service._aggregate_klines(m1, 604800)
+                out = service._aggregate_bars(m1, 604800)
                 assert [k['time'] for k in out] == [1704067200, 1704672000]
 
 
@@ -628,10 +627,10 @@ class TestChartEmptyNegativeCache:
 
         ctx, conn = self._conn_returning(None)
         service._pool.get_connection = Mock(return_value=ctx)
-        assert service._get_history_klines_from_mt5('EURUSD', 1700000000, 1700086400, 60) == []
+        assert service._get_history_bars_from_mt5('EURUSD', 1700000000, 1700086400, 60) == []
         assert conn.api.ChartRequest.call_count == 1
 
-        service._get_history_klines_from_mt5('EURUSD', 1700086400, 1700172800, 60)
+        service._get_history_bars_from_mt5('EURUSD', 1700086400, 1700172800, 60)
         assert conn.api.ChartRequest.call_count == 2
 
     def test_same_window_hits_negative_cache(self):
@@ -639,6 +638,6 @@ class TestChartEmptyNegativeCache:
 
         ctx, conn = self._conn_returning(None)
         service._pool.get_connection = Mock(return_value=ctx)
-        assert service._get_history_klines_from_mt5('EURUSD', 1700000000, 1700086400, 60) == []
-        assert service._get_history_klines_from_mt5('EURUSD', 1700000000, 1700086400, 60) == []
+        assert service._get_history_bars_from_mt5('EURUSD', 1700000000, 1700086400, 60) == []
+        assert service._get_history_bars_from_mt5('EURUSD', 1700000000, 1700086400, 60) == []
         assert conn.api.ChartRequest.call_count == 1

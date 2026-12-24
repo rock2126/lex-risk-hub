@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import config_pb2 as config__pb2
+from pb2 import config_pb2 as config__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class ConfigServiceStub(object):
-    """==================== Config Service ====================
-    Server configuration management
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -72,18 +69,15 @@ class ConfigServiceStub(object):
                 request_serializer=config__pb2.UpdateRouteRequest.SerializeToString,
                 response_deserializer=config__pb2.UpdateRouteResponse.FromString,
                 _registered_method=True)
-        self.GetDataSources = channel.unary_unary(
-                '/mt5.ConfigService/GetDataSources',
-                request_serializer=config__pb2.GetDataSourcesRequest.SerializeToString,
-                response_deserializer=config__pb2.GetDataSourcesResponse.FromString,
+        self.GetFeeders = channel.unary_unary(
+                '/mt5.ConfigService/GetFeeders',
+                request_serializer=config__pb2.GetFeedersRequest.SerializeToString,
+                response_deserializer=config__pb2.GetFeedersResponse.FromString,
                 _registered_method=True)
 
 
 class ConfigServiceServicer(object):
-    """==================== Config Service ====================
-    Server configuration management
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def GetServerConfig(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -127,7 +121,7 @@ class ConfigServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetDataSources(self, request, context):
+    def GetFeeders(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -171,10 +165,10 @@ def add_ConfigServiceServicer_to_server(servicer, server):
                     request_deserializer=config__pb2.UpdateRouteRequest.FromString,
                     response_serializer=config__pb2.UpdateRouteResponse.SerializeToString,
             ),
-            'GetDataSources': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetDataSources,
-                    request_deserializer=config__pb2.GetDataSourcesRequest.FromString,
-                    response_serializer=config__pb2.GetDataSourcesResponse.SerializeToString,
+            'GetFeeders': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetFeeders,
+                    request_deserializer=config__pb2.GetFeedersRequest.FromString,
+                    response_serializer=config__pb2.GetFeedersResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -185,10 +179,7 @@ def add_ConfigServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class ConfigService(object):
-    """==================== Config Service ====================
-    Server configuration management
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def GetServerConfig(request,
@@ -380,7 +371,7 @@ class ConfigService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetDataSources(request,
+    def GetFeeders(request,
             target,
             options=(),
             channel_credentials=None,
@@ -393,9 +384,9 @@ class ConfigService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.ConfigService/GetDataSources',
-            config__pb2.GetDataSourcesRequest.SerializeToString,
-            config__pb2.GetDataSourcesResponse.FromString,
+            '/mt5.ConfigService/GetFeeders',
+            config__pb2.GetFeedersRequest.SerializeToString,
+            config__pb2.GetFeedersResponse.FromString,
             options,
             channel_credentials,
             insecure,

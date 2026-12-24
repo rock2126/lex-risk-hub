@@ -22,10 +22,10 @@ _runtime_version.ValidateProtobufRuntimeVersion(
 _sym_db = _symbol_database.Default()
 
 
-from . import common_pb2 as common__pb2
+from pb2 import common_pb2 as common__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0btrade.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\"\x9b\x01\n\x10SendOrderRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x0e\n\x06symbol\x18\x02 \x01(\t\x12\x0e\n\x06volume\x18\x03 \x01(\x01\x12\x0c\n\x04type\x18\x04 \x01(\t\x12\r\n\x05price\x18\x05 \x01(\x01\x12\n\n\x02sl\x18\x06 \x01(\x01\x12\n\n\x02tp\x18\x07 \x01(\x01\x12\x0f\n\x07\x63omment\x18\x08 \x01(\t\x12\x12\n\nexpiration\x18\t \x01(\t\"\xa4\x01\n\x11SendOrderResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12-\n\x06result\x18\x04 \x01(\x0b\x32\x1d.mt5.SendOrderResponse.Result\x1a+\n\x06Result\x12\x10\n\x08order_id\x18\x01 \x01(\x03\x12\x0f\n\x07\x64\x65\x61l_id\x18\x02 \x01(\x03\"C\n\x12UpdateOrderRequest\x12\x10\n\x08order_id\x18\x01 \x01(\x03\x12\x1b\n\x05order\x18\x02 \x01(\x0b\x32\x0c.mt5.MTOrder\"J\n\x13UpdateOrderResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"5\n\x12\x44\x65leteOrderRequest\x12\x10\n\x08order_id\x18\x01 \x01(\x03\x12\r\n\x05login\x18\x02 \x01(\x03\"J\n\x13\x44\x65leteOrderResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"G\n\x14\x43losePositionRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x10\n\x08position\x18\x02 \x01(\x03\x12\x0e\n\x06volume\x18\x03 \x01(\x01\"\xff\x01\n\x15\x43losePositionResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x31\n\x06result\x18\x04 \x01(\x0b\x32!.mt5.ClosePositionResponse.Result\x1a~\n\x06Result\x12\x10\n\x08order_id\x18\x01 \x01(\x03\x12\x13\n\x0b\x63lose_price\x18\x02 \x01(\x01\x12\x12\n\nclose_time\x18\x03 \x01(\x03\x12\x0e\n\x06profit\x18\x04 \x01(\x01\x12\x0f\n\x07\x64\x65\x61l_id\x18\x05 \x01(\x03\x12\x18\n\x10profit_confirmed\x18\x06 \x01(\x08\"j\n\x0e\x44\x65positRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x0e\n\x06\x61mount\x18\x02 \x01(\x01\x12\x10\n\x08\x63urrency\x18\x03 \x01(\t\x12\x0f\n\x07\x63omment\x18\x04 \x01(\t\x12\x16\n\x0e\x65nable_trading\x18\x05 \x01(\x08\"j\n\x0f\x44\x65positResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\"\n\x06result\x18\x04 \x01(\x0b\x32\x12.mt5.AccountDetail\"S\n\x0fWithdrawRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x0e\n\x06\x61mount\x18\x02 \x01(\x01\x12\x10\n\x08\x63urrency\x18\x03 \x01(\t\x12\x0f\n\x07\x63omment\x18\x04 \x01(\t\"k\n\x10WithdrawResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\"\n\x06result\x18\x04 \x01(\x0b\x32\x12.mt5.AccountDetail\"F\n\x14\x43reditDepositRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x0e\n\x06\x61mount\x18\x02 \x01(\x01\x12\x0f\n\x07\x63omment\x18\x03 \x01(\t\"p\n\x15\x43reditDepositResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\"\n\x06result\x18\x04 \x01(\x0b\x32\x12.mt5.AccountDetail\"G\n\x15\x43reditWithdrawRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x0e\n\x06\x61mount\x18\x02 \x01(\x01\x12\x0f\n\x07\x63omment\x18\x03 \x01(\t\"q\n\x16\x43reditWithdrawResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\"\n\x06result\x18\x04 \x01(\x0b\x32\x12.mt5.AccountDetail\"\x15\n\x13RequestFirstRequest\"k\n\x14RequestFirstResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1e\n\x06result\x18\x04 \x01(\x0b\x32\x0e.mt5.MTRequest\" \n\x12RequestLockRequest\x12\n\n\x02id\x18\x01 \x01(\x03\"j\n\x13RequestLockResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1e\n\x06result\x18\x04 \x01(\x0b\x32\x0e.mt5.MTRequest\"D\n\x15RequestConfirmRequest\x12\n\n\x02id\x18\x01 \x01(\x03\x12\x1f\n\x07\x63onfirm\x18\x02 \x01(\x0b\x32\x0e.mt5.MTConfirm\"M\n\x16RequestConfirmResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"9\n\x12RequestSendRequest\x12#\n\x07request\x18\x01 \x01(\x0b\x32\x12.mt5.DealerRequest\"o\n\x13RequestSendResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12#\n\x06result\x18\x04 \x01(\x0b\x32\x13.mt5.DealerResponse2\xac\x06\n\x0cTradeService\x12:\n\tSendOrder\x12\x15.mt5.SendOrderRequest\x1a\x16.mt5.SendOrderResponse\x12@\n\x0bUpdateOrder\x12\x17.mt5.UpdateOrderRequest\x1a\x18.mt5.UpdateOrderResponse\x12@\n\x0b\x44\x65leteOrder\x12\x17.mt5.DeleteOrderRequest\x1a\x18.mt5.DeleteOrderResponse\x12\x46\n\rClosePosition\x12\x19.mt5.ClosePositionRequest\x1a\x1a.mt5.ClosePositionResponse\x12\x34\n\x07\x44\x65posit\x12\x13.mt5.DepositRequest\x1a\x14.mt5.DepositResponse\x12\x37\n\x08Withdraw\x12\x14.mt5.WithdrawRequest\x1a\x15.mt5.WithdrawResponse\x12\x46\n\rCreditDeposit\x12\x19.mt5.CreditDepositRequest\x1a\x1a.mt5.CreditDepositResponse\x12I\n\x0e\x43reditWithdraw\x12\x1a.mt5.CreditWithdrawRequest\x1a\x1b.mt5.CreditWithdrawResponse\x12\x43\n\x0cRequestFirst\x12\x18.mt5.RequestFirstRequest\x1a\x19.mt5.RequestFirstResponse\x12@\n\x0bRequestLock\x12\x17.mt5.RequestLockRequest\x1a\x18.mt5.RequestLockResponse\x12I\n\x0eRequestConfirm\x12\x1a.mt5.RequestConfirmRequest\x1a\x1b.mt5.RequestConfirmResponse\x12@\n\x0bRequestSend\x12\x17.mt5.RequestSendRequest\x1a\x18.mt5.RequestSendResponseB\x06Z\x04.;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0btrade.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\"\xe2\x01\n\x10SendOrderRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x0e\n\x06symbol\x18\x02 \x01(\t\x12\x13\n\x0bvolume_lots\x18\x03 \x01(\x01\x12\x12\n\norder_type\x18\x04 \x01(\t\x12\x13\n\x0bprice_order\x18\x05 \x01(\x01\x12\x15\n\rprice_trigger\x18\x06 \x01(\x01\x12\x10\n\x08price_sl\x18\x07 \x01(\x01\x12\x10\n\x08price_tp\x18\x08 \x01(\x01\x12\x11\n\ttype_time\x18\t \x01(\t\x12\x12\n\nexpiration\x18\n \x01(\t\x12\x0f\n\x07\x63omment\x18\x0b \x01(\t\"\xac\x01\n\x11SendOrderResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12-\n\x06result\x18\x04 \x01(\x0b\x32\x1d.mt5.SendOrderResponse.Result\x1a\x33\n\x06Result\x12\x14\n\x0corder_ticket\x18\x01 \x01(\x03\x12\x13\n\x0b\x64\x65\x61l_ticket\x18\x02 \x01(\x03\"\x96\x02\n\x12ModifyOrderRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x14\n\x0corder_ticket\x18\x02 \x01(\x03\x12\x18\n\x0bprice_order\x18\x03 \x01(\x01H\x00\x88\x01\x01\x12\x1a\n\rprice_trigger\x18\x04 \x01(\x01H\x01\x88\x01\x01\x12\x15\n\x08price_sl\x18\x05 \x01(\x01H\x02\x88\x01\x01\x12\x15\n\x08price_tp\x18\x06 \x01(\x01H\x03\x88\x01\x01\x12\x11\n\ttype_time\x18\x07 \x01(\t\x12\x17\n\x0ftime_expiration\x18\x08 \x01(\x03\x12\x0f\n\x07\x63omment\x18\t \x01(\tB\x0e\n\x0c_price_orderB\x10\n\x0e_price_triggerB\x0b\n\t_price_slB\x0b\n\t_price_tp\"J\n\x13ModifyOrderResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\x87\x01\n\x15ModifyPositionRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x17\n\x0fposition_ticket\x18\x02 \x01(\x03\x12\x15\n\x08price_sl\x18\x03 \x01(\x01H\x00\x88\x01\x01\x12\x15\n\x08price_tp\x18\x04 \x01(\x01H\x01\x88\x01\x01\x42\x0b\n\t_price_slB\x0b\n\t_price_tp\"M\n\x16ModifyPositionResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"9\n\x12\x43\x61ncelOrderRequest\x12\x14\n\x0corder_ticket\x18\x01 \x01(\x03\x12\r\n\x05login\x18\x02 \x01(\x03\"J\n\x13\x43\x61ncelOrderResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"S\n\x14\x43losePositionRequest\x12\r\n\x05login\x18\x01 \x01(\x03\x12\x17\n\x0fposition_ticket\x18\x02 \x01(\x03\x12\x13\n\x0bvolume_lots\x18\x03 \x01(\x01\"\x88\x02\n\x15\x43losePositionResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x31\n\x06result\x18\x04 \x01(\x0b\x32!.mt5.ClosePositionResponse.Result\x1a\x86\x01\n\x06Result\x12\x14\n\x0corder_ticket\x18\x01 \x01(\x03\x12\x13\n\x0b\x64\x65\x61l_ticket\x18\x02 \x01(\x03\x12\x13\n\x0b\x63lose_price\x18\x03 \x01(\x01\x12\x12\n\nclose_time\x18\x04 \x01(\x03\x12\x0e\n\x06profit\x18\x05 \x01(\x01\x12\x18\n\x10profit_confirmed\x18\x06 \x01(\x08\"\x19\n\x17\x44\x65\x61lerGetRequestRequest\"o\n\x18\x44\x65\x61lerGetRequestResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1e\n\x06result\x18\x04 \x01(\x0b\x32\x0e.mt5.MTRequest\".\n\x18\x44\x65\x61lerLockRequestRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\x03\"p\n\x19\x44\x65\x61lerLockRequestResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1e\n\x06result\x18\x04 \x01(\x0b\x32\x0e.mt5.MTRequest\"Q\n\x1a\x44\x65\x61lerAnswerRequestRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\x03\x12\x1f\n\x07\x63onfirm\x18\x02 \x01(\x0b\x32\x0e.mt5.MTConfirm\"R\n\x1b\x44\x65\x61lerAnswerRequestResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x32\xe0\x04\n\x0cTradeService\x12:\n\tSendOrder\x12\x15.mt5.SendOrderRequest\x1a\x16.mt5.SendOrderResponse\x12@\n\x0bModifyOrder\x12\x17.mt5.ModifyOrderRequest\x1a\x18.mt5.ModifyOrderResponse\x12I\n\x0eModifyPosition\x12\x1a.mt5.ModifyPositionRequest\x1a\x1b.mt5.ModifyPositionResponse\x12@\n\x0b\x43\x61ncelOrder\x12\x17.mt5.CancelOrderRequest\x1a\x18.mt5.CancelOrderResponse\x12\x46\n\rClosePosition\x12\x19.mt5.ClosePositionRequest\x1a\x1a.mt5.ClosePositionResponse\x12O\n\x10\x44\x65\x61lerGetRequest\x12\x1c.mt5.DealerGetRequestRequest\x1a\x1d.mt5.DealerGetRequestResponse\x12R\n\x11\x44\x65\x61lerLockRequest\x12\x1d.mt5.DealerLockRequestRequest\x1a\x1e.mt5.DealerLockRequestResponse\x12X\n\x13\x44\x65\x61lerAnswerRequest\x12\x1f.mt5.DealerAnswerRequestRequest\x1a .mt5.DealerAnswerRequestResponseB\x06Z\x04.;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,57 +34,41 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z\004.;pb'
   _globals['_SENDORDERREQUEST']._serialized_start=35
-  _globals['_SENDORDERREQUEST']._serialized_end=190
-  _globals['_SENDORDERRESPONSE']._serialized_start=193
-  _globals['_SENDORDERRESPONSE']._serialized_end=357
-  _globals['_SENDORDERRESPONSE_RESULT']._serialized_start=314
-  _globals['_SENDORDERRESPONSE_RESULT']._serialized_end=357
-  _globals['_UPDATEORDERREQUEST']._serialized_start=359
-  _globals['_UPDATEORDERREQUEST']._serialized_end=426
-  _globals['_UPDATEORDERRESPONSE']._serialized_start=428
-  _globals['_UPDATEORDERRESPONSE']._serialized_end=502
-  _globals['_DELETEORDERREQUEST']._serialized_start=504
-  _globals['_DELETEORDERREQUEST']._serialized_end=557
-  _globals['_DELETEORDERRESPONSE']._serialized_start=559
-  _globals['_DELETEORDERRESPONSE']._serialized_end=633
-  _globals['_CLOSEPOSITIONREQUEST']._serialized_start=635
-  _globals['_CLOSEPOSITIONREQUEST']._serialized_end=706
-  _globals['_CLOSEPOSITIONRESPONSE']._serialized_start=709
-  _globals['_CLOSEPOSITIONRESPONSE']._serialized_end=964
-  _globals['_CLOSEPOSITIONRESPONSE_RESULT']._serialized_start=838
-  _globals['_CLOSEPOSITIONRESPONSE_RESULT']._serialized_end=964
-  _globals['_DEPOSITREQUEST']._serialized_start=966
-  _globals['_DEPOSITREQUEST']._serialized_end=1072
-  _globals['_DEPOSITRESPONSE']._serialized_start=1074
-  _globals['_DEPOSITRESPONSE']._serialized_end=1180
-  _globals['_WITHDRAWREQUEST']._serialized_start=1182
-  _globals['_WITHDRAWREQUEST']._serialized_end=1265
-  _globals['_WITHDRAWRESPONSE']._serialized_start=1267
-  _globals['_WITHDRAWRESPONSE']._serialized_end=1374
-  _globals['_CREDITDEPOSITREQUEST']._serialized_start=1376
-  _globals['_CREDITDEPOSITREQUEST']._serialized_end=1446
-  _globals['_CREDITDEPOSITRESPONSE']._serialized_start=1448
-  _globals['_CREDITDEPOSITRESPONSE']._serialized_end=1560
-  _globals['_CREDITWITHDRAWREQUEST']._serialized_start=1562
-  _globals['_CREDITWITHDRAWREQUEST']._serialized_end=1633
-  _globals['_CREDITWITHDRAWRESPONSE']._serialized_start=1635
-  _globals['_CREDITWITHDRAWRESPONSE']._serialized_end=1748
-  _globals['_REQUESTFIRSTREQUEST']._serialized_start=1750
-  _globals['_REQUESTFIRSTREQUEST']._serialized_end=1771
-  _globals['_REQUESTFIRSTRESPONSE']._serialized_start=1773
-  _globals['_REQUESTFIRSTRESPONSE']._serialized_end=1880
-  _globals['_REQUESTLOCKREQUEST']._serialized_start=1882
-  _globals['_REQUESTLOCKREQUEST']._serialized_end=1914
-  _globals['_REQUESTLOCKRESPONSE']._serialized_start=1916
-  _globals['_REQUESTLOCKRESPONSE']._serialized_end=2022
-  _globals['_REQUESTCONFIRMREQUEST']._serialized_start=2024
-  _globals['_REQUESTCONFIRMREQUEST']._serialized_end=2092
-  _globals['_REQUESTCONFIRMRESPONSE']._serialized_start=2094
-  _globals['_REQUESTCONFIRMRESPONSE']._serialized_end=2171
-  _globals['_REQUESTSENDREQUEST']._serialized_start=2173
-  _globals['_REQUESTSENDREQUEST']._serialized_end=2230
-  _globals['_REQUESTSENDRESPONSE']._serialized_start=2232
-  _globals['_REQUESTSENDRESPONSE']._serialized_end=2343
-  _globals['_TRADESERVICE']._serialized_start=2346
-  _globals['_TRADESERVICE']._serialized_end=3158
+  _globals['_SENDORDERREQUEST']._serialized_end=261
+  _globals['_SENDORDERRESPONSE']._serialized_start=264
+  _globals['_SENDORDERRESPONSE']._serialized_end=436
+  _globals['_SENDORDERRESPONSE_RESULT']._serialized_start=385
+  _globals['_SENDORDERRESPONSE_RESULT']._serialized_end=436
+  _globals['_MODIFYORDERREQUEST']._serialized_start=439
+  _globals['_MODIFYORDERREQUEST']._serialized_end=717
+  _globals['_MODIFYORDERRESPONSE']._serialized_start=719
+  _globals['_MODIFYORDERRESPONSE']._serialized_end=793
+  _globals['_MODIFYPOSITIONREQUEST']._serialized_start=796
+  _globals['_MODIFYPOSITIONREQUEST']._serialized_end=931
+  _globals['_MODIFYPOSITIONRESPONSE']._serialized_start=933
+  _globals['_MODIFYPOSITIONRESPONSE']._serialized_end=1010
+  _globals['_CANCELORDERREQUEST']._serialized_start=1012
+  _globals['_CANCELORDERREQUEST']._serialized_end=1069
+  _globals['_CANCELORDERRESPONSE']._serialized_start=1071
+  _globals['_CANCELORDERRESPONSE']._serialized_end=1145
+  _globals['_CLOSEPOSITIONREQUEST']._serialized_start=1147
+  _globals['_CLOSEPOSITIONREQUEST']._serialized_end=1230
+  _globals['_CLOSEPOSITIONRESPONSE']._serialized_start=1233
+  _globals['_CLOSEPOSITIONRESPONSE']._serialized_end=1497
+  _globals['_CLOSEPOSITIONRESPONSE_RESULT']._serialized_start=1363
+  _globals['_CLOSEPOSITIONRESPONSE_RESULT']._serialized_end=1497
+  _globals['_DEALERGETREQUESTREQUEST']._serialized_start=1499
+  _globals['_DEALERGETREQUESTREQUEST']._serialized_end=1524
+  _globals['_DEALERGETREQUESTRESPONSE']._serialized_start=1526
+  _globals['_DEALERGETREQUESTRESPONSE']._serialized_end=1637
+  _globals['_DEALERLOCKREQUESTREQUEST']._serialized_start=1639
+  _globals['_DEALERLOCKREQUESTREQUEST']._serialized_end=1685
+  _globals['_DEALERLOCKREQUESTRESPONSE']._serialized_start=1687
+  _globals['_DEALERLOCKREQUESTRESPONSE']._serialized_end=1799
+  _globals['_DEALERANSWERREQUESTREQUEST']._serialized_start=1801
+  _globals['_DEALERANSWERREQUESTREQUEST']._serialized_end=1882
+  _globals['_DEALERANSWERREQUESTRESPONSE']._serialized_start=1884
+  _globals['_DEALERANSWERREQUESTRESPONSE']._serialized_end=1966
+  _globals['_TRADESERVICE']._serialized_start=1969
+  _globals['_TRADESERVICE']._serialized_end=2577
 # @@protoc_insertion_point(module_scope)

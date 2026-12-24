@@ -17,7 +17,7 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 **特性：**
 
 - 双协议接入：gRPC (9001) + HTTP REST / WebSocket (8080，FastAPI + OpenAPI 3 / Swagger)
-- WebSocket 实时推送：订单 / 成交 / 持仓 / 行情 / Margin Call / 配置变更
+- WebSocket 实时推送：订单 / 成交 / 持仓 / 行情 / Margin Call / 用户变更
 - 连接池 + Redis 缓存
 - Prometheus 监控 + OpenTelemetry 链路追踪
 - 多种认证模式 (JWT / ApiKey+HMAC / 内部令牌)，gRPC 与 HTTP 共用
@@ -89,17 +89,17 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 
 | 模式 | 说明 | 包含方法 |
 |------|------|----------|
-| `all` | 全部服务 (默认) | Trade + Balance + Query + Admin + Async + Notification + Quotes + Monitoring + Config + Reports |
-| `trade` | 交易服务 | SendOrder, ClosePosition, UpdateOrder, DeleteOrder 等 |
+| `all` | 全部服务 (默认) | Trade + Balance + Query + Admin + BatchTrade + Notification + Quotes + Monitoring + Config + Reports |
+| `trade` | 交易服务 | SendOrder, ModifyOrder, ModifyPosition, CancelOrder, ClosePosition, DealerGetRequest, DealerLockRequest, DealerAnswerRequest |
 | `balance` | 资金服务 | Deposit, Withdraw, CreditDeposit, CreditWithdraw |
-| `query` | 查询服务 | GetUser, GetAccount, GetSymbol... |
-| `admin` | 管理服务 | AddUser, UpdateUser, CreateOrUpdateSymbol, DeleteSymbol 等 |
-| `async` | 异步交易 | BatchClosePositions, CopyTrade... |
-| `notification` | 通知推送 | SubscribeOrderNotifications, SubscribeConfigNotifications... |
-| `quotes` | 行情服务 | GetKlines, GetLatestQuote, SubscribeQuotes... |
-| `monitoring` | 监控服务 | GetSystemMetrics, GetConnectionPoolStats, HealthCheck, GetServerInfo |
-| `config` | 配置服务 | GetServerConfig, GetHolidays, GetRoutes... |
-| `reports` | 报表服务 | GetAccountSummary, GetDailyReport, GetJournalLogs... |
+| `query` | 查询服务 | GetUser, GetUsersByGroup, GetAccount, GetAccounts, GetPositions, GetOpenOrders, GetHistoryOrders, GetDeals, GetSymbol... |
+| `admin` | 管理服务 | AddUser, UpdateUser, UpsertSymbol, DeleteSymbol, GetSpreadConfig, UpdateSpread |
+| `batch_trade` | 批量交易与跟单 | BatchSendOrders, BatchCancelOrders, BatchClosePositions, CopyTrade, CopyClose |
+| `notification` | 通知推送 | SubscribeOrderNotifications, SubscribeDealNotifications, SubscribePositionNotifications, SubscribeMarginCallNotifications, SubscribeUserNotifications, StreamEvents |
+| `quotes` | 行情服务 | GetChartBars, GetHistoryBars, GetTicks, GetLatestQuote, GetLatestQuotes, GetTickStat, SubscribeQuotes |
+| `monitoring` | 监控服务 | GetOnlineUsers, GetSystemMetrics, GetConnectionPoolStats, GetSubscriberStats, HealthCheck, GetServerTime, GetServerInfo |
+| `config` | 配置服务 | GetServerConfig, UpdateServerConfig, GetHolidays, AddHoliday, DeleteHoliday, GetRoutes, UpdateRoute, GetFeeders |
+| `reports` | 报表服务 | GetAccountSummary, GetCurrencySummary, GetDailyReport, GenerateReport, GetJournalLogs, GetMarketSummary |
 
 完整服务入口 `server/server.py` 共用一组服务实例。通过 `MT5_METHODS_SUBSET` 指定逗号分隔的方法名，同时限制 HTTP、WebSocket 和 gRPC。比如仅启用 `balance` 模式并设置 `MT5_METHODS_SUBSET=Deposit` 时，HTTP 只提供入金业务接口、文档和健康检查。使用子集且需要 HTTP 风控快照时，须在 `query` 或 `all` 模式中包含 `GetSourceSnapshot`。独立只读入口见 [RISK_READER.md](RISK_READER.md)。
 
@@ -135,13 +135,15 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 
 | 前缀 | 说明 | 对应 gRPC 服务 |
 | ---- | ---- | -------------- |
-| `/api/v1/trade` | 下单、平仓、改单 | Trade |
-| `/api/v1/query` | 用户、账户、持仓、订单查询 | Query |
-| `/api/v1/admin` | 用户管理、资金操作 | Admin |
-| `/api/v1/quotes` | 行情、K 线 | Quotes |
-| `/api/v1/monitoring` | 系统指标、连接池状态 | Monitoring |
-| `/api/v1/config` | 服务器配置、假期、路由 | Config |
-| `/api/v1/reports` | 账户汇总、日报、Journal | Reports |
+| `/api/v1/trade` | 下单、改挂单、改持仓 SL/TP、撤挂单、平仓、Dealer 队列 | Trade |
+| `/api/v1/balance` | 入金、出金、信用操作 | Balance |
+| `/api/v1/batch-trade` | 批量下单/撤单/平仓、跟单开平仓 | BatchTrade |
+| `/api/v1/query` | 用户、账户、持仓、挂单、历史订单、成交、品种、组、Dealer 请求 | Query |
+| `/api/v1/admin` | 用户管理、品种配置、点差配置 | Admin |
+| `/api/v1/quotes` | 行情、K 线（Bars）、Tick、TickStat | Quotes |
+| `/api/v1/monitoring` | 在线用户、系统指标、连接池统计、健康检查 | Monitoring |
+| `/api/v1/config` | 服务器配置、假期、路由、Feeders | Config |
+| `/api/v1/reports` | 账户汇总、日报、Journal、市场汇总 | Reports |
 
 **WebSocket 推送端点（前缀 `/api/v1/ws/`）：**
 
@@ -153,7 +155,7 @@ gRPC + HTTP/WebSocket 微服务集群，封装 MetaTrader 5 Manager API，提供
 | `/api/v1/ws/positions` | 持仓变更 |
 | `/api/v1/ws/margin-calls` | Margin Call / 爆仓预警 |
 | `/api/v1/ws/quotes` | 实时行情（tick） |
-| `/api/v1/ws/config-notifications` | 服务器配置变更通知 |
+| `/api/v1/ws/users` | 用户变更通知 |
 
 认证与 gRPC 共用同一套配置（`AUTH_ENABLED` 开启后支持 ApiKey+HMAC / JWT Bearer / 内部服务令牌）。详见 [WebSocket 和 MQ 集成](docs/WEBSOCKET_MQ_GUIDE.md)。
 
@@ -236,9 +238,10 @@ push → GitHub Actions → Build Docker → Deploy to K8s
 ├── proto/                        # gRPC 接口定义
 │   ├── mt5_service.proto         # 主服务定义
 │   ├── admin.proto               # 管理服务
+│   ├── balance.proto             # 资金服务
 │   ├── trade.proto               # 交易服务
+│   ├── batch_trade.proto         # 批量交易与跟单服务
 │   ├── query.proto               # 查询服务
-│   ├── async_trade.proto         # 异步交易服务
 │   ├── notification.proto        # 通知服务
 │   ├── quotes.proto              # 行情服务
 │   ├── monitoring.proto          # 监控服务
@@ -258,10 +261,11 @@ push → GitHub Actions → Build Docker → Deploy to K8s
 │   ├── pumping.py                # Pumping 模式
 │   ├── http_server.py            # HTTP/WS 服务入口 (FastAPI)
 │   ├── http_routers/             # HTTP REST 路由 + WS 端点
-│   │   ├── trade.py / query.py / admin.py / quotes.py
-│   │   ├── monitoring.py / config.py / reports.py
+│   │   ├── trade.py / balance.py / batch_trade.py / query.py / admin.py
+│   │   ├── quotes.py / monitoring.py / config.py / reports.py
 │   │   └── ws.py                 # WebSocket 推送端点
 │   ├── http_utils.py             # HTTP 工具函数
+│   ├── mt5_constants.py          # MT5 协议常量与枚举值
 │   ├── mt5_utils.py              # 工具函数
 │   ├── logging_utils.py          # 日志工具
 │   ├── mq_manager.py             # 消息队列管理
@@ -270,9 +274,10 @@ push → GitHub Actions → Build Docker → Deploy to K8s
 │   └── services/                 # 分离服务
 │       ├── base_service.py       # 基础服务类
 │       ├── trade_service.py      # 交易服务
+│       ├── balance_service.py    # 资金服务
+│       ├── batch_trade_service.py # 批量交易与跟单服务
 │       ├── query_service.py      # 查询服务
 │       ├── admin_service.py      # 管理服务
-│       ├── async_trade_service.py # 异步交易服务
 │       ├── notification_service.py # 通知服务
 │       ├── quotes_service.py     # 行情服务
 │       ├── monitoring_service.py # 监控服务
@@ -418,7 +423,32 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 | `MT5_POOL_MIN_CONNECTIONS` | 最小连接数 | `10` |
 | `MT5_POOL_MAX_CONNECTIONS` | 最大连接数 | `20` |
 | `MT5_POOL_ACQUIRE_TIMEOUT` | 获取超时(秒) | `30` |
-| `MT5_POOL_MAX_LIFETIME` | 连接最大生命周期(秒) | `1800` |
+| `MT5_POOL_MAX_AGE` | 连接最大存活时间(秒) | `3600` |
+
+### 高并发交易调度与流式 Dealer 配置
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `MT5_JOURNAL_URL` | Redis 持久化执行账本连接串（开启后启用多键 Lua `EVALSHA` 幂等预占与跨重启对账） | - |
+| `MT5_JOURNAL_NAMESPACE` | 执行账本命名空间（标识 MT5 环境与服务器） | - |
+| `MT5_TRADE_LANES` | 启用异步交易调度器（需同时配置 `MT5_JOURNAL_URL`） | `0` |
+| `MT5_DEALER_STREAMING` | 启用全双工流式异步 Dealer 引擎（消除攒批等待与队头阻塞） | `1` |
+| `MT5_DEALER_INPROCESS` | 流式 Dealer 进程内多连接模式（仅非阻塞 `DealerSend`，零 Pipe/pickle 开销；`0` 为独立子进程模式） | `1` |
+| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数 | `16` |
+| `MT5_DEALER_CONNECTIONS_PER_WORKER` | 子进程模式下每个 Dealer 工作进程的并发连接数 | `4` |
+| `MT5_TRADE_RPC_WORKERS` | 交易专用轻量隔离工作进程数（`pump_mode=0`，用于批量撤单、平仓成交结算查询与缓存未命中批量补查，与快照池隔离） | `8` |
+| `MT5_ORDER_CANCEL_BATCH_ENABLED` | 对已在本地 Pumping 校验归属的撤单启用 `OrderCancelBatch` 并行微批通道 | `1` |
+| `MT5_ORDER_CANCEL_WORKERS` | 批量撤单单波并行分片数（每片上限 125 单） | `6` |
+| `MT5_ORDER_CANCEL_COALESCE_MS` | 批量撤单突发合并窗口(毫秒) | `6` |
+| `MT5_CLOSE_DEAL_WAIT_MS` | 平仓后等待 `OnDealAdd` 推送与小批合并窗口(毫秒)，超时走专用池 `request_close_deals` | `15` |
+| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数 | `8` |
+| `MT5_JOURNAL_RESOLVE_WORKERS` | 执行账本异步确认并发线程数（单线程合并成单次 Lua `EVALSHA` 批落盘） | `1` |
+| `MT5_DEALER_COALESCE_MS` | 批处理 Dealer 合并窗口(毫秒) | `0` |
+| `MT5_DEALER_BURST_IDLE_MS` | 批处理 Dealer 突发空闲窗口(毫秒) | `2` |
+| `MT5_DEALER_BATCH_SIZE` | 批处理 Dealer 最大批大小 | `128` |
+| `MT5_NATIVE_EDGE` | `run-wine.sh` 下启用原生 macOS ARM64 `uvloop`+`httptools` HTTP 边缘网关，消除 Wine Socket/FastAPI 开销 | `1` |
+| `MT5_EDGE_COALESCE_MS` | 原生边缘网关突发合并窗口(毫秒) | `2` |
+| `MT5_TRADE_BRIDGE_PORT` | Wine 内部本机环回二进制交易桥接端口（由 `run-wine.sh` 自动分配） | `0` |
 
 ### Redis 缓存配置
 

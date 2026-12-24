@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
-from http_utils import _Ctx, _R, require_auth
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
 from services.query_service import QueryService
 
 router = APIRouter()
@@ -82,11 +82,11 @@ class GroupsResp(BaseResp):
     data: List[Dict[str, Any]] = []
 
 
-class RequestsResp(BaseResp):
+class DealerRequestsResp(BaseResp):
     data: List[Dict[str, Any]] = []
 
 
-class RequestResp(BaseResp):
+class DealerRequestResp(BaseResp):
     result: Optional[Dict[str, Any]] = None
 
 
@@ -103,13 +103,20 @@ def get_source_snapshot(
 
     try:
         result = read_source_snapshot(request.app.state.pool, group, from_time, to_time)
-        return SourceSnapshotResp(ret_code=0, ret_msg="Snapshot retrieved",
-                                  time_now=get_current_timestamp(), result=result)
+        return SourceSnapshotResp(
+            ret_code=0,
+            ret_msg="Snapshot retrieved",
+            time_now=get_current_timestamp(),
+            result=result,
+        )
     except Exception as error:
         logger.error("Source snapshot failed (%s)", type(error).__name__, exc_info=True)
-        return SourceSnapshotResp(ret_code=9 if isinstance(error, TimeoutError) else 2,
-                                  ret_msg="Source snapshot unavailable",
-                                  time_now=get_current_timestamp())
+        return SourceSnapshotResp(
+            ret_code=9 if isinstance(error, TimeoutError) else 2,
+            ret_msg="Source snapshot unavailable",
+            time_now=get_current_timestamp(),
+        )
+
 
 def _svc(req: Request) -> QueryService:
     svc = getattr(req.app.state, "query_service", None)
@@ -121,25 +128,25 @@ def _svc(req: Request) -> QueryService:
 
 @router.get("/users/total", response_model=TotalResp, summary="用户总数 (GetUsersTotal)")
 def get_users_total(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetUsersTotal(_R(), _Ctx())
+    r = _svc(request).GetUsersTotal(RpcRequestProxy(), HttpRpcContext())
     total = getattr(getattr(r, "result", None), "total", 0) or 0
     return TotalResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, total=total)
 
 
 @router.get("/users/{login}", response_model=UserResp, summary="用户信息 (GetUser)")
 def get_user(login: int, request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetUser(_R(login=login), _Ctx())
+    r = _svc(request).GetUser(RpcRequestProxy(login=login), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
     return UserResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.get("/users", response_model=UsersResp, summary="按组查询用户 (GetUsersFromGroup)")
-def get_users_from_group(
+@router.get("/users", response_model=UsersResp, summary="按组查询用户 (GetUsersByGroup)")
+def get_users_by_group(
     request: Request,
     group: str = Query("", description="组名 (空=获取所有组用户)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetUsersFromGroup(_R(group=group), _Ctx())
+    r = _svc(request).GetUsersByGroup(RpcRequestProxy(group=group), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(u) for u in inner]
     return UsersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
@@ -149,36 +156,91 @@ def get_users_from_group(
 def get_account(
     login: int,
     request: Request,
-    force_request: bool = Query(False, description="强制跳过缓存直接查询 MT5"),
+    force_refresh: bool = Query(False, description="强制跳过缓存直接查询 MT5"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetAccount(_R(login=login, force_request=force_request), _Ctx())
+    r = _svc(request).GetAccount(RpcRequestProxy(login=login, force_refresh=force_refresh), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
     return AccountResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.get("/accounts", response_model=AccountsResp, summary="所有账户资金信息 (GetAllAccounts)")
-def get_all_accounts(
+@router.get("/accounts", response_model=AccountsResp, summary="账户资金列表 (GetAccounts)")
+def get_accounts(
     request: Request,
     group: str = Query("", description="组名过滤"),
     filter: str = Query("", description="筛选类型 (空=全部, MarginCall=爆仓预警)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetAllAccounts(_R(group=group, filter=filter), _Ctx())
+    r = _svc(request).GetAccounts(RpcRequestProxy(group=group, filter=filter), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(a) for a in inner]
     return AccountsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 
 
 @router.get("/positions/{login}", response_model=PositionsResp, summary="账户持仓 (GetPositions)")
-def get_positions(login: int, request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetPositions(_R(login=login), _Ctx())
+def get_positions(
+    login: int,
+    request: Request,
+    force_refresh: bool = Query(False, description="强制跳过缓存直接查询 MT5"),
+    _=Depends(require_auth),
+):
+    r = _svc(request).GetPositions(RpcRequestProxy(login=login, force_refresh=force_refresh), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(p) for p in inner]
     return PositionsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 
 
-@router.get("/deals/{login}", response_model=DealsResp, summary="交易历史 (GetDeals)")
+@router.get("/open-orders/{login}", response_model=OrdersResp, summary="账户活跃挂单 (GetOpenOrders)")
+def get_open_orders(
+    login: int,
+    request: Request,
+    force_refresh: bool = Query(False, description="强制跳过缓存直接查询 MT5"),
+    _=Depends(require_auth),
+):
+    r = _svc(request).GetOpenOrders(RpcRequestProxy(login=login, force_refresh=force_refresh), HttpRpcContext())
+    inner = getattr(getattr(r, "result", None), "data", []) or []
+    data = [_proto_to_dict(o) for o in inner]
+    return OrdersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+
+
+@router.get("/orders/{order_ticket}", response_model=OrderResp, summary="单订单详情 (GetOrder)")
+def get_order(order_ticket: int, request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetOrder(RpcRequestProxy(order_ticket=order_ticket), HttpRpcContext())
+    result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
+    return OrderResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
+
+
+@router.get("/history-orders/{login}", response_model=OrdersResp, summary="历史订单查询 (GetHistoryOrders)")
+def get_history_orders(
+    login: int,
+    request: Request,
+    from_time: int = Query(0, description="起始 Unix 时间戳"),
+    to_time: int = Query(0, description="结束 Unix 时间戳 (0=当前)"),
+    _=Depends(require_auth),
+):
+    r = _svc(request).GetHistoryOrders(
+        RpcRequestProxy(login=login, from_time=from_time, to_time=to_time),
+        HttpRpcContext(),
+    )
+    inner = getattr(getattr(r, "result", None), "data", []) or []
+    data = [_proto_to_dict(o) for o in inner]
+    return OrdersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+
+
+@router.get("/history-orders", response_model=OrdersResp, summary="按 ticket 查询历史订单 (GetHistoryOrdersByTickets)")
+def get_history_orders_by_tickets(
+    request: Request,
+    order_tickets: str = Query(..., description="逗号分隔的 order_ticket 列表, 如 123,456,789"),
+    _=Depends(require_auth),
+):
+    ticket_list = [int(t.strip()) for t in order_tickets.split(",") if t.strip()]
+    r = _svc(request).GetHistoryOrdersByTickets(RpcRequestProxy(order_tickets=ticket_list), HttpRpcContext())
+    inner = getattr(getattr(r, "result", None), "data", []) or []
+    data = [_proto_to_dict(o) for o in inner]
+    return OrdersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+
+
+@router.get("/deals/{login}", response_model=DealsResp, summary="成交历史 (GetDeals)")
 def get_deals(
     login: int,
     request: Request,
@@ -186,50 +248,15 @@ def get_deals(
     to_time: int = Query(0, description="结束 Unix 时间戳 (0=当前)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetDeals(_R(login=login, **{"from": from_time}, to=to_time), _Ctx())
+    r = _svc(request).GetDeals(RpcRequestProxy(login=login, from_time=from_time, to_time=to_time), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(d) for d in inner]
     return DealsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 
 
-@router.get("/orders/single/{order_id}", response_model=OrderResp, summary="单订单详情 (GetOrder)")
-def get_order(order_id: int, request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetOrder(_R(order_id=order_id), _Ctx())
-    result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
-    return OrderResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
-
-
-@router.get("/orders/history", response_model=OrdersResp, summary="按 ticket 查询历史订单 (GetHistoryOrdersByTickets)")
-def get_history_orders_by_tickets(
-    request: Request,
-    tickets: str = Query(..., description="逗号分隔的 ticket 列表, 如 123,456,789"),
-    login: int = Query(0, description="账户 login (可选)"),
-    _=Depends(require_auth),
-):
-    ticket_list = [int(t.strip()) for t in tickets.split(",") if t.strip()]
-    r = _svc(request).GetHistoryOrdersByTickets(_R(tickets=ticket_list, login=login), _Ctx())
-    inner = getattr(getattr(r, "result", None), "data", []) or []
-    data = [_proto_to_dict(o) for o in inner]
-    return OrdersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
-
-
-@router.get("/orders/{login}", response_model=OrdersResp, summary="所有挂单 (GetAllOrders)")
-def get_all_orders(
-    login: int,
-    request: Request,
-    order_type: str = Query("Opened", description="订单类型: Opened / PendingOnly / History"),
-    group: str = Query("", description="账户所在组"),
-    _=Depends(require_auth),
-):
-    r = _svc(request).GetAllOrders(_R(login=login, type=order_type, group=group, to=0), _Ctx())
-    inner = getattr(getattr(r, "result", None), "data", []) or []
-    data = [_proto_to_dict(o) for o in inner]
-    return OrdersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
-
-
 @router.get("/symbols", response_model=SymbolsResp, summary="所有品种 (GetAllSymbols)")
 def get_all_symbols(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetAllSymbols(_R(), _Ctx())
+    r = _svc(request).GetAllSymbols(RpcRequestProxy(), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(s) for s in inner]
     return SymbolsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
@@ -237,36 +264,36 @@ def get_all_symbols(request: Request, _=Depends(require_auth)):
 
 @router.get("/symbols/{symbol}", response_model=SymbolResp, summary="单品种信息 (GetSymbol)")
 def get_symbol(symbol: str, request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetSymbol(_R(name=symbol), _Ctx())
+    r = _svc(request).GetSymbol(RpcRequestProxy(symbol=symbol), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
     return SymbolResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
 @router.get("/groups", response_model=GroupsResp, summary="所有账户组 (GetAllGroups)")
 def get_all_groups(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetAllGroups(_R(), _Ctx())
+    r = _svc(request).GetAllGroups(RpcRequestProxy(), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(g) for g in inner]
     return GroupsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 
 
-@router.get("/requests/total", response_model=TotalResp, summary="Dealer 请求总数 (TotalRequest)")
-def total_request(request: Request, _=Depends(require_auth)):
-    r = _svc(request).TotalRequest(_R(), _Ctx())
+@router.get("/dealer-requests/total", response_model=TotalResp, summary="Dealer 请求总数 (GetDealerRequestsTotal)")
+def get_dealer_requests_total(request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetDealerRequestsTotal(RpcRequestProxy(), HttpRpcContext())
     total = getattr(getattr(r, "result", None), "total", 0) or 0
     return TotalResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, total=total)
 
 
-@router.get("/requests", response_model=RequestsResp, summary="所有 Dealer 请求 (GetAllRequests)")
-def get_all_requests(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetAllRequests(_R(), _Ctx())
+@router.get("/dealer-requests", response_model=DealerRequestsResp, summary="所有 Dealer 请求 (GetDealerRequests)")
+def get_dealer_requests(request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetDealerRequests(RpcRequestProxy(), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "data", []) or []
     data = [_proto_to_dict(req) for req in inner]
-    return RequestsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
+    return DealerRequestsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data)
 
 
-@router.get("/requests/{request_id}", response_model=RequestResp, summary="单请求详情 (GetRequest)")
-def get_request(request_id: int, request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetRequest(_R(id=request_id), _Ctx())
+@router.get("/dealer-requests/{request_id}", response_model=DealerRequestResp, summary="单 Dealer 请求详情 (GetDealerRequest)")
+def get_dealer_request(request_id: int, request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetDealerRequest(RpcRequestProxy(request_id=request_id), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
-    return RequestResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
+    return DealerRequestResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)

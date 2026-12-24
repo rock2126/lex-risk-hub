@@ -30,7 +30,7 @@ def test_answer_can_arrive_before_send_returns(legacy_first):
 
     api.DealerSend.side_effect = send
     result = send_dealer_request(api, {"Action": 202}, wait_timeout=0)
-    assert result == dict(status="ok", retcode=10009, order_id=101, deal_id=102, price=1.20, volume_ext=1_000_000)
+    assert result == dict(status="ok", retcode=10009, order_ticket=101, deal_ticket=102, price=1.20, volume_ext=1_000_000)
 
 
 def test_legacy_callback_alone_does_not_confirm_execution():
@@ -46,7 +46,7 @@ def test_sink_does_not_retain_sdk_object():
     sink = DealerSink()
     sink.OnDealerAnswer(req)
     req.ResultOrder = 0
-    assert sink.wait(0).order_id == 101
+    assert sink.wait(0).order_ticket == 101
 
 
 def test_send_failure_is_not_a_timeout():

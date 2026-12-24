@@ -9,8 +9,8 @@ import "common.proto";
 
 service QuotesService {
     rpc GetTicks (GetTicksRequest) returns (GetTicksResponse);
-    rpc GetKlines (GetKlinesRequest) returns (GetKlinesResponse);
-    rpc GetHistoryKlines (GetHistoryKlinesRequest) returns (GetHistoryKlinesResponse);
+    rpc GetChartBars (GetChartBarsRequest) returns (GetChartBarsResponse);
+    rpc GetHistoryBars (GetHistoryBarsRequest) returns (GetHistoryBarsResponse);
     rpc GetLatestQuote (GetLatestQuoteRequest) returns (GetLatestQuoteResponse);
     rpc GetLatestQuotes (GetLatestQuotesRequest) returns (GetLatestQuotesResponse);
     rpc GetTickStat (GetTickStatRequest) returns (GetTickStatResponse);
@@ -19,8 +19,8 @@ service QuotesService {
 
 message GetTicksRequest {
     string symbol = 1;
-    int64 from_timestamp = 2;
-    int64 to_timestamp = 3;
+    int64 from_time = 2;
+    int64 to_time = 3;
     int32 limit = 4;
     bool raw = 5;
 }
@@ -36,23 +36,23 @@ message GetTicksResponse {
 }
 
 
-message GetKlinesRequest {
+message GetChartBarsRequest {
     string symbol = 1;
-    string interval = 2;
-    int64 from_timestamp = 3;
-    int64 to_timestamp = 4;
+    string timeframe = 2;
+    int64 from_time = 3;
+    int64 to_time = 4;
     int32 limit = 5;
 }
 
-message GetKlinesResponse {
+message GetChartBarsResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        repeated Kline klines = 1;
+        repeated ChartBar bars = 1;
     }
-    message Kline {
+    message ChartBar {
         int64 time = 1;
         double open = 2;
         double high = 3;
@@ -63,22 +63,22 @@ message GetKlinesResponse {
 }
 
 
-message GetHistoryKlinesRequest {
+message GetHistoryBarsRequest {
     string symbol = 1;
-    int64 from_timestamp = 2;
-    int64 to_timestamp = 3;
-    string interval = 4;
+    string timeframe = 2;
+    int64 from_time = 3;
+    int64 to_time = 4;
 }
 
-message GetHistoryKlinesResponse {
+message GetHistoryBarsResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        repeated Kline klines = 1;
+        repeated HistoryChartBar bars = 1;
     }
-    message Kline {
+    message HistoryChartBar {
         int64 time = 1;
         double open = 2;
         double high = 3;
@@ -103,6 +103,21 @@ message GetLatestQuoteResponse {
 }
 
 
+message GetLatestQuotesRequest {
+    repeated string symbols = 1;
+}
+
+message GetLatestQuotesResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated Quote data = 1;
+    }
+}
+
+
 message GetTickStatRequest {
     string symbol = 1;
 }
@@ -112,16 +127,4 @@ message GetTickStatResponse {
     string ret_msg = 2;
     int64 time_now = 3;
     MTTickStat result = 4;
-}
-
-
-message GetLatestQuotesRequest {
-    repeated string symbols = 1;
-}
-
-message GetLatestQuotesResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    repeated Quote quotes = 4;
 }

@@ -1,15 +1,31 @@
+import itertools
 import json
 import logging
 import os
 import queue
 import random
+import secrets
 import threading
 import time
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, Iterator, List, Optional, Set
+
+from mt5_constants import (
+    MARKET_ORDER_TYPES,
+    MT5_VOLUME_EXT_RATIO,
+    MT5_VOLUME_EXT_SCALE,
+    MT5_VOLUME_SCALE,
+)
+
+_EVENT_ID_PREFIX = secrets.token_hex(2)
+_EVENT_ID_SEQ = itertools.count(1)
+
+
+def _next_event_id() -> str:
+    return f"{_EVENT_ID_PREFIX}{next(_EVENT_ID_SEQ) & 0xFFFF:04x}"
 
 DEFAULT_QUEUE_SIZE = int(os.getenv("MT5_PUMPING_QUEUE_SIZE", "1000"))
 
@@ -109,7 +125,7 @@ class PumpingEvent:
     event_type: str
     timestamp: int
     data: Dict[str, Any] = field(default_factory=dict)
-    event_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
+    event_id: str = field(default_factory=_next_event_id)
     
     def to_dict(self) -> dict:
         return {
@@ -535,6 +551,15 @@ class PumpingManager:
         self._pool_acquire_timeout = float(os.getenv("MT5_PUMP_POOL_ACQUIRE_TIMEOUT", "5"))
         self._pool_call_warned = 0.0
 
+        self._recent_deals: OrderedDict[int, dict] = OrderedDict()
+        self._deal_waiters: Dict[int, List[threading.Event]] = {}
+        self._deal_lock = threading.Lock()
+        self._max_recent_deals = 20000
+        self._trade_orders: Dict[int, dict] = {}
+        self._trade_positions: Dict[int, dict] = {}
+        self._trade_pos_index: Dict[tuple[int, str], Set[int]] = {}
+        self._trade_state_lock = threading.Lock()
+
         logger.info(
             "PumpingManager initialized: server=%s, login=%d, mode=%s",
             server, login, pump_mode
@@ -639,28 +664,233 @@ class PumpingManager:
             return None
 
     def _update_order_snapshot_from_sink(self, event_type: str, order_data: dict):
-        order_id = int(order_data.get("order_id") or 0)
-        if order_id <= 0:
+        order_ticket = int(order_data.get("order_ticket") or 0)
+        if order_ticket <= 0:
             return
 
         with self._snapshot_lock:
             if event_type == EventType.ORDER_DELETE:
-                self._last_orders.pop(order_id, None)
+                self._last_orders.pop(order_ticket, None)
             else:
-                self._last_orders[order_id] = order_data
+                self._last_orders[order_ticket] = order_data
 
     def _update_position_snapshot_from_sink(self, event_type: str, pos_data: dict):
-        position_id = int(pos_data.get("position_id") or 0)
-        if position_id <= 0:
+        position_ticket = int(pos_data.get("position_ticket") or 0)
+        if position_ticket <= 0:
             return
 
         with self._snapshot_lock:
             if event_type == EventType.POSITION_DELETE:
-                self._last_positions.pop(position_id, None)
+                self._last_positions.pop(position_ticket, None)
             else:
-                self._last_positions[position_id] = pos_data
+                self._last_positions[position_ticket] = pos_data
+
+    def _cache_order_raw(self, order, *, delete: bool = False) -> None:
+        order_ticket = int(getattr(order, "Order", 0) or 0)
+        if order_ticket <= 0:
+            return
+        if delete:
+            with self._trade_state_lock:
+                self._trade_orders.pop(order_ticket, None)
+            return
+        order_type = int(order.Type)
+        # Market orders (OP_BUY, OP_SELL) are transient and cannot be modified/canceled as pending orders.
+        if order_type in MARKET_ORDER_TYPES:
+            with self._trade_state_lock:
+                self._trade_orders.pop(order_ticket, None)
+            return
+        row = {
+            "Login": int(order.Login),
+            "Symbol": str(order.Symbol),
+            "Order": order_ticket,
+            "Type": order_type,
+            "PriceOrder": float(order.PriceOrder),
+            "PriceTrigger": float(order.PriceTrigger),
+            "PriceSL": float(order.PriceSL),
+            "PriceTP": float(order.PriceTP),
+            "TypeTime": int(order.TypeTime),
+            "TimeExpiration": int(order.TimeExpiration),
+            "VolumeCurrent": int(order.VolumeCurrent),
+            "Comment": str(order.Comment),
+        }
+        with self._trade_state_lock:
+            self._trade_orders[order_ticket] = row
+
+    def _cache_position_raw(self, pos, *, delete: bool = False) -> None:
+        position_ticket = int(getattr(pos, "Position", 0) or 0)
+        if position_ticket <= 0:
+            return
+        if delete:
+            with self._trade_state_lock:
+                old = self._trade_positions.pop(position_ticket, None)
+                if old is not None:
+                    key = (old["Login"], old["Symbol"])
+                    bucket = self._trade_pos_index.get(key)
+                    if bucket:
+                        bucket.discard(position_ticket)
+                        if not bucket:
+                            self._trade_pos_index.pop(key, None)
+            return
+        vol = int(pos.Volume)
+        login = int(pos.Login)
+        symbol = str(pos.Symbol)
+        row = {
+            "Login": login,
+            "Symbol": symbol,
+            "Position": position_ticket,
+            "Action": int(pos.Action),
+            "Volume": vol,
+            "VolumeExt": int(getattr(pos, "VolumeExt", 0) or vol * MT5_VOLUME_EXT_RATIO),
+            "PriceOpen": float(pos.PriceOpen),
+            "PriceSL": float(pos.PriceSL),
+            "PriceTP": float(pos.PriceTP),
+        }
+        with self._trade_state_lock:
+            self._trade_orders.pop(position_ticket, None)
+            self._trade_positions[position_ticket] = row
+            self._trade_pos_index.setdefault((login, symbol), set()).add(position_ticket)
+
+    def seed_order_fields(self, order_ticket: int, fields: dict) -> None:
+        if order_ticket <= 0 or int(fields.get("Type", 0)) in MARKET_ORDER_TYPES:
+            return
+        with self._trade_state_lock:
+            self._trade_orders.setdefault(order_ticket, fields)
+
+    def seed_position_fields(self, position_ticket: int, fields: dict) -> None:
+        if position_ticket <= 0:
+            return
+        login = int(fields.get("Login", 0))
+        symbol = str(fields.get("Symbol", ""))
+        key = (login, symbol)
+        with self._trade_state_lock:
+            self._trade_orders.pop(position_ticket, None)
+            if position_ticket in self._trade_positions:
+                return
+            # Netting safety: do not speculatively seed if another position for (login, symbol) is already open.
+            if self._trade_pos_index.get(key):
+                return
+            self._trade_positions[position_ticket] = fields
+            self._trade_pos_index.setdefault(key, set()).add(position_ticket)
+
+    def update_cached_trade_fields(self, cmd: dict) -> None:
+        op = cmd.get("op")
+        login = int(cmd.get("login", 0))
+        if op == "ModifyOrder":
+            order_ticket = int(cmd.get("order_ticket") or 0)
+            if order_ticket <= 0:
+                return
+            with self._trade_state_lock:
+                order = self._trade_orders.get(order_ticket)
+                if order is not None and int(order.get("Login", 0)) == login:
+                    updated = dict(order)
+                    if "price_order" in cmd:
+                        updated["PriceOrder"] = float(cmd["price_order"])
+                    if "price_trigger" in cmd:
+                        updated["PriceTrigger"] = float(cmd["price_trigger"])
+                    if "price_sl" in cmd:
+                        updated["PriceSL"] = float(cmd["price_sl"])
+                    if "price_tp" in cmd:
+                        updated["PriceTP"] = float(cmd["price_tp"])
+                    if "time_expiration" in cmd:
+                        updated["TimeExpiration"] = int(cmd["time_expiration"])
+                    if "type_time" in cmd:
+                        updated["TypeTime"] = int(cmd["type_time"])
+                    if "comment" in cmd:
+                        updated["Comment"] = str(cmd["comment"])
+                    self._trade_orders[order_ticket] = updated
+        elif op == "ModifyPosition":
+            position_ticket = int(cmd.get("position_ticket") or 0)
+            if position_ticket <= 0:
+                return
+            with self._trade_state_lock:
+                pos = self._trade_positions.get(position_ticket)
+                if pos is not None and int(pos.get("Login", 0)) == login:
+                    updated = dict(pos)
+                    if "price_sl" in cmd:
+                        updated["PriceSL"] = float(cmd["price_sl"])
+                    if "price_tp" in cmd:
+                        updated["PriceTP"] = float(cmd["price_tp"])
+                    self._trade_positions[position_ticket] = updated
+
+    def get_order_fields(self, order_ticket: int) -> Optional[dict]:
+        if not self._connected or not self._api or not (self.pump_mode & self.PUMP_MODE_ORDERS):
+            return None
+        with self._trade_state_lock:
+            cached = self._trade_orders.get(order_ticket)
+            if cached is not None:
+                return cached
+            # Never hit the MT5 C++ Pumping API when sinks are live;
+            # rare misses are resolved asynchronously in an isolated RPC worker off the hot path.
+            if self._order_sink is not None:
+                return None
+        try:
+            order = self._api.OrderGet(order_ticket)
+            if not order:
+                return None
+            self._cache_order_raw(order)
+            with self._trade_state_lock:
+                return self._trade_orders.get(order_ticket)
+        except Exception as e:
+            logger.debug("get_order_fields failed for order_ticket=%s: %s", order_ticket, e)
+            return None
+
+    def get_position_fields(self, position_ticket: int) -> Optional[dict]:
+        if not self._connected or not self._api or not (self.pump_mode & self.PUMP_MODE_POSITIONS):
+            return None
+        with self._trade_state_lock:
+            cached = self._trade_positions.get(position_ticket)
+            if cached is not None:
+                return cached
+            if self._position_sink is not None:
+                return None
+        try:
+            pos = self._api.PositionGetByTicket(position_ticket)
+            if not pos:
+                return None
+            self._cache_position_raw(pos)
+            with self._trade_state_lock:
+                return self._trade_positions.get(position_ticket)
+        except Exception as e:
+            logger.debug("get_position_fields failed for position_ticket=%s: %s", position_ticket, e)
+            return None
+
+    def _record_deal_settlement(self, deal_data: dict) -> None:
+        deal_ticket = int(deal_data.get("deal_ticket") or 0)
+        if deal_ticket <= 0:
+            return
+        with self._deal_lock:
+            self._recent_deals[deal_ticket] = deal_data
+            if len(self._recent_deals) > self._max_recent_deals:
+                self._recent_deals.popitem(last=False)
+            waiters = self._deal_waiters.pop(deal_ticket, None)
+        if waiters:
+            for ev in waiters:
+                ev.set()
+
+    def wait_deal(self, deal_ticket: int, timeout: float = 0.05) -> Optional[dict]:
+        if deal_ticket <= 0:
+            return None
+        with self._deal_lock:
+            found = self._recent_deals.get(deal_ticket)
+            if found is not None or timeout <= 0 or not self._connected or self._deal_sink is None:
+                return found
+            ev = threading.Event()
+            self._deal_waiters.setdefault(deal_ticket, []).append(ev)
+        ev.wait(timeout)
+        with self._deal_lock:
+            waiters = self._deal_waiters.get(deal_ticket)
+            if waiters:
+                try:
+                    waiters.remove(ev)
+                except ValueError:
+                    pass
+                if not waiters:
+                    self._deal_waiters.pop(deal_ticket, None)
+            return self._recent_deals.get(deal_ticket)
 
     def _refresh_account_snapshot_for_login(self, login: int, force: bool = False):
+        if not (self.pump_mode & self.PUMP_MODE_USERS):
+            return
         if login <= 0 or not self._api or not hasattr(self._api, 'UserAccountGet'):
             return
 
@@ -682,7 +912,7 @@ class PumpingManager:
                 'credit': float(getattr(account, 'Credit', 0.0)),
                 'equity': float(getattr(account, 'Equity', 0.0)),
                 'margin': float(getattr(account, 'Margin', 0.0)),
-                'free_margin': float(getattr(account, 'MarginFree', 0.0)),
+                'margin_free': float(getattr(account, 'MarginFree', 0.0)),
                 'margin_level': float(getattr(account, 'MarginLevel', 0.0)),
                 'profit': float(getattr(account, 'Profit', 0.0)),
             }
@@ -713,7 +943,7 @@ class PumpingManager:
                 'margin_level': margin_level,
                 'equity': account_snapshot.get('equity', 0.0),
                 'margin': account_snapshot.get('margin', 0.0),
-                'free_margin': account_snapshot.get('free_margin', 0.0),
+                'margin_free': account_snapshot.get('margin_free', 0.0),
                 'balance': account_snapshot.get('balance', 0.0),
                 'credit': account_snapshot.get('credit', 0.0),
                 'profit': account_snapshot.get('profit', 0.0),
@@ -936,6 +1166,10 @@ class PumpingManager:
             self._last_account.clear()
             self._last_ticks.clear()
             self._last_account_refresh_ts.clear()
+        with self._trade_state_lock:
+            self._trade_orders.clear()
+            self._trade_positions.clear()
+            self._trade_pos_index.clear()
         if old_orders or old_positions or old_margin or old_ticks:
             logger.info("Cleared state on disconnect: orders=%d, positions=%d, margin_status=%d, ticks=%d",
                        old_orders, old_positions, old_margin, old_ticks)
@@ -1263,8 +1497,8 @@ class PumpingManager:
     def _poll_orders(self):
         try:
             # None 表示读取失败，保留上次快照。只有空列表表示仓位已清空。
-            orders = self._fetch_bulk((("OrderRequestOpenByGroup", "*"),
-                                       ("OrderRequestOpen", 0)))
+            orders = self._request_by_group((("OrderRequestOpenByGroup", "*"),
+                                             ("OrderRequestOpen", 0)))
             if orders is None:
                 return
 
@@ -1279,43 +1513,67 @@ class PumpingManager:
                            self._connected, last_error)
 
             if not orders:
+                with self._trade_state_lock:
+                    self._trade_orders.clear()
                 if self._last_orders:
                     logger.debug("[POLL] All orders cleared, pushing %d DELETE events", len(self._last_orders))
                     with self._snapshot_lock:
-                        events = [PumpingEvent.now(EventType.ORDER_DELETE, {"order_id": oid, "login": data.get("login", 0)})
+                        events = [PumpingEvent.now(EventType.ORDER_DELETE, {"order_ticket": oid, "login": data.get("login", 0)})
                                   for oid, data in self._last_orders.items()]
                         self._last_orders = {}
                     self._dispatcher.dispatch_batch(events)
                 return
             
             current_orders = {}
+            new_trade_orders = {}
             for order in orders:
-                order_id = getattr(order, 'Order', 0)
-                if order_id:
-                    current_orders[order_id] = _order_to_dict(order)
+                order_ticket = getattr(order, 'Order', 0)
+                if order_ticket:
+                    current_orders[order_ticket] = _order_to_dict(order)
+                    try:
+                        order_type = int(order.Type)
+                        if order_type not in MARKET_ORDER_TYPES:
+                            new_trade_orders[int(order_ticket)] = {
+                                "Login": int(order.Login),
+                                "Symbol": str(order.Symbol),
+                                "Order": int(order_ticket),
+                                "Type": order_type,
+                                "PriceOrder": float(order.PriceOrder),
+                                "PriceTrigger": float(getattr(order, "PriceTrigger", 0.0)),
+                                "PriceSL": float(getattr(order, "PriceSL", 0.0)),
+                                "PriceTP": float(getattr(order, "PriceTP", 0.0)),
+                                "TypeTime": int(getattr(order, "TypeTime", 0)),
+                                "TimeExpiration": int(getattr(order, "TimeExpiration", 0)),
+                                "VolumeCurrent": int(getattr(order, "VolumeCurrent", 0)),
+                                "Comment": str(getattr(order, "Comment", "")),
+                            }
+                    except Exception:
+                        pass
+            with self._trade_state_lock:
+                self._trade_orders.update(new_trade_orders)
             
             with self._snapshot_lock:
                 last_orders = dict(self._last_orders)
 
             if len(current_orders) != len(last_orders):
-                logger.debug("[POLL] Order count changed: %d -> %d (ids: %s)", 
+                logger.debug("[POLL] Order count changed: %d -> %d (tickets: %s)", 
                            len(last_orders), len(current_orders),
                            list(current_orders.keys())[-5:] if current_orders else [])
             
             batch_events = []
-            for order_id, order_data in current_orders.items():
-                if order_id not in last_orders:
-                    logger.debug("[POLL] NEW ORDER detected by polling: order=%s, login=%s", 
-                               order_id, order_data.get('login'))
+            for order_ticket, order_data in current_orders.items():
+                if order_ticket not in last_orders:
+                    logger.debug("[POLL] NEW ORDER detected by polling: order_ticket=%s, login=%s", 
+                               order_ticket, order_data.get('login'))
                     batch_events.append(PumpingEvent.now(EventType.ORDER_ADD, order_data))
-                elif last_orders[order_id] != order_data:
+                elif last_orders[order_ticket] != order_data:
                     batch_events.append(PumpingEvent.now(EventType.ORDER_UPDATE, order_data))
             
-            for order_id in last_orders:
-                if order_id not in current_orders:
-                    last = last_orders[order_id]
+            for order_ticket in last_orders:
+                if order_ticket not in current_orders:
+                    last = last_orders[order_ticket]
                     batch_events.append(PumpingEvent.now(EventType.ORDER_DELETE, {
-                        "order_id": order_id,
+                        "order_ticket": order_ticket,
                         "login": last.get("login", 0),
                     }))
             
@@ -1329,42 +1587,65 @@ class PumpingManager:
     
     def _poll_positions(self):
         try:
-            positions = self._fetch_bulk((("PositionRequestByGroup", "*"),
-                                          ("PositionRequest", 0)))
+            positions = self._request_by_group((("PositionRequestByGroup", "*"),
+                                                ("PositionRequest", 0)))
             if positions is None:
                 return
 
             if not positions:
+                with self._trade_state_lock:
+                    self._trade_positions.clear()
+                    self._trade_pos_index.clear()
                 if self._last_positions:
                     logger.debug("[POLL] All positions cleared, pushing %d DELETE events", len(self._last_positions))
                     with self._snapshot_lock:
-                        events = [PumpingEvent.now(EventType.POSITION_DELETE, {"position_id": pid})
+                        events = [PumpingEvent.now(EventType.POSITION_DELETE, {"position_ticket": pid})
                                   for pid in self._last_positions]
                         self._last_positions = {}
                     self._dispatcher.dispatch_batch(events)
                 return
             
             current_positions = {}
+            new_trade_positions = {}
             for pos in positions:
-                pos_id = getattr(pos, 'Position', 0)
-                if pos_id:
-                    current_positions[pos_id] = _position_to_dict(pos)
+                position_ticket = getattr(pos, 'Position', 0)
+                if position_ticket:
+                    current_positions[position_ticket] = _position_to_dict(pos)
+                    try:
+                        vol = int(pos.Volume)
+                        new_trade_positions[int(position_ticket)] = {
+                            "Login": int(pos.Login),
+                            "Symbol": str(pos.Symbol),
+                            "Position": int(position_ticket),
+                            "Action": int(pos.Action),
+                            "Volume": vol,
+                            "VolumeExt": int(getattr(pos, "VolumeExt", 0) or vol * MT5_VOLUME_EXT_RATIO),
+                            "PriceOpen": float(pos.PriceOpen),
+                            "PriceSL": float(getattr(pos, "PriceSL", 0.0)),
+                            "PriceTP": float(getattr(pos, "PriceTP", 0.0)),
+                        }
+                    except Exception:
+                        pass
+            with self._trade_state_lock:
+                self._trade_positions.update(new_trade_positions)
+                for pid, prow in new_trade_positions.items():
+                    self._trade_pos_index.setdefault((prow["Login"], prow["Symbol"]), set()).add(pid)
             
             batch_events = []
             with self._snapshot_lock:
                 last_positions = dict(self._last_positions)
 
-            for pos_id, pos_data in current_positions.items():
-                if pos_id not in last_positions:
+            for position_ticket, pos_data in current_positions.items():
+                if position_ticket not in last_positions:
                     batch_events.append(PumpingEvent.now(EventType.POSITION_ADD, pos_data))
-                elif last_positions[pos_id] != pos_data:
+                elif last_positions[position_ticket] != pos_data:
                     batch_events.append(PumpingEvent.now(EventType.POSITION_UPDATE, pos_data))
             
-            for pos_id in last_positions:
-                if pos_id not in current_positions:
-                    last = last_positions[pos_id]
+            for position_ticket in last_positions:
+                if position_ticket not in current_positions:
+                    last = last_positions[position_ticket]
                     batch_events.append(PumpingEvent.now(EventType.POSITION_DELETE, {
-                        "position_id": pos_id,
+                        "position_ticket": position_ticket,
                         "login": last.get("login", 0),
                     }))
             
@@ -1487,7 +1768,7 @@ class PumpingManager:
         except Exception as e:
             logger.debug("Margin call polling error: %s", e)
 
-    def _fetch_bulk(self, candidates) -> Optional[list]:
+    def _request_by_group(self, candidates) -> Optional[list]:
         pool = self._query_pool
         if pool is not None:
             try:
@@ -1496,7 +1777,7 @@ class PumpingManager:
                 now = time.time()
                 if now - self._pool_call_warned > 60:
                     self._pool_call_warned = now
-                    logger.warning("Bulk fetch: pool acquire failed, keeping snapshots: %s", e)
+                    logger.warning("Group request: pool acquire failed, keeping snapshots: %s", e)
                 return None
             try:
                 for method, arg in candidates:
@@ -1506,7 +1787,7 @@ class PumpingManager:
                     try:
                         result = getattr(conn.api, method)(arg)
                     except Exception as e:
-                        logger.warning("Bulk fetch %s failed via pool, aborting round: %s", method, e)
+                        logger.warning("Group request %s failed via pool, aborting round: %s", method, e)
                         return None
                     if isinstance(result, (list, tuple)):
                         return list(result)
@@ -1525,7 +1806,7 @@ class PumpingManager:
             try:
                 result = getattr(self._api, method)(arg)
             except Exception as e:
-                logger.debug("Bulk fetch %s failed: %s", method, e)
+                logger.debug("Group request %s failed: %s", method, e)
                 continue
             if isinstance(result, (list, tuple)):
                 return list(result)
@@ -1564,7 +1845,7 @@ class PumpingManager:
             margin_level = float(getattr(account, 'MarginLevel', 0.0))
             equity = float(getattr(account, 'Equity', 0.0))
             margin = float(getattr(account, 'Margin', 0.0))
-            free_margin = float(getattr(account, 'MarginFree', 0.0))
+            margin_free = float(getattr(account, 'MarginFree', 0.0))
             balance = float(getattr(account, 'Balance', 0.0))
             credit = float(getattr(account, 'Credit', 0.0))
             profit = float(getattr(account, 'Profit', 0.0))
@@ -1583,7 +1864,7 @@ class PumpingManager:
                     'profit': profit,
                     'equity': equity,
                     'margin': margin,
-                    'free_margin': free_margin,
+                    'margin_free': margin_free,
                     'margin_level': margin_level,
                 }
             
@@ -1603,7 +1884,7 @@ class PumpingManager:
                     'margin_level': margin_level,
                     'equity': equity,
                     'margin': margin,
-                    'free_margin': free_margin,
+                    'margin_free': margin_free,
                     'balance': balance,
                     'credit': credit,
                     'profit': profit,
@@ -1655,12 +1936,10 @@ class PumpingEventCallback:
     def on_order_update(self, order: dict):
         self._dispatcher.dispatch(PumpingEvent.now(EventType.ORDER_UPDATE, order))
     
-    def on_order_delete(self, order_id: int):
-        order = self._last_orders.pop(order_id, None)
-        login = order.get('login', 0) if order else 0
+    def on_order_delete(self, order_ticket: int, login: int = 0):
         self._dispatcher.dispatch(PumpingEvent.now(
             EventType.ORDER_DELETE,
-            {"order_id": order_id, "login": login}
+            {"order_ticket": order_ticket, "login": login}
         ))
     
     def on_position_add(self, position: dict):
@@ -1669,12 +1948,10 @@ class PumpingEventCallback:
     def on_position_update(self, position: dict):
         self._dispatcher.dispatch(PumpingEvent.now(EventType.POSITION_UPDATE, position))
     
-    def on_position_delete(self, position_id: int):
-        pos = self._last_positions.pop(position_id, None)
-        login = pos.get('login', 0) if pos else 0
+    def on_position_delete(self, position_ticket: int, login: int = 0):
         self._dispatcher.dispatch(PumpingEvent.now(
             EventType.POSITION_DELETE,
-            {"position_id": position_id, "login": login}
+            {"position_ticket": position_ticket, "login": login}
         ))
     
     def on_deal(self, deal: dict):
@@ -1829,42 +2106,43 @@ class OrderSink:
     
     def OnOrderAdd(self, order):
         try:
+            self._manager._cache_order_raw(order)
             order_data = _order_to_dict(order)
             self._manager._update_order_snapshot_from_sink(EventType.ORDER_ADD, order_data)
             self._manager._refresh_account_snapshot_for_login(int(order_data.get('login', 0)))
-            logger.debug("OnOrderAdd callback: order=%s, login=%s", 
-                       order_data.get('order'), order_data.get('login'))
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.ORDER_ADD,
-                order_data
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.ORDER_ADD,
+                    order_data
+                ))
         except Exception as e:
             logger.error("OnOrderAdd error: %s", e, exc_info=True)
     
     def OnOrderUpdate(self, order):
         try:
+            self._manager._cache_order_raw(order)
             order_data = _order_to_dict(order)
             self._manager._update_order_snapshot_from_sink(EventType.ORDER_UPDATE, order_data)
             self._manager._refresh_account_snapshot_for_login(int(order_data.get('login', 0)))
-            logger.debug("OnOrderUpdate callback: order=%s, login=%s", 
-                       order_data.get('order'), order_data.get('login'))
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.ORDER_UPDATE,
-                order_data
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.ORDER_UPDATE,
+                    order_data
+                ))
         except Exception as e:
             logger.error("OnOrderUpdate error: %s", e, exc_info=True)
     
     def OnOrderDelete(self, order):
         try:
+            self._manager._cache_order_raw(order, delete=True)
             order_data = _order_to_dict(order)
             self._manager._update_order_snapshot_from_sink(EventType.ORDER_DELETE, order_data)
             self._manager._refresh_account_snapshot_for_login(int(order_data.get('login', 0)))
-            logger.debug("OnOrderDelete callback: order=%s, login=%s", order_data.get('order_id'), order_data.get('login'))
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.ORDER_DELETE,
-                order_data
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.ORDER_DELETE,
+                    order_data
+                ))
         except Exception as e:
             logger.warning("OnOrderDelete error: %s", e)
 
@@ -1877,38 +2155,43 @@ class PositionSink:
     
     def OnPositionAdd(self, position):
         try:
+            self._manager._cache_position_raw(position)
             pos_data = _position_to_dict(position)
             self._manager._update_position_snapshot_from_sink(EventType.POSITION_ADD, pos_data)
             self._manager._refresh_account_snapshot_for_login(int(pos_data.get('login', 0)))
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.POSITION_ADD,
-                pos_data
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.POSITION_ADD,
+                    pos_data
+                ))
         except Exception as e:
             logger.warning("OnPositionAdd error: %s", e)
     
     def OnPositionUpdate(self, position):
         try:
+            self._manager._cache_position_raw(position)
             pos_data = _position_to_dict(position)
             self._manager._update_position_snapshot_from_sink(EventType.POSITION_UPDATE, pos_data)
             self._manager._refresh_account_snapshot_for_login(int(pos_data.get('login', 0)))
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.POSITION_UPDATE,
-                pos_data
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.POSITION_UPDATE,
+                    pos_data
+                ))
         except Exception as e:
             logger.warning("OnPositionUpdate error: %s", e)
     
     def OnPositionDelete(self, position):
         try:
+            self._manager._cache_position_raw(position, delete=True)
             pos_data = _position_to_dict(position)
             self._manager._update_position_snapshot_from_sink(EventType.POSITION_DELETE, pos_data)
             self._manager._refresh_account_snapshot_for_login(int(pos_data.get('login', 0)))
-            logger.debug("OnPositionDelete callback: position_id=%s, login=%s", pos_data.get('position_id'), pos_data.get('login'))
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.POSITION_DELETE,
-                pos_data
-            ))
+            if self._dispatcher.subscriber_count():
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.POSITION_DELETE,
+                    pos_data
+                ))
         except Exception as e:
             logger.warning("OnPositionDelete error: %s", e)
 
@@ -1921,13 +2204,25 @@ class DealSink:
     
     def OnDealAdd(self, deal):
         try:
-            deal_data = _deal_to_dict(deal)
-            login = int(deal_data.get('login', 0))
+            login = int(getattr(deal, "Login", 0))
+            self._manager._record_deal_settlement(
+                {
+                    "deal_ticket": int(getattr(deal, "Deal", 0)),
+                    "order_ticket": int(getattr(deal, "Order", 0)),
+                    "login": login,
+                    "entry": int(getattr(deal, "Entry", 0)),
+                    "volume_ext": int(getattr(deal, "VolumeExt", 0)),
+                    "profit": float(getattr(deal, "Profit", 0.0)),
+                    "time": int(getattr(deal, "Time", 0)),
+                }
+            )
             self._manager._refresh_account_snapshot_for_login(login, force=True)
-            self._dispatcher.dispatch(PumpingEvent.now(
-                EventType.DEAL_ADD,
-                deal_data
-            ))
+            if self._dispatcher.subscriber_count():
+                deal_data = _deal_to_dict(deal)
+                self._dispatcher.dispatch(PumpingEvent.now(
+                    EventType.DEAL_ADD,
+                    deal_data
+                ))
             self._manager._handle_stop_out_deal(login, deal)
         except Exception as e:
             logger.warning("OnDealAdd error: %s", e)
@@ -1952,14 +2247,14 @@ def _order_to_dict(order) -> dict:
     time_setup = int(getattr(order, 'TimeSetup', 0))
     time_done = int(getattr(order, 'TimeDone', 0))
     return {
-        "order_id": int(getattr(order, 'Order', 0)),
+        "order_ticket": int(getattr(order, 'Order', 0)),
         "login": int(getattr(order, 'Login', 0)),
         "symbol": str(getattr(order, 'Symbol', '')),
         "type": int(getattr(order, 'Type', 0)),
         "type_fill": int(getattr(order, 'TypeFill', 0)),
         "type_time": int(getattr(order, 'TypeTime', 0)),
-        "volume_initial": float(getattr(order, 'VolumeInitial', 0)) / 10000.0,
-        "volume_current": float(getattr(order, 'VolumeCurrent', 0)) / 10000.0,
+        "volume_initial_lots": float(getattr(order, 'VolumeInitial', 0)) / float(MT5_VOLUME_SCALE),
+        "volume_current_lots": float(getattr(order, 'VolumeCurrent', 0)) / float(MT5_VOLUME_SCALE),
         "price_order": float(getattr(order, 'PriceOrder', 0.0)),
         "price_trigger": float(getattr(order, 'PriceTrigger', 0.0)),
         "price_current": float(getattr(order, 'PriceCurrent', 0.0)),
@@ -1980,18 +2275,21 @@ def _order_to_dict(order) -> dict:
 def _position_to_dict(position) -> dict:
     time_create = int(getattr(position, 'TimeCreate', 0))
     time_update = int(getattr(position, 'TimeUpdate', 0))
+    vol_ext = int(getattr(position, 'VolumeExt', 0))
+    vol_raw = int(getattr(position, 'Volume', 0))
     return {
-        "position_id": int(getattr(position, 'Position', 0)),
+        "position_ticket": int(getattr(position, 'Position', 0)),
         "login": int(getattr(position, 'Login', 0)),
         "symbol": str(getattr(position, 'Symbol', '')),
         "action": int(getattr(position, 'Action', 0)),
-        "volume": float(getattr(position, 'Volume', 0)) / 10000.0,
+        "volume_lots": vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else vol_raw / float(MT5_VOLUME_SCALE),
+        "volume_ext": vol_ext or vol_raw * MT5_VOLUME_EXT_RATIO,
         "price_open": float(getattr(position, 'PriceOpen', 0.0)),
         "price_current": float(getattr(position, 'PriceCurrent', 0.0)),
         "price_sl": float(getattr(position, 'PriceSL', 0.0)),
         "price_tp": float(getattr(position, 'PriceTP', 0.0)),
         "profit": float(getattr(position, 'Profit', 0.0)),
-        "swap": float(getattr(position, 'Storage', 0.0)),
+        "storage": float(getattr(position, 'Storage', 0.0)),
         "time_create": time_create,
         "time_create_msc": int(getattr(position, 'TimeCreateMsc', time_create * 1000)),
         "time_update": time_update,
@@ -2005,24 +2303,29 @@ def _position_to_dict(position) -> dict:
 
 def _deal_to_dict(deal) -> dict:
     time_sec = int(getattr(deal, 'Time', 0))
+    vol_ext = int(getattr(deal, 'VolumeExt', 0))
+    vol_raw = int(getattr(deal, 'Volume', 0))
+    vol_closed_ext = int(getattr(deal, 'VolumeClosedExt', 0))
+    vol_closed_raw = int(getattr(deal, 'VolumeClosed', 0))
     return {
-        "deal_id": int(getattr(deal, 'Deal', 0)),
-        "order_id": int(getattr(deal, 'Order', 0)),
+        "deal_ticket": int(getattr(deal, 'Deal', 0)),
+        "order_ticket": int(getattr(deal, 'Order', 0)),
         "login": int(getattr(deal, 'Login', 0)),
         "symbol": str(getattr(deal, 'Symbol', '')),
         "action": int(getattr(deal, 'Action', 0)),
         "entry": int(getattr(deal, 'Entry', 0)),
-        "volume": float(getattr(deal, 'Volume', 0)) / 10000.0,
-        "volume_ext": int(getattr(deal, 'VolumeExt', 0)),
-        "volume_closed_ext": int(getattr(deal, 'VolumeClosedExt', 0)),
-        "volume_lots": (int(getattr(deal, 'VolumeExt', 0)) / 100000000.0
-                        if getattr(deal, 'VolumeExt', 0) else int(getattr(deal, 'Volume', 0)) / 10000.0),
-        "volume_closed_lots": (int(getattr(deal, 'VolumeClosedExt', 0)) / 100000000.0
-                               if getattr(deal, 'VolumeClosedExt', 0)
-                               else int(getattr(deal, 'VolumeClosed', 0)) / 10000.0),
+        "volume": vol_raw,
+        "volume_ext": vol_ext,
+        "volume_closed_ext": vol_closed_ext,
+        "volume_lots": (vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else vol_raw / float(MT5_VOLUME_SCALE)),
+        "volume_closed_lots": (
+            vol_closed_ext / float(MT5_VOLUME_EXT_SCALE)
+            if vol_closed_ext
+            else vol_closed_raw / float(MT5_VOLUME_SCALE)
+        ),
         "price": float(getattr(deal, 'Price', 0.0)),
         "profit": float(getattr(deal, 'Profit', 0.0)),
-        "swap": float(getattr(deal, 'Storage', 0.0)),
+        "storage": float(getattr(deal, 'Storage', 0.0)),
         "commission": float(getattr(deal, 'Commission', 0.0)),
         "fee": float(getattr(deal, 'Fee', 0.0)),
         "time": time_sec,

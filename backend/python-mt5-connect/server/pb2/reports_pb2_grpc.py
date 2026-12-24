@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import reports_pb2 as reports__pb2
+from pb2 import reports_pb2 as reports__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class ReportsServiceStub(object):
-    """==================== Reports Service ====================
-    Reporting and analytics
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -57,16 +54,6 @@ class ReportsServiceStub(object):
                 request_serializer=reports__pb2.GenerateReportRequest.SerializeToString,
                 response_deserializer=reports__pb2.GenerateReportResponse.FromString,
                 _registered_method=True)
-        self.GetSpreadConfig = channel.unary_unary(
-                '/mt5.ReportsService/GetSpreadConfig',
-                request_serializer=reports__pb2.GetSpreadConfigRequest.SerializeToString,
-                response_deserializer=reports__pb2.GetSpreadConfigResponse.FromString,
-                _registered_method=True)
-        self.UpdateSpread = channel.unary_unary(
-                '/mt5.ReportsService/UpdateSpread',
-                request_serializer=reports__pb2.UpdateSpreadRequest.SerializeToString,
-                response_deserializer=reports__pb2.UpdateSpreadResponse.FromString,
-                _registered_method=True)
         self.GetJournalLogs = channel.unary_unary(
                 '/mt5.ReportsService/GetJournalLogs',
                 request_serializer=reports__pb2.GetJournalLogsRequest.SerializeToString,
@@ -80,10 +67,7 @@ class ReportsServiceStub(object):
 
 
 class ReportsServiceServicer(object):
-    """==================== Reports Service ====================
-    Reporting and analytics
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def GetAccountSummary(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -109,18 +93,6 @@ class ReportsServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetSpreadConfig(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def UpdateSpread(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
     def GetJournalLogs(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -128,8 +100,7 @@ class ReportsServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetMarketSummary(self, request, context):
-        """Market summary (replaces Brokeree /summary API)
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -157,16 +128,6 @@ def add_ReportsServiceServicer_to_server(servicer, server):
                     request_deserializer=reports__pb2.GenerateReportRequest.FromString,
                     response_serializer=reports__pb2.GenerateReportResponse.SerializeToString,
             ),
-            'GetSpreadConfig': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetSpreadConfig,
-                    request_deserializer=reports__pb2.GetSpreadConfigRequest.FromString,
-                    response_serializer=reports__pb2.GetSpreadConfigResponse.SerializeToString,
-            ),
-            'UpdateSpread': grpc.unary_unary_rpc_method_handler(
-                    servicer.UpdateSpread,
-                    request_deserializer=reports__pb2.UpdateSpreadRequest.FromString,
-                    response_serializer=reports__pb2.UpdateSpreadResponse.SerializeToString,
-            ),
             'GetJournalLogs': grpc.unary_unary_rpc_method_handler(
                     servicer.GetJournalLogs,
                     request_deserializer=reports__pb2.GetJournalLogsRequest.FromString,
@@ -186,10 +147,7 @@ def add_ReportsServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class ReportsService(object):
-    """==================== Reports Service ====================
-    Reporting and analytics
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def GetAccountSummary(request,
@@ -289,60 +247,6 @@ class ReportsService(object):
             '/mt5.ReportsService/GenerateReport',
             reports__pb2.GenerateReportRequest.SerializeToString,
             reports__pb2.GenerateReportResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetSpreadConfig(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.ReportsService/GetSpreadConfig',
-            reports__pb2.GetSpreadConfigRequest.SerializeToString,
-            reports__pb2.GetSpreadConfigResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def UpdateSpread(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.ReportsService/UpdateSpread',
-            reports__pb2.UpdateSpreadRequest.SerializeToString,
-            reports__pb2.UpdateSpreadResponse.FromString,
             options,
             channel_credentials,
             insecure,

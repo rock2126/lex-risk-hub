@@ -95,7 +95,16 @@ class TestCompoundOpRegistry(unittest.TestCase):
             mt5_worker._COMPOUND_OPS.pop(name, None)
 
     def test_real_compound_ops_are_registered(self):
-        for name in ("dealer_send", "dealer_answer", "user_add", "user_update", "order_update"):
+        for name in (
+            "dealer_send",
+            "dealer_answer",
+            "user_add",
+            "user_update",
+            "request_close_deals",
+            "order_cancel_batch",
+            "build_dealer_request",
+            "build_dealer_requests_batch",
+        ):
             self.assertIn(name, mt5_worker._COMPOUND_OPS)
 
 

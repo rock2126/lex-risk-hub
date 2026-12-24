@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from http_utils import _Ctx, _R, require_auth
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
 from services.config_service import ConfigService
 
 router = APIRouter()
@@ -58,32 +58,30 @@ class RoutesResp(BaseResp):
 
 
 class UpdateRouteReq(BaseModel):
-    route_id: str = Field(..., description="路由规则名 (GetRoutes 返回的 symbol 字段)")
+    route_name: str = Field(..., description="路由规则名 (GetRoutes 返回的 name 字段)")
     enabled: bool = Field(..., description="启用/禁用该路由")
-    symbol: str = Field("", description="暂不支持修改, 传入将被拒绝")
-    gateway: str = Field("", description="暂不支持修改, 传入将被拒绝")
 
 
-class DataSourcesResp(BaseResp):
+class FeedersResp(BaseResp):
     data: List[Dict[str, Any]] = []
 
 
 @router.get("/server-config", response_model=ServerConfigResp, summary="获取服务器配置 (GetServerConfig)")
 def get_server_config(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetServerConfig(_R(), _Ctx())
+    r = _svc(request).GetServerConfig(RpcRequestProxy(), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None)) if r.ret_code == 0 else None
     return ServerConfigResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
 @router.put("/server-config", response_model=BaseResp, summary="更新服务器配置 (UpdateServerConfig)")
 def update_server_config(body: UpdateServerConfigReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).UpdateServerConfig(_R(**body.model_dump()), _Ctx())
+    r = _svc(request).UpdateServerConfig(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0))
 
 
 @router.get("/holidays", response_model=HolidaysResp, summary="获取假期列表 (GetHolidays)")
 def get_holidays(request: Request, year: int = 0, _=Depends(require_auth)):
-    r = _svc(request).GetHolidays(_R(year=year), _Ctx())
+    r = _svc(request).GetHolidays(RpcRequestProxy(year=year), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "holidays", []) or []
     data = [_proto_to_dict(h) for h in inner]
     return HolidaysResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)
@@ -91,19 +89,19 @@ def get_holidays(request: Request, year: int = 0, _=Depends(require_auth)):
 
 @router.post("/holidays", response_model=BaseResp, summary="添加假期 (AddHoliday)")
 def add_holiday(body: AddHolidayReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).AddHoliday(_R(**body.model_dump()), _Ctx())
+    r = _svc(request).AddHoliday(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0))
 
 
 @router.delete("/holidays/{holiday_id}", response_model=BaseResp, summary="删除假期 (DeleteHoliday)")
 def delete_holiday(holiday_id: str, request: Request, _=Depends(require_auth)):
-    r = _svc(request).DeleteHoliday(_R(holiday_id=holiday_id), _Ctx())
+    r = _svc(request).DeleteHoliday(RpcRequestProxy(holiday_id=holiday_id), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0))
 
 
 @router.get("/routes", response_model=RoutesResp, summary="获取路由配置 (GetRoutes)")
 def get_routes(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetRoutes(_R(), _Ctx())
+    r = _svc(request).GetRoutes(RpcRequestProxy(), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "routes", []) or []
     data = [_proto_to_dict(rt) for rt in inner]
     return RoutesResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)
@@ -111,13 +109,13 @@ def get_routes(request: Request, _=Depends(require_auth)):
 
 @router.put("/routes", response_model=BaseResp, summary="更新路由配置 (UpdateRoute)")
 def update_route(body: UpdateRouteReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).UpdateRoute(_R(**body.model_dump()), _Ctx())
+    r = _svc(request).UpdateRoute(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0))
 
 
-@router.get("/data-sources", response_model=DataSourcesResp, summary="获取数据源配置 (GetDataSources)")
-def get_data_sources(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetDataSources(_R(), _Ctx())
-    inner = r.result.sources or []
-    data = [_proto_to_dict(ds) for ds in inner]
-    return DataSourcesResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)
+@router.get("/feeders", response_model=FeedersResp, summary="获取行情馈送源配置 (GetFeeders)")
+def get_feeders(request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetFeeders(RpcRequestProxy(), HttpRpcContext())
+    inner = getattr(getattr(r, "result", None), "feeders", []) or []
+    data = [_proto_to_dict(f) for f in inner]
+    return FeedersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)

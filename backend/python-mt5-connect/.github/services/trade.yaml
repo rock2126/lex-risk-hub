@@ -4,13 +4,13 @@ grpcRoute:
   enabled: true
   methods:
   - SendOrder
+  - ModifyOrder
+  - ModifyPosition
+  - CancelOrder
   - ClosePosition
-  - DeleteOrder
-  - UpdateOrder
-  - RequestFirst
-  - RequestLock
-  - RequestConfirm
-  - RequestSend
+  - DealerGetRequest
+  - DealerLockRequest
+  - DealerAnswerRequest
 
 httpRoute:
   enabled: true
@@ -34,4 +34,4 @@ environments:
 - name: LARK_SERVICE_NAME
   value: "mt5-trade"
 - name: MT5_METHODS_SUBSET
-  value: "SendOrder,ClosePosition,DeleteOrder,UpdateOrder,RequestFirst,RequestLock,RequestConfirm,RequestSend"
+  value: "SendOrder,ModifyOrder,ModifyPosition,CancelOrder,ClosePosition,DealerGetRequest,DealerLockRequest,DealerAnswerRequest"

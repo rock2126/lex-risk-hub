@@ -13,7 +13,8 @@ except ImportError:
     _JWT_OK = False
 
 
-class _R:
+class RpcRequestProxy:
+    """Lightweight attribute proxy emulating a protobuf request object for HTTP-to-service dispatch."""
 
     def __init__(self, **kwargs):
         object.__setattr__(self, "_data", kwargs)
@@ -29,7 +30,8 @@ class _R:
         return self._data.get(name) is not None
 
 
-class _Ctx:
+class HttpRpcContext:
+    """Minimal gRPC-compatible context stub for in-process HTTP calls."""
 
     def set_code(self, *_):
         pass

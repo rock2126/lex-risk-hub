@@ -183,8 +183,10 @@ class TestServiceMethodsExist(unittest.TestCase):
         with open(service_file, 'r') as f:
             content = f.read()
         
-        expected_methods = ['SendOrder', 'ClosePosition', 'DeleteOrder',
-                           'RequestConfirm', 'RequestSend']
+        expected_methods = [
+            'SendOrder', 'ModifyOrder', 'ModifyPosition', 'CancelOrder', 'ClosePosition',
+            'DealerGetRequest', 'DealerLockRequest', 'DealerAnswerRequest',
+        ]
         
         for method in expected_methods:
             self.assertIn(f'def {method}', content, 
@@ -212,8 +214,8 @@ class TestServiceMethodsExist(unittest.TestCase):
         with open(service_file, 'r') as f:
             content = f.read()
         
-        expected_methods = ['GetUser', 'GetAccount', 'GetPositions', 
-                           'GetDeals', 'GetAllOrders']
+        expected_methods = ['GetUser', 'GetAccount', 'GetPositions',
+                           'GetDeals', 'GetOpenOrders', 'GetHistoryOrders']
         
         for method in expected_methods:
             self.assertIn(f'def {method}', content,
@@ -229,7 +231,7 @@ class TestServiceMethodsExist(unittest.TestCase):
             content = f.read()
         
         expected_methods = ['AddUser', 'UpdateUser',
-                           'CreateOrUpdateSymbol', 'DeleteSymbol']
+                           'UpsertSymbol', 'DeleteSymbol']
         
         for method in expected_methods:
             self.assertIn(f'def {method}', content,

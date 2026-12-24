@@ -6,20 +6,22 @@ from dataclasses import asdict, dataclass
 from threading import Event, Lock
 
 import MT5Manager as mt5
+from mt5_constants import (
+    TA_DEALER_ORD_PENDING,
+    TRADE_RETCODE_DONE,
+    TRADE_RETCODE_DONE_PARTIAL,
+    TRADE_RETCODE_PLACED,
+)
 from mt5_utils import get_mt5_retcode_desc
 
 logger = logging.getLogger(__name__)
-
-PLACED = 10008
-DONE = 10009
-PARTIAL = 10010
 
 
 @dataclass(frozen=True, slots=True)
 class DealerAnswer:
     retcode: int
-    order_id: int
-    deal_id: int
+    order_ticket: int
+    deal_ticket: int
     price: float
     volume_ext: int
 
@@ -27,19 +29,19 @@ class DealerAnswer:
     def from_request(cls, request):
         return cls(
             retcode=int(request.ResultRetcode),
-            order_id=int(request.ResultOrder),
-            deal_id=int(request.ResultDeal),
+            order_ticket=int(request.ResultOrder),
+            deal_ticket=int(request.ResultDeal),
             price=float(request.ResultPrice),
             volume_ext=int(request.ResultVolumeExt),
         )
 
     def outcome(self, *, pending: bool) -> dict:
         fields = asdict(self)
-        if self.retcode == DONE or (pending and self.retcode == PLACED):
+        if self.retcode == TRADE_RETCODE_DONE or (pending and self.retcode == TRADE_RETCODE_PLACED):
             return dict(fields, status="ok")
-        if self.retcode == PLACED:
+        if self.retcode == TRADE_RETCODE_PLACED:
             message = "请求已受理，尚未确认成交，请核对订单和持仓"
-        elif self.retcode == PARTIAL:
+        elif self.retcode == TRADE_RETCODE_DONE_PARTIAL:
             message = "部分执行，请核对成交量，勿整笔重发"
         else:
             message = get_mt5_retcode_desc(self.retcode)
@@ -90,5 +92,5 @@ def send_dealer_request(api, fields: dict, wait_timeout: float) -> dict:
         except Exception:
             logger.exception("Could not unsubscribe from the expired dealer request")
         return {"status": "wait_timeout"}
-    pending = fields["Action"] == int(mt5.MTRequest.EnTradeActions.TA_DEALER_ORD_PENDING)
+    pending = fields["Action"] == TA_DEALER_ORD_PENDING
     return answer.outcome(pending=pending)

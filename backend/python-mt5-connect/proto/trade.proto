@@ -9,32 +9,29 @@ import "common.proto";
 
 service TradeService {
     rpc SendOrder (SendOrderRequest) returns (SendOrderResponse);
-    rpc UpdateOrder (UpdateOrderRequest) returns (UpdateOrderResponse);
-    rpc DeleteOrder (DeleteOrderRequest) returns (DeleteOrderResponse);
+    rpc ModifyOrder (ModifyOrderRequest) returns (ModifyOrderResponse);
+    rpc ModifyPosition (ModifyPositionRequest) returns (ModifyPositionResponse);
+    rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
     rpc ClosePosition (ClosePositionRequest) returns (ClosePositionResponse);
-    
-    rpc Deposit (DepositRequest) returns (DepositResponse);
-    rpc Withdraw (WithdrawRequest) returns (WithdrawResponse);
-    rpc CreditDeposit (CreditDepositRequest) returns (CreditDepositResponse);
-    rpc CreditWithdraw (CreditWithdrawRequest) returns (CreditWithdrawResponse);
-    
-    rpc RequestFirst (RequestFirstRequest) returns (RequestFirstResponse);
-    rpc RequestLock (RequestLockRequest) returns (RequestLockResponse);
-    rpc RequestConfirm (RequestConfirmRequest) returns (RequestConfirmResponse);
-    rpc RequestSend (RequestSendRequest) returns (RequestSendResponse);
+
+    rpc DealerGetRequest (DealerGetRequestRequest) returns (DealerGetRequestResponse);
+    rpc DealerLockRequest (DealerLockRequestRequest) returns (DealerLockRequestResponse);
+    rpc DealerAnswerRequest (DealerAnswerRequestRequest) returns (DealerAnswerRequestResponse);
 }
 
 
 message SendOrderRequest {
     int64 login = 1;
     string symbol = 2;
-    double volume = 3;
-    string type = 4;
-    double price = 5;
-    double sl = 6;
-    double tp = 7;
-    string comment = 8;
-    string expiration = 9;
+    double volume_lots = 3;
+    string order_type = 4;
+    double price_order = 5;
+    double price_trigger = 6;
+    double price_sl = 7;
+    double price_tp = 8;
+    string type_time = 9;
+    string expiration = 10;
+    string comment = 11;
 }
 
 message SendOrderResponse {
@@ -43,38 +40,57 @@ message SendOrderResponse {
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        int64 order_id = 1;
-        int64 deal_id = 2;
+        int64 order_ticket = 1;
+        int64 deal_ticket = 2;
     }
 }
 
-message UpdateOrderRequest {
-    int64 order_id = 1;
-    MTOrder order = 2;
+message ModifyOrderRequest {
+    int64 login = 1;
+    int64 order_ticket = 2;
+    optional double price_order = 3;
+    optional double price_trigger = 4;
+    optional double price_sl = 5;
+    optional double price_tp = 6;
+    string type_time = 7;
+    int64 time_expiration = 8;
+    string comment = 9;
 }
 
-message UpdateOrderResponse {
+message ModifyOrderResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
 }
 
-message DeleteOrderRequest {
-    int64 order_id = 1;
+message ModifyPositionRequest {
+    int64 login = 1;
+    int64 position_ticket = 2;
+    optional double price_sl = 3;
+    optional double price_tp = 4;
+}
+
+message ModifyPositionResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+message CancelOrderRequest {
+    int64 order_ticket = 1;
     int64 login = 2;
 }
 
-message DeleteOrderResponse {
+message CancelOrderResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
 }
 
-
 message ClosePositionRequest {
     int64 login = 1;
-    int64 position = 2;
-    double volume = 3;
+    int64 position_ticket = 2;
+    double volume_lots = 3;
 }
 
 message ClosePositionResponse {
@@ -83,111 +99,44 @@ message ClosePositionResponse {
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        int64 order_id = 1;
-        double close_price = 2;
-        int64 close_time = 3;
-        double profit = 4;
-        int64 deal_id = 5;
+        int64 order_ticket = 1;
+        int64 deal_ticket = 2;
+        double close_price = 3;
+        int64 close_time = 4;
+        double profit = 5;
         bool profit_confirmed = 6;
     }
 }
 
 
-message DepositRequest {
-    int64 login = 1;
-    double amount = 2;
-    string currency = 3;
-    string comment = 4;
-    bool enable_trading = 5;
+message DealerGetRequestRequest {
 }
 
-message DepositResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    AccountDetail result = 4;
-}
-
-message WithdrawRequest {
-    int64 login = 1;
-    double amount = 2;
-    string currency = 3;
-    string comment = 4;
-}
-
-message WithdrawResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    AccountDetail result = 4;
-}
-
-message CreditDepositRequest {
-    int64 login = 1;
-    double amount = 2;
-    string comment = 3;
-}
-
-message CreditDepositResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    AccountDetail result = 4;
-}
-
-message CreditWithdrawRequest {
-    int64 login = 1;
-    double amount = 2;
-    string comment = 3;
-}
-
-message CreditWithdrawResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    AccountDetail result = 4;
-}
-
-
-message RequestFirstRequest {
-}
-
-message RequestFirstResponse {
+message DealerGetRequestResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     MTRequest result = 4;
 }
 
-message RequestLockRequest {
-    int64 id = 1;
+message DealerLockRequestRequest {
+    int64 request_id = 1;
 }
 
-message RequestLockResponse {
+message DealerLockRequestResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     MTRequest result = 4;
 }
 
-message RequestConfirmRequest {
-    int64 id = 1;
+message DealerAnswerRequestRequest {
+    int64 request_id = 1;
     MTConfirm confirm = 2;
 }
 
-message RequestConfirmResponse {
+message DealerAnswerRequestResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
-}
-
-message RequestSendRequest {
-    DealerRequest request = 1;
-}
-
-message RequestSendResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    DealerResponse result = 4;
 }

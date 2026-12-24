@@ -9,12 +9,12 @@ import "common.proto";
 
 service NotificationService {
     rpc StreamEvents (StreamEventsRequest) returns (stream PumpingEvent);
-    
+
     rpc SubscribeOrderNotifications (SubscribeOrderNotificationsRequest) returns (stream OrderNotification);
     rpc SubscribeDealNotifications (SubscribeDealNotificationsRequest) returns (stream DealNotification);
     rpc SubscribePositionNotifications (SubscribePositionNotificationsRequest) returns (stream PositionNotification);
     rpc SubscribeMarginCallNotifications (SubscribeMarginCallNotificationsRequest) returns (stream MarginCallNotification);
-    rpc SubscribeConfigNotifications (SubscribeConfigNotificationsRequest) returns (stream ConfigNotification);
+    rpc SubscribeUserNotifications (SubscribeUserNotificationsRequest) returns (stream UserNotification);
     rpc SubscribeQuotes (SubscribeQuotesRequest) returns (stream QuoteNotification);
 }
 
@@ -41,14 +41,14 @@ message OrderNotification {
         UNKNOWN = 0;
         SUBSCRIBED = 1;
         HEARTBEAT = 2;
-        ORDER_CREATED = 10;
-        ORDER_UPDATED = 11;
-        ORDER_DELETED = 12;
+        ORDER_ADD = 10;
+        ORDER_UPDATE = 11;
+        ORDER_DELETE = 12;
         ORDER_FILLED = 13;
     }
     NotificationType notification_type = 1;
     int64 timestamp = 2;
-    int64 order_id = 3;
+    int64 order_ticket = 3;
     int64 login = 4;
     string symbol = 5;
     string message = 6;
@@ -69,8 +69,8 @@ message DealNotification {
     }
     NotificationType notification_type = 1;
     int64 timestamp = 2;
-    int64 deal_id = 3;
-    int64 order_id = 4;
+    int64 deal_ticket = 3;
+    int64 order_ticket = 4;
     int64 login = 5;
     string symbol = 6;
     string message = 7;
@@ -87,13 +87,13 @@ message PositionNotification {
         UNKNOWN = 0;
         SUBSCRIBED = 1;
         HEARTBEAT = 2;
-        POSITION_OPEN = 10;
+        POSITION_ADD = 10;
         POSITION_UPDATE = 11;
-        POSITION_CLOSE = 12;
+        POSITION_DELETE = 12;
     }
     NotificationType notification_type = 1;
     int64 timestamp = 2;
-    int64 position_id = 3;
+    int64 position_ticket = 3;
     int64 login = 4;
     string symbol = 5;
     string message = 6;
@@ -119,31 +119,28 @@ message MarginCallNotification {
     double margin_level = 4;
     double equity = 5;
     double margin = 6;
-    double free_margin = 7;
+    double margin_free = 7;
     string message = 8;
     string data_json = 9;
 }
 
 
-message SubscribeConfigNotificationsRequest {
-    repeated string config_types = 1;
+message SubscribeUserNotificationsRequest {
+    repeated string event_types = 1;
 }
 
-message ConfigNotification {
+message UserNotification {
     enum NotificationType {
         UNKNOWN = 0;
         SUBSCRIBED = 1;
         HEARTBEAT = 2;
-        USER_CREATED = 10;
-        USER_UPDATED = 11;
-        USER_DELETED = 12;
-        GROUP_UPDATED = 20;
-        SYMBOL_UPDATED = 30;
-        CONFIG_UPDATED = 99;
+        USER_ADD = 10;
+        USER_UPDATE = 11;
+        USER_DELETE = 12;
     }
     NotificationType notification_type = 1;
     int64 timestamp = 2;
-    string config_type = 3;
+    string event_type = 3;
     string message = 4;
     string data_json = 5;
 }

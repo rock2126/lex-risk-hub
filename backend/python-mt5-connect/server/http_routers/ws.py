@@ -419,24 +419,24 @@ async def ws_quotes(
         logger.info("WS /quotes disconnected")
 
 
-@router.websocket("/config-notifications")
-async def ws_config_notifications(
+@router.websocket("/users")
+async def ws_users(
     ws: WebSocket,
     auth: Optional[str] = None,
 ):
     """
-    配置变更通知流 (用户创建/修改/删除 等配置事件)。
+    用户变更通知流 (user.add / user.update / user.delete)。
     """
     if not await _ws_accept(ws, auth):
         return
 
-    await _send_json(ws, {"type": "welcome", "message": "Config notification stream", "timestamp": _ts()})
+    await _send_json(ws, {"type": "welcome", "message": "User notification stream", "timestamp": _ts()})
 
-    loop  = asyncio.get_running_loop()
+    loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue(maxsize=256)
 
-    CONFIG_TYPES = ["user.add", "user.update", "user.delete"]
-    t, stop = _make_dispatcher_thread(ws.app.state.pumping, CONFIG_TYPES, loop, queue)
+    USER_TYPES = ["user.add", "user.update", "user.delete"]
+    t, stop = _make_dispatcher_thread(ws.app.state.pumping, USER_TYPES, loop, queue)
     t.start()
 
     try:
@@ -445,4 +445,4 @@ async def ws_config_notifications(
         pass
     finally:
         stop.set()
-        logger.info("WS /config-notifications disconnected")
+        logger.info("WS /users disconnected")

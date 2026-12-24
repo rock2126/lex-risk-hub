@@ -1,23 +1,28 @@
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from http_utils import _Ctx, _R, require_auth
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
 from services.balance_service import BalanceService
 
 router = APIRouter()
 
 
-class FundReq(BaseModel):
+class BalanceAmountReq(BaseModel):
     login: int = Field(..., description="账户 login")
     amount: float = Field(..., description="金额 (正数)")
     comment: str = Field("", description="备注 (建议填写唯一值实现幂等)")
-    enable_trading: bool = Field(False, description="入金后自动开启交易权限 (仅 Deposit 有效)")
 
 
-class BaseResp(BaseModel):
+class DepositReq(BalanceAmountReq):
+    enable_trading: bool = Field(False, description="入金后自动开启交易权限")
+
+
+class BalanceOperationResp(BaseModel):
     ret_code: int
     ret_msg: str
-    time_now: int
+    time_now: int = 0
+    login: int = 0
+    deal_ticket: int = 0
 
 
 def _svc(req: Request) -> BalanceService:
@@ -28,25 +33,32 @@ def _svc(req: Request) -> BalanceService:
     return svc
 
 
-@router.post("/deposit", response_model=BaseResp, summary="入金 (Deposit)")
-def deposit(body: FundReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).Deposit(_R(**body.model_dump()), _Ctx())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+def _to_resp(r) -> BalanceOperationResp:
+    result = getattr(r, "result", None)
+    return BalanceOperationResp(
+        ret_code=r.ret_code,
+        ret_msg=r.ret_msg,
+        time_now=r.time_now,
+        login=getattr(result, "login", 0) or 0,
+        deal_ticket=getattr(result, "deal_ticket", 0) or 0,
+    )
 
 
-@router.post("/withdraw", response_model=BaseResp, summary="出金 (Withdraw)")
-def withdraw(body: FundReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).Withdraw(_R(**body.model_dump()), _Ctx())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+@router.post("/deposit", response_model=BalanceOperationResp, summary="入金 (Deposit)")
+def deposit(body: DepositReq, request: Request, _=Depends(require_auth)):
+    return _to_resp(_svc(request).Deposit(RpcRequestProxy(**body.model_dump()), HttpRpcContext()))
 
 
-@router.post("/credit-deposit", response_model=BaseResp, summary="信用增加 (CreditDeposit)")
-def credit_deposit(body: FundReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).CreditDeposit(_R(**body.model_dump()), _Ctx())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+@router.post("/withdraw", response_model=BalanceOperationResp, summary="出金 (Withdraw)")
+def withdraw(body: BalanceAmountReq, request: Request, _=Depends(require_auth)):
+    return _to_resp(_svc(request).Withdraw(RpcRequestProxy(**body.model_dump()), HttpRpcContext()))
 
 
-@router.post("/credit-withdraw", response_model=BaseResp, summary="信用减少 (CreditWithdraw)")
-def credit_withdraw(body: FundReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).CreditWithdraw(_R(**body.model_dump()), _Ctx())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+@router.post("/credit-deposit", response_model=BalanceOperationResp, summary="信用增加 (CreditDeposit)")
+def credit_deposit(body: BalanceAmountReq, request: Request, _=Depends(require_auth)):
+    return _to_resp(_svc(request).CreditDeposit(RpcRequestProxy(**body.model_dump()), HttpRpcContext()))
+
+
+@router.post("/credit-withdraw", response_model=BalanceOperationResp, summary="信用减少 (CreditWithdraw)")
+def credit_withdraw(body: BalanceAmountReq, request: Request, _=Depends(require_auth)):
+    return _to_resp(_svc(request).CreditWithdraw(RpcRequestProxy(**body.model_dump()), HttpRpcContext()))

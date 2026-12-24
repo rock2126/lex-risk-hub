@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from google.protobuf.json_format import MessageToDict
 
+from mt5_constants import MT_RET_ERR_NOTFOUND
 from mt5_worker import RemoteAPI
 from mt5_timeout import mt5_call_with_timeout
 from mt5_utils import (
@@ -49,7 +50,7 @@ def read_source_snapshot(pool, group="*", from_time=0, to_time=0):
             if (
                 (value is False or value is None)
                 and operation in {"PositionRequestByGroup", "OrderRequestByGroup", "DealRequestByGroup"}
-                and get_mt5_error_code(mt5_error()) == 13
+                and get_mt5_error_code(mt5_error()) == MT_RET_ERR_NOTFOUND
             ):
                 return []
             if not isinstance(value, (list, tuple)) or len(value) > 20000:

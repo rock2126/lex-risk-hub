@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import quotes_pb2 as quotes__pb2
+from pb2 import quotes_pb2 as quotes__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class QuotesServiceStub(object):
-    """==================== Quotes Service ====================
-    Market data and quotes
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -42,15 +39,15 @@ class QuotesServiceStub(object):
                 request_serializer=quotes__pb2.GetTicksRequest.SerializeToString,
                 response_deserializer=quotes__pb2.GetTicksResponse.FromString,
                 _registered_method=True)
-        self.GetKlines = channel.unary_unary(
-                '/mt5.QuotesService/GetKlines',
-                request_serializer=quotes__pb2.GetKlinesRequest.SerializeToString,
-                response_deserializer=quotes__pb2.GetKlinesResponse.FromString,
+        self.GetChartBars = channel.unary_unary(
+                '/mt5.QuotesService/GetChartBars',
+                request_serializer=quotes__pb2.GetChartBarsRequest.SerializeToString,
+                response_deserializer=quotes__pb2.GetChartBarsResponse.FromString,
                 _registered_method=True)
-        self.GetHistoryKlines = channel.unary_unary(
-                '/mt5.QuotesService/GetHistoryKlines',
-                request_serializer=quotes__pb2.GetHistoryKlinesRequest.SerializeToString,
-                response_deserializer=quotes__pb2.GetHistoryKlinesResponse.FromString,
+        self.GetHistoryBars = channel.unary_unary(
+                '/mt5.QuotesService/GetHistoryBars',
+                request_serializer=quotes__pb2.GetHistoryBarsRequest.SerializeToString,
+                response_deserializer=quotes__pb2.GetHistoryBarsResponse.FromString,
                 _registered_method=True)
         self.GetLatestQuote = channel.unary_unary(
                 '/mt5.QuotesService/GetLatestQuote',
@@ -70,10 +67,7 @@ class QuotesServiceStub(object):
 
 
 class QuotesServiceServicer(object):
-    """==================== Quotes Service ====================
-    Market data and quotes
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def GetTicks(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -81,13 +75,13 @@ class QuotesServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetKlines(self, request, context):
+    def GetChartBars(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetHistoryKlines(self, request, context):
+    def GetHistoryBars(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -119,15 +113,15 @@ def add_QuotesServiceServicer_to_server(servicer, server):
                     request_deserializer=quotes__pb2.GetTicksRequest.FromString,
                     response_serializer=quotes__pb2.GetTicksResponse.SerializeToString,
             ),
-            'GetKlines': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetKlines,
-                    request_deserializer=quotes__pb2.GetKlinesRequest.FromString,
-                    response_serializer=quotes__pb2.GetKlinesResponse.SerializeToString,
+            'GetChartBars': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetChartBars,
+                    request_deserializer=quotes__pb2.GetChartBarsRequest.FromString,
+                    response_serializer=quotes__pb2.GetChartBarsResponse.SerializeToString,
             ),
-            'GetHistoryKlines': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetHistoryKlines,
-                    request_deserializer=quotes__pb2.GetHistoryKlinesRequest.FromString,
-                    response_serializer=quotes__pb2.GetHistoryKlinesResponse.SerializeToString,
+            'GetHistoryBars': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetHistoryBars,
+                    request_deserializer=quotes__pb2.GetHistoryBarsRequest.FromString,
+                    response_serializer=quotes__pb2.GetHistoryBarsResponse.SerializeToString,
             ),
             'GetLatestQuote': grpc.unary_unary_rpc_method_handler(
                     servicer.GetLatestQuote,
@@ -153,10 +147,7 @@ def add_QuotesServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class QuotesService(object):
-    """==================== Quotes Service ====================
-    Market data and quotes
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def GetTicks(request,
@@ -186,7 +177,7 @@ class QuotesService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetKlines(request,
+    def GetChartBars(request,
             target,
             options=(),
             channel_credentials=None,
@@ -199,9 +190,9 @@ class QuotesService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QuotesService/GetKlines',
-            quotes__pb2.GetKlinesRequest.SerializeToString,
-            quotes__pb2.GetKlinesResponse.FromString,
+            '/mt5.QuotesService/GetChartBars',
+            quotes__pb2.GetChartBarsRequest.SerializeToString,
+            quotes__pb2.GetChartBarsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -213,7 +204,7 @@ class QuotesService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetHistoryKlines(request,
+    def GetHistoryBars(request,
             target,
             options=(),
             channel_credentials=None,
@@ -226,9 +217,9 @@ class QuotesService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QuotesService/GetHistoryKlines',
-            quotes__pb2.GetHistoryKlinesRequest.SerializeToString,
-            quotes__pb2.GetHistoryKlinesResponse.FromString,
+            '/mt5.QuotesService/GetHistoryBars',
+            quotes__pb2.GetHistoryBarsRequest.SerializeToString,
+            quotes__pb2.GetHistoryBarsResponse.FromString,
             options,
             channel_credentials,
             insecure,

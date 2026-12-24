@@ -3,7 +3,7 @@ from .trade_service import TradeService
 from .balance_service import BalanceService
 from .query_service import QueryService
 from .admin_service import AdminService
-from .async_trade_service import AsyncTradeService
+from .batch_trade_service import BatchTradeService
 from .notification_service import NotificationService
 from .quotes_service import QuotesService
 from .monitoring_service import MonitoringService
@@ -16,7 +16,7 @@ __all__ = [
     "BalanceService",
     "QueryService",
     "AdminService",
-    "AsyncTradeService",
+    "BatchTradeService",
     "NotificationService",
     "QuotesService",
     "MonitoringService",

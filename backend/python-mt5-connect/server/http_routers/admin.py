@@ -4,7 +4,7 @@ import pb2
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
-from http_utils import _Ctx, _R, require_auth
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
 from services.admin_service import AdminService
 
 router = APIRouter()
@@ -67,6 +67,12 @@ class SymbolReq(BaseModel):
     freeze_level: int = Field(0, description="冻结距离 (点)")
 
 
+class UpdateSpreadReq(BaseModel):
+    symbol: str = Field(..., description="品种名称, 如 EURUSD")
+    spread: int = Field(..., description="新点差值 (单位: 点)")
+    spread_balance: int = Field(0, description="点差偏移平衡 (单位: 点)")
+
+
 class BaseResp(BaseModel):
     ret_code: int
     ret_msg: str
@@ -87,7 +93,7 @@ def _svc(req: Request) -> AdminService:
 
 @router.post("/users", response_model=AddUserResp, summary="创建账户 (AddUser)")
 def add_user(body: AddUserReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).AddUser(_R(**body.model_dump()), _Ctx())
+    r = _svc(request).AddUser(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
     result = None
     if r.ret_code == 0:
         try:
@@ -102,35 +108,30 @@ def add_user(body: AddUserReq, request: Request, _=Depends(require_auth)):
 def update_user(login: int, body: UpdateUserReq, request: Request, _=Depends(require_auth)):
     data = body.model_dump()
     data["login"] = login
-    r = _svc(request).UpdateUser(_R(**data), _Ctx())
+    r = _svc(request).UpdateUser(RpcRequestProxy(**data), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
-@router.post("/symbols", response_model=BaseResp, summary="创建/更新品种 (CreateOrUpdateSymbol)")
-def create_or_update_symbol(body: SymbolReq, request: Request, _=Depends(require_auth)):
+@router.post("/symbols", response_model=BaseResp, summary="创建/更新品种 (UpsertSymbol)")
+def upsert_symbol(body: SymbolReq, request: Request, _=Depends(require_auth)):
     symbol = pb2.MTConSymbol(**body.model_dump())
-    r = _svc(request).CreateOrUpdateSymbol(pb2.CreateOrUpdateSymbolRequest(symbol=symbol), _Ctx())
+    r = _svc(request).UpsertSymbol(pb2.UpsertSymbolRequest(symbol=symbol), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
 @router.delete("/symbols/{symbol}", response_model=BaseResp, summary="删除品种 (DeleteSymbol)")
 def delete_symbol(symbol: str, request: Request, _=Depends(require_auth)):
-    r = _svc(request).DeleteSymbol(_R(symbol=symbol), _Ctx())
+    r = _svc(request).DeleteSymbol(RpcRequestProxy(symbol=symbol), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
 
 
-class UpdateSpreadReq(BaseModel):
-    symbol: str = Field(..., description="品种名称, 如 EURUSD")
-    spread: int = Field(..., description="新点差值 (单位: 点)")
-
-
-@router.get("/spread-config", response_model=SpreadConfigResp, summary="获取品种点差配置 (GetSpreadConfig)")
+@router.get("/spreads", response_model=SpreadConfigResp, summary="获取品种点差配置 (GetSpreadConfig)")
 def get_spread_config(
     request: Request,
     symbol: str = Query(..., description="品种名称, 如 EURUSD"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetSpreadConfig(_R(symbol=symbol), _Ctx())
+    r = _svc(request).GetSpreadConfig(RpcRequestProxy(symbol=symbol), HttpRpcContext())
     try:
         from google.protobuf.json_format import MessageToDict
         result = MessageToDict(r.result, preserving_proto_field_name=True) if r.ret_code == 0 and r.result else None
@@ -139,7 +140,7 @@ def get_spread_config(
     return SpreadConfigResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.put("/spread", response_model=BaseResp, summary="更新品种点差 (UpdateSpread)")
+@router.put("/spreads", response_model=BaseResp, summary="更新品种点差 (UpdateSpread)")
 def update_spread(body: UpdateSpreadReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).UpdateSpread(_R(**body.model_dump()), _Ctx())
+    r = _svc(request).UpdateSpread(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
     return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)

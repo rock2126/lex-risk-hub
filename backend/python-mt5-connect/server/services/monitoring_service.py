@@ -31,13 +31,13 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
         pumping_manager=None,
         notification_service=None,
         quotes_service=None,
-        async_trade_service=None,
+        batch_trade_service=None,
     ):
         super().__init__(pool)
         self.pumping_manager = pumping_manager
         self.notification_service = notification_service
         self.quotes_service = quotes_service
-        self.async_trade_service = async_trade_service
+        self.batch_trade_service = batch_trade_service
         
         self._metrics = {
             'requests_total': 0,
@@ -121,6 +121,12 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
                 ret_msg=f"连接超时: {error_msg}",
                 time_now=get_current_timestamp(),
             )
+        elif method_name == "GetSubscriberStats":
+            return pb.GetSubscriberStatsResponse(
+                ret_code=ERROR_TIMEOUT,
+                ret_msg=f"连接超时: {error_msg}",
+                time_now=get_current_timestamp(),
+            )
         elif method_name == "HealthCheck":
             return pb.HealthCheckResponse(
                 ret_code=ERROR_TIMEOUT,
@@ -157,6 +163,12 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             )
         elif method_name == "GetConnectionPoolStats":
             return pb.GetConnectionPoolStatsResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"系统异常: {error_msg}",
+                time_now=get_current_timestamp(),
+            )
+        elif method_name == "GetSubscriberStats":
+            return pb.GetSubscriberStatsResponse(
                 ret_code=ERROR_GENERIC,
                 ret_msg=f"系统异常: {error_msg}",
                 time_now=get_current_timestamp(),
@@ -310,14 +322,14 @@ class MonitoringService(BaseService, rpc.MT5ManagerServicer):
             if acquired:
                 try:
                     metrics['cached_quotes'] = len(self.quotes_service.latest_quotes)
-                    metrics['kline_symbols'] = sum(
-                        len(agg.klines) for agg in self.quotes_service.aggregators.values()
+                    metrics['chart_bar_symbols'] = sum(
+                        len(agg.bars) for agg in self.quotes_service.aggregators.values()
                     )
                 finally:
                     self.quotes_service._lock.release()
             else:
                 metrics['cached_quotes'] = -1
-                metrics['kline_symbols'] = -1
+                metrics['chart_bar_symbols'] = -1
                 logger.warning("GetSystemMetrics: failed to acquire quotes_service lock within 0.5s")
         
         logger.info("GetSystemMetrics: uptime=%ds requests=%d",

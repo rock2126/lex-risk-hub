@@ -18,12 +18,13 @@ on:
         options:
           - all
           - trade
+          - balance
           - common
           - cache
           - notice
           - notice-config
           - quotes-kline
-          - trade-async
+          - batch-trade
           - admin
           - monitoring
           - config
@@ -43,7 +44,7 @@ jobs:
       - id: set-services
         run: |
           if [[ "${{ github.event.inputs.service }}" == "all" ]]; then
-            echo 'services=["trade","common","cache","notice","notice-config","quotes-kline","trade-async","admin","monitoring","config","reports"]' >> $GITHUB_OUTPUT
+            echo 'services=["trade","balance","common","cache","notice","notice-config","quotes-kline","batch-trade","admin","monitoring","config","reports"]' >> $GITHUB_OUTPUT
           else
             echo 'services=["${{ github.event.inputs.service }}"]' >> $GITHUB_OUTPUT
           fi

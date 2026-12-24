@@ -23,7 +23,7 @@ on:
           - notice
           - notice-config
           - quotes-kline
-          - trade-async
+          - batch-trade
           - admin
           - monitoring
           - config
@@ -65,7 +65,7 @@ jobs:
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ github.event.inputs.deploy_mode }}" == "single" ]]; then
             echo 'services=["${{ github.event.inputs.service }}"]' >> $GITHUB_OUTPUT
           else
-            echo 'services=["trade","balance","common","cache","notice","notice-config","quotes-kline","trade-async","admin","monitoring","config","reports"]' >> $GITHUB_OUTPUT
+            echo 'services=["trade","balance","common","cache","notice","notice-config","quotes-kline","batch-trade","admin","monitoring","config","reports"]' >> $GITHUB_OUTPUT
           fi
 
   build:

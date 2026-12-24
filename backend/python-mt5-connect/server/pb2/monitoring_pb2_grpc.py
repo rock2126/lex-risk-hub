@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import monitoring_pb2 as monitoring__pb2
+from pb2 import monitoring_pb2 as monitoring__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class MonitoringServiceStub(object):
-    """==================== Monitoring Service ====================
-    System monitoring and health checks
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -75,10 +72,7 @@ class MonitoringServiceStub(object):
 
 
 class MonitoringServiceServicer(object):
-    """==================== Monitoring Service ====================
-    System monitoring and health checks
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def GetOnlineUsers(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -169,10 +163,7 @@ def add_MonitoringServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class MonitoringService(object):
-    """==================== Monitoring Service ====================
-    System monitoring and health checks
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def GetOnlineUsers(request,

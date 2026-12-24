@@ -9,17 +9,41 @@ from typing import Optional, Tuple
 import MT5Manager as mt5manager
 import pb2 as pb
 
+from mt5_constants import (
+    MT5_VOLUME_EXT_SCALE,
+    MT5_VOLUME_SCALE,
+    MT_RET_ERROR,
+    MT_RET_ERR_DATA,
+    MT_RET_ERR_NETWORK,
+    MT_RET_ERR_NOTFOUND,
+    MT_RET_ERR_PARAMS,
+    MT_RET_ERR_PERMISSIONS,
+    MT_RET_ERR_TIMEOUT,
+    MT_RET_OK,
+    MT_RET_OK_NONE,
+    ORDER_TYPE_BUY,
+    ORDER_TYPE_BUY_LIMIT,
+    ORDER_TYPE_BUY_STOP,
+    ORDER_TYPE_BUY_STOP_LIMIT,
+    ORDER_TYPE_SELL,
+    ORDER_TYPE_SELL_LIMIT,
+    ORDER_TYPE_SELL_STOP,
+    ORDER_TYPE_SELL_STOP_LIMIT,
+    TRADE_RETCODE_DONE,
+    TRADE_RETCODE_PLACED,
+)
+
 logger = logging.getLogger(__name__)
 
-SUCCESS = 0
-ERROR_NONE = 1
-ERROR_GENERIC = 2
-ERROR_INVALID_PARAM = 3
-ERROR_INVALID_DATA = 4
-ERROR_NETWORK = 7
-ERROR_PERMISSIONS = 8
-ERROR_TIMEOUT = 9
-ERROR_NOT_FOUND = 13
+SUCCESS = MT_RET_OK
+ERROR_NONE = MT_RET_OK_NONE
+ERROR_GENERIC = MT_RET_ERROR
+ERROR_INVALID_PARAM = MT_RET_ERR_PARAMS
+ERROR_INVALID_DATA = MT_RET_ERR_DATA
+ERROR_NETWORK = MT_RET_ERR_NETWORK
+ERROR_PERMISSIONS = MT_RET_ERR_PERMISSIONS
+ERROR_TIMEOUT = MT_RET_ERR_TIMEOUT
+ERROR_NOT_FOUND = MT_RET_ERR_NOTFOUND
 
 ERROR_ACCOUNT_INVALID = 1001
 ERROR_ACCOUNT_DISABLED = 1002
@@ -27,12 +51,12 @@ ERROR_ACCOUNT_DISABLED = 1002
 ERROR_USER_LOGIN_EXHAUSTED = 3002
 ERROR_USER_LOGIN_PROHIBITED = 3003
 ERROR_USER_EXISTS = 3004
-ERROR_USER_NOT_FOUND = 13
+ERROR_USER_NOT_FOUND = MT_RET_ERR_NOTFOUND
 ERROR_INSUFFICIENT_BALANCE = 10019
 
 GOOD_RET_CODES = [
-    10008,
-    10009,
+    TRADE_RETCODE_PLACED,
+    TRADE_RETCODE_DONE,
 ]
 
 MT5_TRADE_RETCODES = {
@@ -191,7 +215,7 @@ def get_current_timestamp():
     return int(time.time())
 
 
-def lots_to_volume(lots: float, scale: int = 10000) -> int:
+def lots_to_volume(lots: float, scale: int = MT5_VOLUME_SCALE) -> int:
     value = Decimal(str(lots))
     if not value.is_finite() or value < 0:
         raise ValueError("Volume must be finite and non-negative")
@@ -271,44 +295,6 @@ def get_mt5_error_message(mt5_error):
     return error_messages.get(code_value, f"MT5错误码: {code_value}")
 
 
-def build_user_detail(user):
-    account = None
-    if hasattr(user, "Account"):
-        account = build_mt_account(user.Account)
-    return pb.UserDetail(
-        login=int(getattr(user, "Login", 0)),
-        group=str(getattr(user, "Group", "")),
-        balance=float(getattr(user, "Balance", 0.0)),
-        name=f"{getattr(user, 'FirstName', '')} {getattr(user, 'LastName', '')}".strip(),
-        email=str(getattr(user, "Email", "")),
-        first_name=str(getattr(user, 'FirstName', '')),
-        last_name=str(getattr(user, 'LastName', '')),
-        middle_name=str(getattr(user, 'MiddleName', '')),
-        phone=str(getattr(user, 'Phone', '')),
-        company=str(getattr(user, 'Company', '')),
-        city=str(getattr(user, 'City', '')),
-        leverage=int(getattr(user, 'Leverage', 0)),
-        agent=int(getattr(user, 'Agent', 0)),
-        rights=str(getattr(user, 'Rights', '')),
-        comment=str(getattr(user, 'Comment', '')),
-        registration=int(getattr(user, 'Registration', 0)),
-        credit=float(getattr(user, 'Credit', 0.0)),
-        status=str(getattr(user, 'Status', '')),
-        account=account,
-    )
-
-
-def build_account_detail(user) -> pb.AccountDetail:
-    return pb.AccountDetail(
-        login=int(getattr(user, "Login", 0)),
-        balance=float(getattr(user, "Balance", 0.0)),
-        equity=float(getattr(user, "Equity", getattr(user, "Balance", 0.0))),
-        margin=float(getattr(user, "Margin", 0.0)),
-        free_margin=float(getattr(user, "MarginFree", 0.0)),
-        profit=float(getattr(user, "Profit", 0.0)),
-    )
-
-
 def build_mt_account(account) -> pb.MTAccount:
     return pb.MTAccount(
         login=int(getattr(account, "Login", 0)),
@@ -344,8 +330,9 @@ def build_mt_user(user) -> pb.MTUser:
     return pb.MTUser(
         login=int(getattr(user, "Login", 0)),
         group=str(getattr(user, "Group", "")),
+        balance=float(getattr(user, "Balance", 0.0)),
         name=f"{getattr(user, 'FirstName', '')} {getattr(user, 'LastName', '')}".strip(),
-        email=str(getattr(user, "Email", "")),
+        email=str(getattr(user, "Email", getattr(user, "EMail", ""))),
         first_name=str(getattr(user, 'FirstName', '')),
         last_name=str(getattr(user, 'LastName', '')),
         middle_name=str(getattr(user, 'MiddleName', '')),
@@ -364,13 +351,21 @@ def build_mt_user(user) -> pb.MTUser:
 
 
 def build_mt_order(order) -> pb.MTOrder:
+    vol_initial = int(getattr(order, "VolumeInitial", 0))
+    vol_current = int(getattr(order, "VolumeCurrent", 0))
+    vol_initial_ext = int(getattr(order, "VolumeInitialExt", 0))
+    vol_current_ext = int(getattr(order, "VolumeCurrentExt", 0))
     return pb.MTOrder(
         order=int(getattr(order, "Order", 0)),
         login=int(getattr(order, "Login", 0)),
         symbol=str(getattr(order, "Symbol", "")),
         type=str(getattr(order, "Type", "")),
-        volume_initial_lots=int(getattr(order, "VolumeInitial", 0)) / 10000.0,
-        volume_current_lots=int(getattr(order, "VolumeCurrent", 0)) / 10000.0,
+        volume_initial_lots=(
+            vol_initial_ext / float(MT5_VOLUME_EXT_SCALE) if vol_initial_ext else vol_initial / float(MT5_VOLUME_SCALE)
+        ),
+        volume_current_lots=(
+            vol_current_ext / float(MT5_VOLUME_EXT_SCALE) if vol_current_ext else vol_current / float(MT5_VOLUME_SCALE)
+        ),
         price_order=float(getattr(order, "PriceOrder", 0.0)),
         price_trigger=float(getattr(order, "PriceTrigger", 0.0)),
         price_current=float(getattr(order, "PriceCurrent", 0.0)),
@@ -390,8 +385,8 @@ def build_mt_order(order) -> pb.MTOrder:
         reason=str(getattr(order, "Reason", "")),
         type_fill=str(getattr(order, "TypeFill", "")),
         type_time=str(getattr(order, "TypeTime", "")),
-        volume_initial=float(getattr(order, "VolumeInitial", 0)),
-        volume_current=float(getattr(order, "VolumeCurrent", 0)),
+        volume_initial=vol_initial,
+        volume_current=vol_current,
         expert_id=int(getattr(order, "ExpertID", 0)),
         position_id=int(getattr(order, "PositionID", 0)),
         activation_mode=str(getattr(order, "ActivationMode", "")),
@@ -403,21 +398,27 @@ def build_mt_order(order) -> pb.MTOrder:
         rate_margin=float(getattr(order, "RateMargin", 0.0)),
         position_by_id=int(getattr(order, "PositionByID", 0)),
         modification_flags=str(getattr(order, "ModificationFlags", "")),
-        volume_initial_ext=float(getattr(order, "VolumeInitialExt", 0)),
-        volume_current_ext=float(getattr(order, "VolumeCurrentExt", 0)),
+        volume_initial_ext=vol_initial_ext,
+        volume_current_ext=vol_current_ext,
     )
 
 
 def build_mt_request(request) -> pb.MTRequest:
+    vol_ext = int(getattr(request, "VolumeExt", 0))
+    vol_raw = int(getattr(request, "Volume", 0))
+    vol_lots = vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else vol_raw / float(MT5_VOLUME_SCALE)
+    price_sl = float(getattr(request, "PriceSL", getattr(request, "SL", 0.0)))
+    price_tp = float(getattr(request, "PriceTP", getattr(request, "TP", 0.0)))
     return pb.MTRequest(
         id=int(getattr(request, "ID", 0)),
         login=int(getattr(request, "Login", 0)),
         symbol=str(getattr(request, "Symbol", "")),
-        type=str(getattr(request, "Type", "")),
-        volume=float(getattr(request, "Volume", 0.0)),
-        price=float(getattr(request, "PriceOrder", 0.0)),
-        sl=float(getattr(request, "SL", 0.0)),
-        tp=float(getattr(request, "TP", 0.0)),
+        order_type=str(getattr(request, "Type", "")),
+        volume_lots=vol_lots,
+        volume_ext=vol_ext or vol_raw * MT5_VOLUME_SCALE,
+        price_order=float(getattr(request, "PriceOrder", 0.0)),
+        price_sl=price_sl,
+        price_tp=price_tp,
         comment=str(getattr(request, "Comment", "")),
         time_expiration=int(getattr(request, "TimeExpiration", 0)),
     )
@@ -586,39 +587,46 @@ def mt5_error() -> Optional[Tuple[int, int, str]]:
     return None
 
 
-def resolve_order_type(type_str: str):
+def resolve_order_type(type_str: str) -> int:
     name_mapping = {
-        "buy": mt5manager.MTOrder.EnOrderType.OP_BUY,
-        "sell": mt5manager.MTOrder.EnOrderType.OP_SELL,
-        "buylimit": mt5manager.MTOrder.EnOrderType.OP_BUY_LIMIT,
-        "selllimit": mt5manager.MTOrder.EnOrderType.OP_SELL_LIMIT,
-        "buystop": mt5manager.MTOrder.EnOrderType.OP_BUY_STOP,
-        "sellstop": mt5manager.MTOrder.EnOrderType.OP_SELL_STOP,
-        "buystoplimit": mt5manager.MTOrder.EnOrderType.OP_BUY_STOP_LIMIT,
-        "sellstoplimit": mt5manager.MTOrder.EnOrderType.OP_SELL_STOP_LIMIT,
+        "buy": ORDER_TYPE_BUY,
+        "sell": ORDER_TYPE_SELL,
+        "buylimit": ORDER_TYPE_BUY_LIMIT,
+        "selllimit": ORDER_TYPE_SELL_LIMIT,
+        "buystop": ORDER_TYPE_BUY_STOP,
+        "sellstop": ORDER_TYPE_SELL_STOP,
+        "buystoplimit": ORDER_TYPE_BUY_STOP_LIMIT,
+        "sellstoplimit": ORDER_TYPE_SELL_STOP_LIMIT,
+        "op_buy": ORDER_TYPE_BUY,
+        "op_sell": ORDER_TYPE_SELL,
+        "op_buy_limit": ORDER_TYPE_BUY_LIMIT,
+        "op_sell_limit": ORDER_TYPE_SELL_LIMIT,
+        "op_buy_stop": ORDER_TYPE_BUY_STOP,
+        "op_sell_stop": ORDER_TYPE_SELL_STOP,
+        "op_buy_stop_limit": ORDER_TYPE_BUY_STOP_LIMIT,
+        "op_sell_stop_limit": ORDER_TYPE_SELL_STOP_LIMIT,
     }
-    
+
     number_mapping = {
-        "0": mt5manager.MTOrder.EnOrderType.OP_BUY,
-        "1": mt5manager.MTOrder.EnOrderType.OP_SELL,
-        "2": mt5manager.MTOrder.EnOrderType.OP_BUY_LIMIT,
-        "3": mt5manager.MTOrder.EnOrderType.OP_SELL_LIMIT,
-        "4": mt5manager.MTOrder.EnOrderType.OP_BUY_STOP,
-        "5": mt5manager.MTOrder.EnOrderType.OP_SELL_STOP,
-        "6": mt5manager.MTOrder.EnOrderType.OP_BUY_STOP_LIMIT,
-        "7": mt5manager.MTOrder.EnOrderType.OP_SELL_STOP_LIMIT,
+        "0": ORDER_TYPE_BUY,
+        "1": ORDER_TYPE_SELL,
+        "2": ORDER_TYPE_BUY_LIMIT,
+        "3": ORDER_TYPE_SELL_LIMIT,
+        "4": ORDER_TYPE_BUY_STOP,
+        "5": ORDER_TYPE_SELL_STOP,
+        "6": ORDER_TYPE_BUY_STOP_LIMIT,
+        "7": ORDER_TYPE_SELL_STOP_LIMIT,
     }
-    
+
     key = (type_str or "").strip().lower()
-    if key in {"buy_limit", "sell_limit", "buy_stop", "sell_stop", "buy_stop_limit", "sell_stop_limit"}:
-        key = key.replace("_", "")
-    
     if key in number_mapping:
         return number_mapping[key]
-    
     if key in name_mapping:
         return name_mapping[key]
-    
+    compact = key.replace("_", "")
+    if compact in name_mapping:
+        return name_mapping[compact]
+
     raise ValueError(f"Unsupported order type: {type_str}")
 
 
@@ -645,6 +653,10 @@ def timestamp_to_datetime(ts: int) -> str:
 
 
 def build_mt_deal(deal) -> pb.MTDeal:
+    vol_raw = int(getattr(deal, "Volume", 0))
+    vol_closed_raw = int(getattr(deal, "VolumeClosed", 0))
+    vol_ext = int(getattr(deal, "VolumeExt", 0))
+    vol_closed_ext = int(getattr(deal, "VolumeClosedExt", 0))
     return pb.MTDeal(
         deal=int(getattr(deal, "Deal", 0)),
         order=int(getattr(deal, "Order", 0)),
@@ -654,7 +666,7 @@ def build_mt_deal(deal) -> pb.MTDeal:
         time_msc=int(getattr(deal, "TimeMsc", 0)),
         action=str(getattr(deal, "Action", "")),
         entry=str(getattr(deal, "Entry", "")),
-        volume=float(getattr(deal, "Volume", 0)) / 10000.0,
+        volume=vol_raw,
         price=float(getattr(deal, "Price", 0.0)),
         profit=float(getattr(deal, "Profit", 0.0)),
         storage=float(getattr(deal, "Storage", 0.0)),
@@ -670,7 +682,7 @@ def build_mt_deal(deal) -> pb.MTDeal:
         comment=str(getattr(deal, "Comment", "")),
         external_id=str(getattr(deal, "ExternalID", "")),
         price_position=float(getattr(deal, "PricePosition", 0.0)),
-        volume_closed=float(getattr(deal, "VolumeClosed", 0)) / 10000.0,
+        volume_closed=vol_closed_raw,
         tick_value=float(getattr(deal, "TickValue", 0.0)),
         tick_size=float(getattr(deal, "TickSize", 0.0)),
         flags=int(getattr(deal, "Flags", 0)),
@@ -680,19 +692,22 @@ def build_mt_deal(deal) -> pb.MTDeal:
         dealer=int(getattr(deal, "Dealer", 0)),
         price_sl=float(getattr(deal, "PriceSL", 0.0)),
         price_tp=float(getattr(deal, "PriceTP", 0.0)),
-        volume_ext=float(getattr(deal, "VolumeExt", 0)),
-        volume_closed_ext=float(getattr(deal, "VolumeClosedExt", 0)),
+        volume_ext=vol_ext,
+        volume_closed_ext=vol_closed_ext,
         value=float(getattr(deal, "Value", 0.0)),
         market_bid=float(getattr(deal, "MarketBid", 0.0)),
         market_ask=float(getattr(deal, "MarketAsk", 0.0)),
         market_last=float(getattr(deal, "MarketLast", 0.0)),
         profit_raw=float(getattr(deal, "ProfitRaw", 0.0)),
         print=str(getattr(deal, "Print", "")),
-        volume_lots=(int(getattr(deal, "VolumeExt", 0)) / 100000000.0
-                     if getattr(deal, "VolumeExt", 0) else int(getattr(deal, "Volume", 0)) / 10000.0),
-        volume_closed_lots=(int(getattr(deal, "VolumeClosedExt", 0)) / 100000000.0
-                            if getattr(deal, "VolumeClosedExt", 0)
-                            else int(getattr(deal, "VolumeClosed", 0)) / 10000.0),
+        volume_lots=(
+            vol_ext / float(MT5_VOLUME_EXT_SCALE) if vol_ext else vol_raw / float(MT5_VOLUME_SCALE)
+        ),
+        volume_closed_lots=(
+            vol_closed_ext / float(MT5_VOLUME_EXT_SCALE)
+            if vol_closed_ext
+            else vol_closed_raw / float(MT5_VOLUME_SCALE)
+        ),
     )
 
 

@@ -412,7 +412,7 @@ def invalidate_cache(
                                 pattern = pattern.format(
                                     login=getattr(request, "login", ""),
                                     symbol=getattr(request, "symbol", ""),
-                                    order_id=getattr(request, "order_id", ""),
+                                    order_ticket=getattr(request, "order_ticket", ""),
                                 )
                             except Exception:
                                 pass
@@ -439,10 +439,9 @@ class CacheKeys:
     DEALS = "deals:{login}:{from_ts}:{to_ts}"
     DEALS_DAILY = "deals_daily:{login}:{date}"
     
-    ORDERS = "orders:{login}:{type}"
-    ORDERS_HISTORY = "orders:{login}:History:{from_ts}:{to_ts}"
-    ORDERS_HISTORY_DAILY = "orders_daily:{login}:{date}"
-    ORDER = "order:{order_id}"
+    OPEN_ORDERS = "open_orders:{login}"
+    HISTORY_ORDERS_DAILY = "history_orders_daily:{login}:{date}"
+    ORDER = "order:{order_ticket}"
     
     SYMBOLS_ALL = "symbols_all"
     SYMBOL = "symbol_v2:{name}"
@@ -480,16 +479,12 @@ class CacheKeys:
         return cls.DEALS_DAILY.format(login=login, date=date)
     
     @classmethod
-    def orders(cls, login: int, order_type: str) -> str:
-        return cls.ORDERS.format(login=login, type=order_type)
-    
+    def open_orders(cls, login: int) -> str:
+        return cls.OPEN_ORDERS.format(login=login)
+
     @classmethod
-    def orders_history(cls, login: int, from_ts: int, to_ts: int) -> str:
-        return cls.ORDERS_HISTORY.format(login=login, from_ts=from_ts, to_ts=to_ts)
-    
-    @classmethod
-    def orders_history_daily(cls, login: int, date: str) -> str:
-        return cls.ORDERS_HISTORY_DAILY.format(login=login, date=date)
+    def history_orders_daily(cls, login: int, date: str) -> str:
+        return cls.HISTORY_ORDERS_DAILY.format(login=login, date=date)
     
     @classmethod
     def symbol(cls, name: str) -> str:
@@ -507,7 +502,7 @@ class CacheTTL:
 
     DEALS = 60
     DEALS_DAILY = 30 * 24 * 3600
-    ORDERS_HISTORY_DAILY = 30 * 24 * 3600
+    HISTORY_ORDERS_DAILY = 30 * 24 * 3600
 
     SYMBOLS = 6 * 3600
     GROUPS = 10 * 60
@@ -517,5 +512,5 @@ class CacheTTL:
     TICKS_CLOSED = 3600
     TICKS_DAILY = 7 * 24 * 3600
     TICK_STAT = 30
-    KLINES_HISTORICAL = 30 * 24 * 3600
-    HISTORY_KLINES = 30
+    BARS_HISTORICAL = 30 * 24 * 3600
+    HISTORY_BARS = 30

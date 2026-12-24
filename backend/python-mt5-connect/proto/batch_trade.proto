@@ -7,37 +7,12 @@ option go_package = ".;pb";
 import "trade.proto";
 
 
-service AsyncTradeService {
-    rpc BatchClosePositions (BatchClosePositionsRequest) returns (BatchClosePositionsResponse);
+service BatchTradeService {
     rpc BatchSendOrders (BatchSendOrdersRequest) returns (BatchSendOrdersResponse);
-    rpc BatchDeleteOrders (BatchDeleteOrdersRequest) returns (BatchDeleteOrdersResponse);
+    rpc BatchCancelOrders (BatchCancelOrdersRequest) returns (BatchCancelOrdersResponse);
+    rpc BatchClosePositions (BatchClosePositionsRequest) returns (BatchClosePositionsResponse);
     rpc CopyTrade (CopyTradeRequest) returns (CopyTradeResponse);
     rpc CopyClose (CopyCloseRequest) returns (CopyTradeResponse);
-}
-
-
-message BatchClosePositionsRequest {
-    int64 login = 1;
-    repeated int64 positions = 2;
-    double volume = 3;
-}
-
-message BatchClosePositionsResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        repeated CloseResult results = 1;
-    }
-    message CloseResult {
-        int64 position = 1;
-        bool success = 2;
-        string error = 3;
-        double profit = 4;
-        int64 deal_id = 5;
-        bool profit_confirmed = 6;
-    }
 }
 
 
@@ -54,29 +29,56 @@ message BatchSendOrdersResponse {
         repeated OrderResult results = 1;
     }
     message OrderResult {
-        int64 order_id = 1;
-        bool success = 2;
-        string error = 3;
+        int64 order_ticket = 1;
+        int64 deal_ticket = 2;
+        bool success = 3;
+        string error = 4;
     }
 }
 
 
-message BatchDeleteOrdersRequest {
-    repeated int64 order_ids = 1;
+message BatchCancelOrdersRequest {
+    int64 login = 1;
+    repeated int64 order_tickets = 2;
 }
 
-message BatchDeleteOrdersResponse {
+message BatchCancelOrdersResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        repeated DeleteResult results = 1;
+        repeated CancelResult results = 1;
     }
-    message DeleteResult {
-        int64 order_id = 1;
+    message CancelResult {
+        int64 order_ticket = 1;
         bool success = 2;
         string error = 3;
+    }
+}
+
+
+message BatchClosePositionsRequest {
+    int64 login = 1;
+    repeated int64 position_tickets = 2;
+    double volume_lots = 3;
+}
+
+message BatchClosePositionsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated CloseResult results = 1;
+    }
+    message CloseResult {
+        int64 position_ticket = 1;
+        int64 deal_ticket = 2;
+        bool success = 3;
+        string error = 4;
+        double profit = 5;
+        bool profit_confirmed = 6;
     }
 }
 
@@ -87,15 +89,15 @@ message CopyTradeRequest {
     string symbol = 3;
     double volume_multiplier = 4;
     string direction = 5;
-    int64 master_position = 6;
-    double lots = 7; // 固定跟单手数，>0 时优先于 volume_multiplier
+    int64 master_position_ticket = 6;
+    double fixed_volume_lots = 7;
 }
 
 message CopyCloseRequest {
     int64 master_login = 1;
     repeated int64 follower_logins = 2;
-    int64 master_position = 3;
-    double lots = 4; // >0 部分平仓手数，0 = 全平
+    int64 master_position_ticket = 3;
+    double volume_lots = 4;
 }
 
 message CopyTradeResponse {
@@ -108,7 +110,7 @@ message CopyTradeResponse {
     }
     message CopyResult {
         int64 follower_login = 1;
-        int64 order_id = 2;
+        int64 order_ticket = 2;
         bool success = 3;
         string error = 4;
     }

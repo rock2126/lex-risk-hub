@@ -30,21 +30,21 @@ class TestMonitoringServiceInit:
             mock_pumping = Mock()
             mock_notification = Mock()
             mock_quotes = Mock()
-            mock_async_trade = Mock()
+            mock_batch_trade = Mock()
             
             service = MonitoringService(
                 mock_pool,
                 pumping_manager=mock_pumping,
                 notification_service=mock_notification,
                 quotes_service=mock_quotes,
-                async_trade_service=mock_async_trade,
+                batch_trade_service=mock_batch_trade,
             )
             
             assert service._pool is mock_pool
             assert service.pumping_manager is mock_pumping
             assert service.notification_service is mock_notification
             assert service.quotes_service is mock_quotes
-            assert service.async_trade_service is mock_async_trade
+            assert service.batch_trade_service is mock_batch_trade
 
     def test_methods_list(self):
         with patch('services.monitoring_service.MT5ConnectionPool'):
@@ -342,3 +342,37 @@ class TestGetServerInfo:
             response = client.get("/api/v1/monitoring/server-info")
             assert response.json()["ret_code"] == ERROR_GENERIC
             assert response.json()["result"] is None
+
+
+def test_http_online_users_returns_users_list():
+    import pb2 as pb
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from http_routers.monitoring import router
+    from http_utils import require_auth
+
+    service = Mock()
+    service.GetOnlineUsers.return_value = pb.GetOnlineUsersResponse(
+        ret_code=0,
+        ret_msg="ok",
+        time_now=1704067200,
+        result=pb.GetOnlineUsersResponse.Result(
+            users=[
+                pb.GetOnlineUsersResponse.OnlineUser(login=1001, group="demo\\forex", ip="192.0.2.1", connected_at=1704067200),
+                pb.GetOnlineUsersResponse.OnlineUser(login=1002, group="real\\pro", ip="192.0.2.2", connected_at=1704067200),
+            ],
+            total=2,
+        ),
+    )
+
+    app = FastAPI()
+    app.state.monitoring_service = service
+    app.include_router(router, prefix="/api/v1/monitoring")
+    app.dependency_overrides[require_auth] = lambda: None
+    with TestClient(app) as client:
+        response = client.get("/api/v1/monitoring/online-users")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ret_code"] == 0
+        assert body["total"] == 2
+        assert [u["login"] for u in body["data"]] == ["1001", "1002"] or [u["login"] for u in body["data"]] == [1001, 1002]

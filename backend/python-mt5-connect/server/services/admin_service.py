@@ -11,11 +11,12 @@ from .base_service import BaseService, with_pool_connection
 from connection_pool import MT5ConnectionPool
 from cache import RedisCache, CacheKeys
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
+from mt5_constants import MT5_VOLUME_SCALE
 from mt5_utils import (
     SUCCESS, ERROR_INVALID_PARAM, ERROR_TIMEOUT, ERROR_GENERIC,
     ERROR_USER_EXISTS, ERROR_USER_NOT_FOUND,
     get_current_timestamp, mt5_error, get_mt5_error_code, get_mt5_error_message,
-    build_user_detail, build_mt_con_symbol, validate_password,
+    build_mt_user, build_mt_con_symbol, validate_password,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
     
     METHODS = [
         "AddUser", "UpdateUser",
-        "CreateOrUpdateSymbol", "DeleteSymbol",
+        "UpsertSymbol", "DeleteSymbol",
         "GetSpreadConfig", "UpdateSpread",
     ]
     
@@ -91,15 +92,12 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
     
     def _timeout_error_response(self, method_name: str, error_msg: str):
         response_map = {
-            "AddUser": lambda: pb.AddUserResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.UserDetail()),
-            "UpdateUser": lambda: pb.UpdateUserResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.UserDetail()),
-            "Deposit": lambda: pb.DepositResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "Withdraw": lambda: pb.WithdrawResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "CreditDeposit": lambda: pb.CreditDepositResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "CreditWithdraw": lambda: pb.CreditWithdrawResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "CreateOrUpdateSymbol": lambda: pb.CreateOrUpdateSymbolResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.MTConSymbol()),
+            "AddUser": lambda: pb.AddUserResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.MTUser()),
+            "UpdateUser": lambda: pb.UpdateUserResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.MTUser()),
+            "UpsertSymbol": lambda: pb.UpsertSymbolResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp(), result=pb.MTConSymbol()),
             "DeleteSymbol": lambda: pb.DeleteSymbolResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp()),
-            "UpdateOrder": lambda: pb.UpdateOrderResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp()),
+            "GetSpreadConfig": lambda: pb.GetSpreadConfigResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp()),
+            "UpdateSpread": lambda: pb.UpdateSpreadResponse(ret_code=ERROR_TIMEOUT, ret_msg=f"连接池超时: {error_msg}", time_now=get_current_timestamp()),
         }
         if method_name not in response_map:
             raise ValueError(f"Unknown method: {method_name}")
@@ -107,15 +105,12 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
     
     def _unknown_error_response(self, method_name: str, error_msg: str):
         response_map = {
-            "AddUser": lambda: pb.AddUserResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.UserDetail()),
-            "UpdateUser": lambda: pb.UpdateUserResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.UserDetail()),
-            "Deposit": lambda: pb.DepositResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "Withdraw": lambda: pb.WithdrawResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "CreditDeposit": lambda: pb.CreditDepositResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "CreditWithdraw": lambda: pb.CreditWithdrawResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.AccountDetail()),
-            "CreateOrUpdateSymbol": lambda: pb.CreateOrUpdateSymbolResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.MTConSymbol()),
+            "AddUser": lambda: pb.AddUserResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.MTUser()),
+            "UpdateUser": lambda: pb.UpdateUserResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.MTUser()),
+            "UpsertSymbol": lambda: pb.UpsertSymbolResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp(), result=pb.MTConSymbol()),
             "DeleteSymbol": lambda: pb.DeleteSymbolResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp()),
-            "UpdateOrder": lambda: pb.UpdateOrderResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp()),
+            "GetSpreadConfig": lambda: pb.GetSpreadConfigResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp()),
+            "UpdateSpread": lambda: pb.UpdateSpreadResponse(ret_code=ERROR_GENERIC, ret_msg=f"系统异常: {error_msg}", time_now=get_current_timestamp()),
         }
         if method_name not in response_map:
             raise ValueError(f"Unknown method: {method_name}")
@@ -250,7 +245,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=ERROR_USER_EXISTS,
                     ret_msg="该登录账号已存在",
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
@@ -270,7 +265,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg="Login 必须是正整数，不支持自动分配",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         if not request.group or request.group.strip() == "":
@@ -278,7 +273,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg="Group 不能为空",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         is_valid, error_msg = validate_password(request.master_password)
@@ -287,7 +282,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg=error_msg,
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         is_valid, error_msg = validate_password(request.investor_password)
@@ -296,7 +291,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg=error_msg,
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         if request.leverage <= 0:
@@ -304,7 +299,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg="杠杆必须>0",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         first_name = request.first_name if request.first_name else request.name
@@ -366,7 +361,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                         ret_code=ERROR_GENERIC,
                         ret_msg=f"创建用户失败: {last_error if last_error else '未知错误'}",
                         time_now=get_current_timestamp(),
-                        result=pb.UserDetail()
+                        result=pb.MTUser()
                     )
 
                 error_code = get_mt5_error_code(error)
@@ -377,7 +372,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=error_code,
                     ret_msg=error_msg,
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
 
             created_login = add_result.assigned_login
@@ -390,7 +385,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_TIMEOUT,
                 ret_msg=f"MT5 API 超时: {e}",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         except SystemError as e:
             error_str = str(e)
@@ -408,7 +403,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_GENERIC,
                 ret_msg=error_msg,
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         except Exception as e:
             logger.error("[AddUser][8] 未知异常 login=%s group=%s agent=%s err=%s", request.login, request.group, request.agent, str(e))
@@ -416,7 +411,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_GENERIC,
                 ret_msg=f"创建用户异常: {str(e)}",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         try:
@@ -432,7 +427,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=SUCCESS,
                     ret_msg="创建成功",
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail(
+                    result=pb.MTUser(
                         login=created_login,
                         group=request.group,
                         leverage=request.leverage,
@@ -441,7 +436,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     )
                 )
             
-            user_detail = build_user_detail(created_user)
+            user_detail = build_mt_user(created_user)
             logger.info("[AddUser][11] 创建用户成功 login=%s group=%s", created_login, user_detail.group)
             self._invalidate_user_cache(created_login)
             return pb.AddUserResponse(
@@ -456,7 +451,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=SUCCESS,
                 ret_msg="创建成功，但获取用户详情失败",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail(
+                result=pb.MTUser(
                     login=created_login,
                     group=request.group,
                     leverage=request.leverage,
@@ -475,7 +470,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg="Login 必须是正整数",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
         
         if request.master_password:
@@ -485,7 +480,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=ERROR_INVALID_PARAM,
                     ret_msg=error_msg,
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
         if request.investor_password:
             is_valid, error_msg = validate_password(request.investor_password)
@@ -494,7 +489,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=ERROR_INVALID_PARAM,
                     ret_msg=error_msg,
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
         
         api = self.api
@@ -524,6 +519,8 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
             changes["Comment"] = request.comment
         if request.leverage > 0:
             changes["Leverage"] = request.leverage
+        if request.rights > 0:
+            changes["Rights"] = request.rights
 
         try:
             update_result = mt5_call_with_timeout(
@@ -538,7 +535,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_TIMEOUT,
                 ret_msg=f"MT5 API 超时: {e}",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
 
         if update_result is None:
@@ -546,7 +543,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_USER_NOT_FOUND,
                 ret_msg="用户不存在",
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
 
         if not update_result.ok:
@@ -556,7 +553,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=get_mt5_error_code(error),
                 ret_msg=get_mt5_error_message(error),
                 time_now=get_current_timestamp(),
-                result=pb.UserDetail()
+                result=pb.MTUser()
             )
 
         user = update_result.user
@@ -579,7 +576,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=ERROR_TIMEOUT,
                     ret_msg=f"主密码修改超时: {e}",
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
             
             if not pwd_result:
@@ -589,7 +586,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=get_mt5_error_code(pwd_error),
                     ret_msg=f"主密码修改失败: {get_mt5_error_message(pwd_error)}",
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
         
         if request.investor_password:
@@ -610,7 +607,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=ERROR_TIMEOUT,
                     ret_msg=f"投资者密码修改超时: {e}",
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
             
             if not inv_pwd_result:
@@ -620,7 +617,7 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     ret_code=get_mt5_error_code(pwd_error),
                     ret_msg=f"投资者密码修改失败: {get_mt5_error_message(pwd_error)}",
                     time_now=get_current_timestamp(),
-                    result=pb.UserDetail()
+                    result=pb.MTUser()
                 )
         
         logger.info("UpdateUser success login=%s", request.login)
@@ -629,17 +626,17 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
             ret_code=SUCCESS,
             ret_msg="更新成功",
             time_now=get_current_timestamp(),
-            result=build_user_detail(user)
+            result=build_mt_user(user)
         )
     
     
-    def CreateOrUpdateSymbol(self, request, context):
+    def UpsertSymbol(self, request, context):
         
-        logger.info("CreateOrUpdateSymbol request symbol=%s", 
+        logger.info("UpsertSymbol request symbol=%s", 
                     request.symbol.symbol if request.symbol else "None")
         
         if not request.symbol or not request.symbol.symbol:
-            return pb.CreateOrUpdateSymbolResponse(
+            return pb.UpsertSymbolResponse(
                 ret_code=ERROR_INVALID_PARAM,
                 ret_msg="Symbol 必须提供且包含 symbol",
                 time_now=get_current_timestamp(),
@@ -673,11 +670,11 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 if request.symbol.contract_size > 0:
                     symbol.ContractSize = request.symbol.contract_size
                 if request.symbol.volume_min > 0:
-                    symbol.VolumeMin = int(round(request.symbol.volume_min * 10000))
+                    symbol.VolumeMin = int(round(request.symbol.volume_min * MT5_VOLUME_SCALE))
                 if request.symbol.volume_max > 0:
-                    symbol.VolumeMax = int(round(request.symbol.volume_max * 10000))
+                    symbol.VolumeMax = int(round(request.symbol.volume_max * MT5_VOLUME_SCALE))
                 if request.symbol.volume_step > 0:
-                    symbol.VolumeStep = int(round(request.symbol.volume_step * 10000))
+                    symbol.VolumeStep = int(round(request.symbol.volume_step * MT5_VOLUME_SCALE))
                 if request.symbol.margin_initial > 0:
                     symbol.MarginInitial = request.symbol.margin_initial
                 if request.symbol.margin_maintenance > 0:
@@ -700,8 +697,8 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     )
                 except MT5TimeoutError as e:
                     self._mark_conn_poisoned(e.operation)
-                    logger.error("CreateOrUpdateSymbol timeout symbol=%s: %s", request.symbol.symbol, e)
-                    return pb.CreateOrUpdateSymbolResponse(
+                    logger.error("UpsertSymbol timeout symbol=%s: %s", request.symbol.symbol, e)
+                    return pb.UpsertSymbolResponse(
                         ret_code=ERROR_TIMEOUT,
                         ret_msg=f"MT5 API 超时: {e}",
                         time_now=get_current_timestamp(),
@@ -710,9 +707,9 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 
                 if not update_result:
                     error = mt5_error()
-                    logger.error("CreateOrUpdateSymbol failed symbol=%s err=%s desc=%s",
+                    logger.error("UpsertSymbol failed symbol=%s err=%s desc=%s",
                                 request.symbol.symbol, error, get_mt5_error_message(error))
-                    return pb.CreateOrUpdateSymbolResponse(
+                    return pb.UpsertSymbolResponse(
                         ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
                         ret_msg=f"更新失败: {get_mt5_error_message(error)}",
                         time_now=get_current_timestamp(),
@@ -730,17 +727,17 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     updated_symbol = None
                 symbol_detail = build_mt_con_symbol(updated_symbol) if updated_symbol else build_mt_con_symbol(symbol)
             
-            logger.info("CreateOrUpdateSymbol success symbol=%s", request.symbol.symbol)
+            logger.info("UpsertSymbol success symbol=%s", request.symbol.symbol)
             self._invalidate_symbol_cache(request.symbol.symbol)
-            return pb.CreateOrUpdateSymbolResponse(
+            return pb.UpsertSymbolResponse(
                 ret_code=SUCCESS,
                 ret_msg="更新成功",
                 time_now=get_current_timestamp(),
                 result=symbol_detail
             )
         except Exception as e:
-            logger.exception("CreateOrUpdateSymbol exception")
-            return pb.CreateOrUpdateSymbolResponse(
+            logger.exception("UpsertSymbol exception")
+            return pb.UpsertSymbolResponse(
                 ret_code=ERROR_GENERIC,
                 ret_msg=f"系统异常: {str(e)}",
                 time_now=get_current_timestamp(),
@@ -839,8 +836,13 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
 
     def UpdateSpread(self, request, context):
         if not request.symbol:
-            return pb.CommonResponse(ret_code=ERROR_INVALID_PARAM, ret_msg="symbol is required")
-        logger.info("UpdateSpread symbol=%s spread=%s", request.symbol, request.spread)
+            return pb.UpdateSpreadResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg="symbol is required",
+                time_now=get_current_timestamp(),
+            )
+        logger.info("UpdateSpread symbol=%s spread=%s spread_balance=%s",
+                    request.symbol, request.spread, request.spread_balance)
         try:
             with self._get_admin_connection() as admin_api:
                 symbol = mt5_call_with_timeout(
@@ -849,20 +851,28 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                     operation="SymbolGet(spread)",
                 )
                 if not symbol:
-                    return pb.CommonResponse(
+                    return pb.UpdateSpreadResponse(
                         ret_code=ERROR_INVALID_PARAM,
-                        ret_msg=f"Symbol '{request.symbol}' not found"
+                        ret_msg=f"Symbol '{request.symbol}' not found",
+                        time_now=get_current_timestamp(),
                     )
                 symbol.Spread = request.spread
+                if request.spread_balance:
+                    symbol.SpreadBalance = request.spread_balance
                 mt5_call_with_timeout(
                     lambda: admin_api.SymbolUpdate(symbol),
                     timeout=10,
                     operation="SymbolUpdate(spread)",
                 )
-            return pb.CommonResponse(
+            return pb.UpdateSpreadResponse(
                 ret_code=SUCCESS,
-                ret_msg=f"Spread for '{request.symbol}' updated to {request.spread}"
+                ret_msg=f"Spread for '{request.symbol}' updated to {request.spread}",
+                time_now=get_current_timestamp(),
             )
         except Exception as e:
             logger.error("UpdateSpread failed symbol=%s: %s", request.symbol, e, exc_info=True)
-            return pb.CommonResponse(ret_code=ERROR_GENERIC, ret_msg=f"Update spread failed: {str(e)}")
+            return pb.UpdateSpreadResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"Update spread failed: {str(e)}",
+                time_now=get_current_timestamp(),
+            )

@@ -468,7 +468,7 @@ class TestMarginPollViaPool(unittest.TestCase):
         m._poll_margin_calls()
 
 
-class TestBulkFetch(unittest.TestCase):
+class TestGroupRequest(unittest.TestCase):
 
     @patch('pumping.MT5_AVAILABLE', True)
     def _make_manager(self):
@@ -486,7 +486,7 @@ class TestBulkFetch(unittest.TestCase):
                 return [1, 2]
 
         m._api = API()
-        out = m._fetch_bulk((("PositionRequestByGroup", "*"), ("PositionRequest", 0)))
+        out = m._request_by_group((("PositionRequestByGroup", "*"), ("PositionRequest", 0)))
         self.assertEqual(out, [1, 2])
         self.assertEqual(calls, [("PositionRequest", 0)])
 
@@ -501,13 +501,13 @@ class TestBulkFetch(unittest.TestCase):
                 raise AssertionError("ByGroup 可用时不应退回")
 
         m._api = API()
-        out = m._fetch_bulk((("PositionRequestByGroup", "*"), ("PositionRequest", 0)))
+        out = m._request_by_group((("PositionRequestByGroup", "*"), ("PositionRequest", 0)))
         self.assertEqual(out, [{"g": "*"}])
 
     def test_failure_returns_none_not_empty(self):
         m = self._make_manager()
         m._api = object()
-        self.assertIsNone(m._fetch_bulk((("PositionRequestByGroup", "*"),
+        self.assertIsNone(m._request_by_group((("PositionRequestByGroup", "*"),
                                          ("PositionRequest", 0))))
 
     def test_pool_path_uses_has_real_method_and_aborts_on_error(self):
@@ -534,14 +534,14 @@ class TestBulkFetch(unittest.TestCase):
 
         m._api = object()
         m.set_query_pool(Pool())
-        out = m._fetch_bulk((("PositionRequestByGroup", "*"), ("PositionRequest", 0)))
+        out = m._request_by_group((("PositionRequestByGroup", "*"), ("PositionRequest", 0)))
         self.assertIsNone(out)
         self.assertEqual(len(released), 1)
 
     def test_poll_positions_keeps_snapshot_on_fetch_failure(self):
         m = self._make_manager()
         m._api = object()
-        m._last_positions = {111: {"position_id": 111, "login": 90000001}}
+        m._last_positions = {111: {"position_ticket": 111, "login": 90000001}}
         m._poll_positions()
         self.assertEqual(len(m._last_positions), 1)
 

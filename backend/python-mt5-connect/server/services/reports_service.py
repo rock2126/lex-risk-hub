@@ -7,7 +7,6 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from mt5_utils import get_mt5_error_code, get_mt5_tz, mt5_error
 
 import MT5Manager as mt5manager
 import pb2 as pb
@@ -15,8 +14,26 @@ from pb2 import mt5_service_pb2_grpc as rpc
 
 from .base_service import BaseService
 from connection_pool import MT5ConnectionPool
+from mt5_constants import (
+    DEAL_ACTION_BALANCE,
+    DEAL_ACTION_BUY,
+    DEAL_ACTION_SELL,
+    MT5_VOLUME_EXT_SCALE,
+    MT5_VOLUME_SCALE,
+    MT_RET_ERR_NOTFOUND,
+    POSITION_ACTION_BUY,
+)
 from mt5_singleflight import Singleflight
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
+from mt5_utils import (
+    SUCCESS,
+    ERROR_GENERIC,
+    ERROR_INVALID_PARAM,
+    get_current_timestamp,
+    get_mt5_error_code,
+    get_mt5_tz,
+    mt5_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +42,6 @@ REPORT_CACHE_TTL = float(os.environ.get("MT5_REPORT_CACHE_TTL", "60"))
 ACCOUNT_BATCH_SIZE = 500
 
 MAX_DEAL_QUERY_RANGE = int(os.environ.get("MT5_MAX_DEAL_RANGE_DAYS", "92")) * 86400
-
-
-def get_current_timestamp():
-    return int(time.time() * 1000)
 
 
 class ReportsService(BaseService, rpc.MT5ManagerServicer):
@@ -57,7 +70,7 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
 
         def _do():
             resp = compute()
-            if getattr(resp, 'ret_code', -1) == 0:
+            if getattr(resp, 'ret_code', ERROR_GENERIC) == SUCCESS:
                 with self._report_cache_lock:
                     self._report_cache[key] = (time.time() + REPORT_CACHE_TTL, resp)
             return resp
@@ -136,7 +149,7 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
         data = mt5_call_with_timeout(lambda: getattr(api, method)(*args), timeout=30, operation=method)
         if isinstance(data, (list, tuple)):
             return data
-        if (data is None or data is False) and get_mt5_error_code(mt5_error()) == 13:
+        if (data is None or data is False) and get_mt5_error_code(mt5_error()) == MT_RET_ERR_NOTFOUND:
             return []
         raise RuntimeError(f"{method} did not return a collection")
 
@@ -147,32 +160,43 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                 accounts = self._rows(conn.api, "UserAccountRequestArray", group, 0)
                 positions = self._rows(conn.api, "PositionRequestByGroup", group)
             totals = pb.GetAccountSummaryResponse.Result(
-                total_accounts=len(accounts), active_positions=len(positions),
+                total_accounts=len(accounts),
+                active_positions=len(positions),
                 total_balance=math.fsum(a.Balance for a in accounts),
                 total_equity=math.fsum(a.Equity for a in accounts),
                 total_profit=math.fsum(a.Profit for a in accounts),
                 total_margin=math.fsum(a.Margin for a in accounts),
-                total_free_margin=math.fsum(a.MarginFree for a in accounts),
+                total_margin_free=math.fsum(a.MarginFree for a in accounts),
             )
-            return pb.GetAccountSummaryResponse(ret_msg="OK", time_now=get_current_timestamp(), result=totals)
+            return pb.GetAccountSummaryResponse(
+                ret_code=SUCCESS,
+                ret_msg="OK",
+                time_now=get_current_timestamp(),
+                result=totals,
+            )
         except Exception as e:
-            return pb.GetAccountSummaryResponse(ret_code=-1, time_now=get_current_timestamp(),
-                                                ret_msg=f"Get account summary failed: {e}")
+            return pb.GetAccountSummaryResponse(
+                ret_code=ERROR_GENERIC,
+                time_now=get_current_timestamp(),
+                ret_msg=f"Get account summary failed: {e}",
+            )
 
     def GetCurrencySummary(self, request, context):
+        group = request.group or "*"
         return self._cached_report(
-            "currency_summary",
+            f"currency_summary:{group}",
             lambda: self._get_currency_summary_impl(request)
         )
 
     def _get_currency_summary_impl(self, request):
+        group = request.group or "*"
         try:
             with self._pool.get_connection() as conn:
-                logger.info("Getting currency summary")
+                logger.info("Getting currency summary (group=%s)", group)
 
                 currency_stats = {}
 
-                users = self._fetch_users(conn, "*")
+                users = self._fetch_users(conn, group)
                 group_by_login = {}
                 for user in users:
                     login = getattr(user, 'Login', 0)
@@ -185,8 +209,8 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                     if login:
                         balance_by_login[login] = float(getattr(account, 'Balance', 0.0))
 
-                for login, group in group_by_login.items():
-                    currency = self._extract_currency_from_group(group)
+                for login, user_group in group_by_login.items():
+                    currency = self._extract_currency_from_group(user_group)
 
                     if currency not in currency_stats:
                         currency_stats[currency] = {
@@ -209,18 +233,18 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                            len(stats_list), sum(s['count'] for s in currency_stats.values()))
 
                 return pb.GetCurrencySummaryResponse(
-                    ret_code=0,
+                    ret_code=SUCCESS,
                     ret_msg=f"Currency summary retrieved ({len(stats_list)} currencies)",
-                    time_now=int(datetime.now().timestamp()),
+                    time_now=get_current_timestamp(),
                     result=pb.GetCurrencySummaryResponse.Result(stats=stats_list)
                 )
 
         except Exception as e:
             logger.error("Get currency summary failed: %s", e, exc_info=True)
             return pb.GetCurrencySummaryResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Get currency summary failed: {str(e)}",
-                time_now=int(datetime.now().timestamp()),
+                time_now=get_current_timestamp(),
             )
     
     def _extract_currency_from_group(self, group: str) -> str:
@@ -244,7 +268,11 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
 
     @staticmethod
     def _lots(deal):
-        return deal.VolumeExt / 100_000_000 if getattr(deal, "VolumeExt", 0) else deal.Volume / 10_000
+        return (
+            deal.VolumeExt / float(MT5_VOLUME_EXT_SCALE)
+            if getattr(deal, "VolumeExt", 0)
+            else deal.Volume / float(MT5_VOLUME_SCALE)
+        )
 
     def GetDailyReport(self, request, context):
         try:
@@ -256,9 +284,18 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                 raise ValueError("Invalid date")
             group = request.group or "*"
             return self._cached_report(f"daily:{group}:{day}", lambda: self._daily(group, day))
+        except ValueError as e:
+            return pb.GetDailyReportResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg=f"Get daily report failed: {e}",
+                time_now=get_current_timestamp(),
+            )
         except Exception as e:
-            return pb.GetDailyReportResponse(ret_code=-1, ret_msg=f"Get daily report failed: {e}",
-                                             time_now=get_current_timestamp())
+            return pb.GetDailyReportResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"Get daily report failed: {e}",
+                time_now=get_current_timestamp(),
+            )
 
     def _daily(self, group, day):
         end = day + 86399
@@ -266,22 +303,29 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             deals = self._rows(conn.api, "DealRequestByGroup", group, day, end)
             orders = self._rows(conn.api, "HistoryRequestByGroup", group, day, end)
             users = self._rows(conn.api, "UserRequestByGroup", group)
-        trades = [d for d in deals if d.Action in (0, 1)]
-        cash = [d.Profit for d in deals if d.Action == 2]
+        trades = [d for d in deals if d.Action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL)]
+        cash = [d.Profit for d in deals if d.Action == DEAL_ACTION_BALANCE]
         result = pb.GetDailyReportResponse.Result(
-            date=day, total_orders=len(orders), total_deals=len(deals),
+            date=day,
+            total_orders=len(orders),
+            total_deals=len(deals),
             total_profit=math.fsum(d.Profit for d in trades),
             total_deposit=math.fsum(v for v in cash if v > 0),
             total_withdrawal=math.fsum(-v for v in cash if v < 0),
             new_accounts=sum(day <= u.Registration <= end for u in users),
-            total_volume=math.fsum(self._lots(d) for d in trades),
+            total_volume_lots=math.fsum(self._lots(d) for d in trades),
         )
-        return pb.GetDailyReportResponse(ret_msg="OK", time_now=get_current_timestamp(), result=result)
+        return pb.GetDailyReportResponse(
+            ret_code=SUCCESS,
+            ret_msg="OK",
+            time_now=get_current_timestamp(),
+            result=result,
+        )
 
     def GenerateReport(self, request, context):
         try:
-            end = request.to or self._server_now()
-            start = getattr(request, "from", 0) or end - 86400
+            end = request.to_time or self._server_now()
+            start = request.from_time or end - 86400
             fmt = (request.format or "json").lower()
             if start <= 0 or start >= end or end - start > MAX_DEAL_QUERY_RANGE:
                 raise ValueError("Invalid report range")
@@ -291,13 +335,18 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             with self._pool.get_connection() as conn:
                 deals = self._rows(conn.api, "DealRequestByGroup", group, start, end)
             login = getattr(request, "login", 0)
-            trades = [d for d in deals if d.Action in (0, 1) and (not login or d.Login == login)]
+            trades = [
+                d for d in deals
+                if d.Action in (DEAL_ACTION_BUY, DEAL_ACTION_SELL) and (not login or d.Login == login)
+            ]
             row = dict(report_type=request.report_type, total_deals=len(trades))
             if request.report_type == "profit_loss":
-                row.update(total_profit=math.fsum(d.Profit for d in trades),
-                           total_commission=math.fsum(d.Commission for d in trades))
+                row.update(
+                    total_profit=math.fsum(d.Profit for d in trades),
+                    total_commission=math.fsum(d.Commission for d in trades),
+                )
             else:
-                row.update(total_volume=math.fsum(self._lots(d) for d in trades))
+                row.update(total_volume_lots=math.fsum(self._lots(d) for d in trades))
             if fmt == "csv":
                 buf = io.StringIO()
                 writer = csv.DictWriter(buf, fieldnames=list(row))
@@ -306,16 +355,29 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                 data = buf.getvalue()
             else:
                 data = json.dumps([row], allow_nan=False)
-            return pb.GenerateReportResponse(ret_msg="OK", time_now=get_current_timestamp(),
-                                              result=pb.GenerateReportResponse.Result(data=data))
+            return pb.GenerateReportResponse(
+                ret_code=SUCCESS,
+                ret_msg="OK",
+                time_now=get_current_timestamp(),
+                result=pb.GenerateReportResponse.Result(data=data),
+            )
+        except ValueError as e:
+            return pb.GenerateReportResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg=f"Generate report failed: {e}",
+                time_now=get_current_timestamp(),
+            )
         except Exception as e:
-            return pb.GenerateReportResponse(ret_code=-1, ret_msg=f"Generate report failed: {e}",
-                                             time_now=get_current_timestamp())
+            return pb.GenerateReportResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"Generate report failed: {e}",
+                time_now=get_current_timestamp(),
+            )
 
     def GetJournalLogs(self, request, context):
         try:
-            end = request.to or self._server_now()
-            start = getattr(request, "from", 0) or end - 60
+            end = request.to_time or self._server_now()
+            start = request.from_time or end - 60
             if not 0 <= end - start <= 86400 or start <= 0:
                 raise ValueError("Invalid journal range")
             limit = min(1000, max(1, request.limit or 100))
@@ -325,23 +387,45 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             if level and not level.isdigit():
                 raise ValueError("Invalid journal level")
             with self._pool.get_connection() as conn:
-                logs = self._rows(conn.api, "LoggerServerRequest",
-                                  int(mt5manager.EnMTLogRequestMode.MTLogModeStd),
-                                  int(mt5manager.EnMTLogType.MTLogTypeAll), start, end, "")
+                logs = self._rows(
+                    conn.api,
+                    "LoggerServerRequest",
+                    int(mt5manager.EnMTLogRequestMode.MTLogModeStd),
+                    int(mt5manager.EnMTLogType.MTLogTypeAll),
+                    start,
+                    end,
+                    "",
+                )
             entries = []
             for row in reversed(logs):
                 if level and str(row.code) != level:
                     continue
                 entries.append(pb.GetJournalLogsResponse.JournalEntry(
-                    time=int(row.datetime_msc or row.datetime * 1000), level=str(row.code),
-                    source=row.source or "", message=row.message or ""))
+                    time=int(row.datetime_msc or row.datetime * 1000),
+                    level=str(row.code),
+                    source=row.source or "",
+                    message=row.message or "",
+                ))
                 if len(entries) >= limit:
                     break
-            return pb.GetJournalLogsResponse(ret_msg="OK", time_now=get_current_timestamp(),
-                                              result=pb.GetJournalLogsResponse.Result(entries=entries))
+            return pb.GetJournalLogsResponse(
+                ret_code=SUCCESS,
+                ret_msg="OK",
+                time_now=get_current_timestamp(),
+                result=pb.GetJournalLogsResponse.Result(entries=entries),
+            )
+        except ValueError as e:
+            return pb.GetJournalLogsResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg=f"Journal query failed: {e}",
+                time_now=get_current_timestamp(),
+            )
         except Exception as e:
-            return pb.GetJournalLogsResponse(ret_code=-1, ret_msg=f"Journal query failed: {e}",
-                                             time_now=get_current_timestamp())
+            return pb.GetJournalLogsResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"Journal query failed: {e}",
+                time_now=get_current_timestamp(),
+            )
 
     def GetMarketSummary(self, request, context):
         try:
@@ -363,11 +447,11 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                     if symbol not in symbol_stats:
                         symbol_stats[symbol] = {
                             'clients': set(),
-                            'buy_volume': 0,
-                            'sell_volume': 0,
-                            'buy_value': 0,
-                            'sell_value': 0,
-                            'profit': 0,
+                            'buy_volume': 0.0,
+                            'sell_volume': 0.0,
+                            'buy_value': 0.0,
+                            'sell_value': 0.0,
+                            'profit': 0.0,
                             'digits': getattr(pos, 'Digits', 5),
                         }
                 
@@ -376,11 +460,16 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
                     if login:
                         stats['clients'].add(login)
                 
-                    volume = float(getattr(pos, 'Volume', 0)) / 10000
+                    vol_ext = int(getattr(pos, 'VolumeExt', 0) or 0)
+                    volume = (
+                        vol_ext / float(MT5_VOLUME_EXT_SCALE)
+                        if vol_ext > 0
+                        else float(getattr(pos, 'Volume', 0)) / float(MT5_VOLUME_SCALE)
+                    )
                     price = float(getattr(pos, 'PriceOpen', 0))
-                    action = getattr(pos, 'Action', 0)
+                    action = getattr(pos, 'Action', POSITION_ACTION_BUY)
                 
-                    if action == 0 or str(action) == 'POSITION_BUY':
+                    if action == POSITION_ACTION_BUY or str(action) == 'POSITION_BUY':
                         stats['buy_volume'] += volume
                         stats['buy_value'] += price * volume
                     else:
@@ -411,17 +500,17 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             
                 logger.info("GetMarketSummary success: %d symbols, %d total positions", len(summaries), len(positions))
                 return pb.GetMarketSummaryResponse(
-                    ret_code=0,
+                    ret_code=SUCCESS,
                     ret_msg="success",
-                    time_now=int(datetime.now().timestamp()),
+                    time_now=get_current_timestamp(),
                     result=pb.GetMarketSummaryResponse.Result(data=summaries)
                 )
             
         except Exception as e:
             logger.error("GetMarketSummary failed: %s", e, exc_info=True)
             return pb.GetMarketSummaryResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"GetMarketSummary failed: {str(e)}",
-                time_now=int(datetime.now().timestamp()),
+                time_now=get_current_timestamp(),
                 result=pb.GetMarketSummaryResponse.Result(data=[])
             )

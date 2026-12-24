@@ -10,47 +10,42 @@ import "common.proto";
 service AdminService {
     rpc AddUser (AddUserRequest) returns (AddUserResponse);
     rpc UpdateUser (UpdateUserRequest) returns (UpdateUserResponse);
-    rpc GetUser (GetUserRequest) returns (GetUserResponse);
-    rpc GetUsersFromGroup (GetUsersFromGroupRequest) returns (GetUsersFromGroupResponse);
-    rpc GetUsersTotal (GetUsersTotalRequest) returns (GetUsersTotalResponse);
-    
-    rpc GetAllGroups (GetAllGroupsRequest) returns (GetAllGroupsResponse);
-    
-    rpc CreateOrUpdateSymbol (CreateOrUpdateSymbolRequest) returns (CreateOrUpdateSymbolResponse);
+
+    rpc UpsertSymbol (UpsertSymbolRequest) returns (UpsertSymbolResponse);
     rpc DeleteSymbol (DeleteSymbolRequest) returns (DeleteSymbolResponse);
+
+    rpc GetSpreadConfig (GetSpreadConfigRequest) returns (GetSpreadConfigResponse);
+    rpc UpdateSpread (UpdateSpreadRequest) returns (UpdateSpreadResponse);
 }
 
 
 message AddUserRequest {
     int64 login = 1;
     string group = 2;
-    double balance = 3;
-    string name = 4;
-    string email = 5;
-    string rights = 6;
-    int64 registration = 7;
-    string company = 8;
-    string city = 9;
-    string phone = 10;
-    string comment = 11;
-    string status = 12;
-    string phone_password = 13;
-    string first_name = 14;
-    string last_name = 15;
-    string middle_name = 16;
-    int32 leverage = 17;
-    int64 agent = 18;
-    int32 limit_orders = 19;
-    double credit = 20;
-    string master_password = 21;
-    string investor_password = 22;
+    string name = 3;
+    string email = 4;
+    string rights = 5;
+    string company = 6;
+    string city = 7;
+    string phone = 8;
+    string comment = 9;
+    string status = 10;
+    string phone_password = 11;
+    string first_name = 12;
+    string last_name = 13;
+    string middle_name = 14;
+    int32 leverage = 15;
+    int64 agent = 16;
+    int32 limit_orders = 17;
+    string master_password = 18;
+    string investor_password = 19;
 }
 
 message AddUserResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
-    UserDetail result = 4;
+    MTUser result = 4;
 }
 
 message UpdateUserRequest {
@@ -70,91 +65,21 @@ message UpdateUserRequest {
     string city = 14;
     string middle_name = 15;
     string comment = 16;
+    int64 rights = 17;
 }
 
 message UpdateUserResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
-    UserDetail result = 4;
+    MTUser result = 4;
 }
 
-message GetUserRequest {
-    int64 login = 1;
-}
-
-message GetUserResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    UserDetail result = 4;
-}
-
-message GetUsersFromGroupRequest {
-    string group = 1;
-}
-
-message GetUsersFromGroupResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        repeated MTUser data = 1;
-    }
-}
-
-message GetUsersTotalRequest {
-}
-
-message GetUsersTotalResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        int64 total = 1;
-    }
-}
-
-
-message GetAllGroupsRequest {
-}
-
-message GetAllGroupsResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        repeated MTConGroup data = 1;
-    }
-}
-
-message MTConGroup {
-    string group = 1;
-    string currency = 2;
-    string description = 3;
-    int64 margin_call = 4;
-    int64 margin_stopout = 5;
-    int64 margin_mode = 6;
-    int64 trade_rights = 7;
-    int64 color = 8;
-    repeated MTConGroupSymbol symbols = 9;
-}
-
-message MTConGroupSymbol {
-    string path = 1;
-    int32 spread_diff = 2;
-    int32 spread_diff_balance = 3;
-}
-
-
-message CreateOrUpdateSymbolRequest {
+message UpsertSymbolRequest {
     MTConSymbol symbol = 1;
 }
 
-message CreateOrUpdateSymbolResponse {
+message UpsertSymbolResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
@@ -166,6 +91,37 @@ message DeleteSymbolRequest {
 }
 
 message DeleteSymbolResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+}
+
+message GetSpreadConfigRequest {
+    string symbol = 1;
+}
+
+message GetSpreadConfigResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated SpreadConfig spreads = 1;
+    }
+    message SpreadConfig {
+        string symbol = 1;
+        int32 spread = 2;
+        int32 spread_balance = 3;
+    }
+}
+
+message UpdateSpreadRequest {
+    string symbol = 1;
+    int32 spread = 2;
+    int32 spread_balance = 3;
+}
+
+message UpdateSpreadResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;

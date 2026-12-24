@@ -7,7 +7,8 @@ option go_package = "decodefx-api/api/mt5-manager;mt5manager";
 
 import "admin.proto";
 import "trade.proto";
-import "async_trade.proto";
+import "balance.proto";
+import "batch_trade.proto";
 import "query.proto";
 import "quotes.proto";
 import "notification.proto";
@@ -19,48 +20,52 @@ import "reports.proto";
 service MT5Manager {
     rpc AddUser (AddUserRequest) returns (AddUserResponse);
     rpc UpdateUser (UpdateUserRequest) returns (UpdateUserResponse);
-    rpc GetUser (GetUserRequest) returns (GetUserResponse);
-    rpc GetUsersFromGroup (GetUsersFromGroupRequest) returns (GetUsersFromGroupResponse);
-    rpc GetUsersTotal (GetUsersTotalRequest) returns (GetUsersTotalResponse);
-    rpc GetAllGroups (GetAllGroupsRequest) returns (GetAllGroupsResponse);
-    rpc GetAllSymbols (GetAllSymbolsRequest) returns (GetAllSymbolsResponse);
-    rpc GetSymbol (GetSymbolRequest) returns (GetSymbolResponse);
-    rpc CreateOrUpdateSymbol (CreateOrUpdateSymbolRequest) returns (CreateOrUpdateSymbolResponse);
+    rpc UpsertSymbol (UpsertSymbolRequest) returns (UpsertSymbolResponse);
     rpc DeleteSymbol (DeleteSymbolRequest) returns (DeleteSymbolResponse);
+    rpc GetSpreadConfig (GetSpreadConfigRequest) returns (GetSpreadConfigResponse);
+    rpc UpdateSpread (UpdateSpreadRequest) returns (UpdateSpreadResponse);
 
     rpc SendOrder (SendOrderRequest) returns (SendOrderResponse);
-    rpc UpdateOrder (UpdateOrderRequest) returns (UpdateOrderResponse);
-    rpc DeleteOrder (DeleteOrderRequest) returns (DeleteOrderResponse);
+    rpc ModifyOrder (ModifyOrderRequest) returns (ModifyOrderResponse);
+    rpc ModifyPosition (ModifyPositionRequest) returns (ModifyPositionResponse);
+    rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
     rpc ClosePosition (ClosePositionRequest) returns (ClosePositionResponse);
-    rpc Deposit (DepositRequest) returns (DepositResponse);
-    rpc Withdraw (WithdrawRequest) returns (WithdrawResponse);
-    rpc CreditDeposit (CreditDepositRequest) returns (CreditDepositResponse);
-    rpc CreditWithdraw (CreditWithdrawRequest) returns (CreditWithdrawResponse);
-    rpc RequestFirst (RequestFirstRequest) returns (RequestFirstResponse);
-    rpc RequestLock (RequestLockRequest) returns (RequestLockResponse);
-    rpc RequestConfirm (RequestConfirmRequest) returns (RequestConfirmResponse);
-    rpc RequestSend (RequestSendRequest) returns (RequestSendResponse);
+    rpc DealerGetRequest (DealerGetRequestRequest) returns (DealerGetRequestResponse);
+    rpc DealerLockRequest (DealerLockRequestRequest) returns (DealerLockRequestResponse);
+    rpc DealerAnswerRequest (DealerAnswerRequestRequest) returns (DealerAnswerRequestResponse);
 
-    rpc BatchClosePositions (BatchClosePositionsRequest) returns (BatchClosePositionsResponse);
+    rpc Deposit (DepositRequest) returns (BalanceOperationResponse);
+    rpc Withdraw (WithdrawRequest) returns (BalanceOperationResponse);
+    rpc CreditDeposit (CreditDepositRequest) returns (BalanceOperationResponse);
+    rpc CreditWithdraw (CreditWithdrawRequest) returns (BalanceOperationResponse);
+
     rpc BatchSendOrders (BatchSendOrdersRequest) returns (BatchSendOrdersResponse);
-    rpc BatchDeleteOrders (BatchDeleteOrdersRequest) returns (BatchDeleteOrdersResponse);
+    rpc BatchCancelOrders (BatchCancelOrdersRequest) returns (BatchCancelOrdersResponse);
+    rpc BatchClosePositions (BatchClosePositionsRequest) returns (BatchClosePositionsResponse);
     rpc CopyTrade (CopyTradeRequest) returns (CopyTradeResponse);
     rpc CopyClose (CopyCloseRequest) returns (CopyTradeResponse);
 
+    rpc GetUser (GetUserRequest) returns (GetUserResponse);
+    rpc GetUsersByGroup (GetUsersByGroupRequest) returns (GetUsersByGroupResponse);
+    rpc GetUsersTotal (GetUsersTotalRequest) returns (GetUsersTotalResponse);
     rpc GetAccount (GetAccountRequest) returns (GetAccountResponse);
-    rpc GetAllAccounts (GetAllAccountsRequest) returns (GetAllAccountsResponse);
-    rpc GetAllOrders (GetAllOrdersRequest) returns (GetAllOrdersResponse);
-    rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
+    rpc GetAccounts (GetAccountsRequest) returns (GetAccountsResponse);
     rpc GetPositions (GetPositionsRequest) returns (GetPositionsResponse);
-    rpc GetDeals (GetDealsRequest) returns (GetDealsResponse);
+    rpc GetOpenOrders (GetOpenOrdersRequest) returns (GetOpenOrdersResponse);
+    rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
+    rpc GetHistoryOrders (GetHistoryOrdersRequest) returns (GetHistoryOrdersResponse);
     rpc GetHistoryOrdersByTickets (GetHistoryOrdersByTicketsRequest) returns (GetHistoryOrdersByTicketsResponse);
-    rpc GetAllRequests (GetAllRequestsRequest) returns (GetAllRequestsResponse);
-    rpc GetRequest (GetRequestRequest) returns (GetRequestResponse);
-    rpc TotalRequest (TotalRequestRequest) returns (TotalRequestResponse);
+    rpc GetDeals (GetDealsRequest) returns (GetDealsResponse);
+    rpc GetAllSymbols (GetAllSymbolsRequest) returns (GetAllSymbolsResponse);
+    rpc GetSymbol (GetSymbolRequest) returns (GetSymbolResponse);
+    rpc GetAllGroups (GetAllGroupsRequest) returns (GetAllGroupsResponse);
+    rpc GetDealerRequests (GetDealerRequestsRequest) returns (GetDealerRequestsResponse);
+    rpc GetDealerRequest (GetDealerRequestRequest) returns (GetDealerRequestResponse);
+    rpc GetDealerRequestsTotal (GetDealerRequestsTotalRequest) returns (GetDealerRequestsTotalResponse);
 
     rpc GetTicks (GetTicksRequest) returns (GetTicksResponse);
-    rpc GetKlines (GetKlinesRequest) returns (GetKlinesResponse);
-    rpc GetHistoryKlines (GetHistoryKlinesRequest) returns (GetHistoryKlinesResponse);
+    rpc GetChartBars (GetChartBarsRequest) returns (GetChartBarsResponse);
+    rpc GetHistoryBars (GetHistoryBarsRequest) returns (GetHistoryBarsResponse);
     rpc GetLatestQuote (GetLatestQuoteRequest) returns (GetLatestQuoteResponse);
     rpc GetLatestQuotes (GetLatestQuotesRequest) returns (GetLatestQuotesResponse);
     rpc GetTickStat (GetTickStatRequest) returns (GetTickStatResponse);
@@ -70,7 +75,7 @@ service MT5Manager {
     rpc SubscribeDealNotifications (SubscribeDealNotificationsRequest) returns (stream DealNotification);
     rpc SubscribePositionNotifications (SubscribePositionNotificationsRequest) returns (stream PositionNotification);
     rpc SubscribeMarginCallNotifications (SubscribeMarginCallNotificationsRequest) returns (stream MarginCallNotification);
-    rpc SubscribeConfigNotifications (SubscribeConfigNotificationsRequest) returns (stream ConfigNotification);
+    rpc SubscribeUserNotifications (SubscribeUserNotificationsRequest) returns (stream UserNotification);
     rpc SubscribeQuotes (SubscribeQuotesRequest) returns (stream QuoteNotification);
 
     rpc GetOnlineUsers (GetOnlineUsersRequest) returns (GetOnlineUsersResponse);
@@ -88,14 +93,12 @@ service MT5Manager {
     rpc DeleteHoliday (DeleteHolidayRequest) returns (DeleteHolidayResponse);
     rpc GetRoutes (GetRoutesRequest) returns (GetRoutesResponse);
     rpc UpdateRoute (UpdateRouteRequest) returns (UpdateRouteResponse);
-    rpc GetDataSources (GetDataSourcesRequest) returns (GetDataSourcesResponse);
+    rpc GetFeeders (GetFeedersRequest) returns (GetFeedersResponse);
 
     rpc GetAccountSummary (GetAccountSummaryRequest) returns (GetAccountSummaryResponse);
     rpc GetCurrencySummary (GetCurrencySummaryRequest) returns (GetCurrencySummaryResponse);
     rpc GetDailyReport (GetDailyReportRequest) returns (GetDailyReportResponse);
     rpc GenerateReport (GenerateReportRequest) returns (GenerateReportResponse);
-    rpc GetSpreadConfig (GetSpreadConfigRequest) returns (GetSpreadConfigResponse);
-    rpc UpdateSpread (UpdateSpreadRequest) returns (UpdateSpreadResponse);
     rpc GetJournalLogs (GetJournalLogsRequest) returns (GetJournalLogsResponse);
     rpc GetMarketSummary (GetMarketSummaryRequest) returns (GetMarketSummaryResponse);
 }

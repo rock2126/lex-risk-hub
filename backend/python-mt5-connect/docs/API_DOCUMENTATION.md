@@ -81,7 +81,7 @@ MT5 Manager 是一个基于 Python 的 gRPC 服务，封装了 MetaTrader 5 Mana
 
 ### 四、交易错误码（10000 - 10999）
 
-> 主要出现在 `SendOrder`、`ClosePosition`、`DeleteOrder`、`UpdateOrder` 等交易接口。
+> 主要出现在 `SendOrder`、`ModifyOrder`、`ModifyPosition`、`CancelOrder`、`ClosePosition` 等交易接口。
 > 这些错误码由 MT5 交易服务器直接返回，透传给前端。
 
 #### 4.1 成功类
@@ -382,19 +382,19 @@ function handleApiError(retCode: number, retMsg: string): string {
 
 ---
 
-### 1.4 GetUsersFromGroup - 获取组用户
+### 1.4 GetUsersByGroup - 获取组用户
 
 获取指定交易组的所有用户。
 
 **HTTP**: `GET /api/v1/query/users`
 
-**请求参数** `GetUsersFromGroupRequest`:
+**请求参数** `GetUsersByGroupRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | group | string | **是** | 交易组名称 |
 
-**响应** `GetUsersFromGroupResponse`:
+**响应** `GetUsersByGroupResponse`:
 
 ```json
 {
@@ -448,7 +448,7 @@ function handleApiError(retCode: number, retMsg: string): string {
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
-| force_request | bool | 否 | 是否强制从服务器获取 |
+| force_refresh | bool | 否 | 是否强制跳过缓存从服务器获取 |
 
 **响应** `GetAccountResponse`:
 
@@ -472,13 +472,13 @@ function handleApiError(retCode: number, retMsg: string): string {
 
 ---
 
-### 2.2 GetAllAccounts - 批量获取账户
+### 2.2 GetAccounts - 批量获取账户
 
 获取指定组的所有账户信息。
 
 **HTTP**: `GET /api/v1/query/accounts`
 
-**请求参数** `GetAllAccountsRequest`:
+**请求参数** `GetAccountsRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -501,20 +501,19 @@ function handleApiError(retCode: number, retMsg: string): string {
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
 | amount | double | **是** | 入金金额（正数） |
-| currency | string | 否 | 币种（默认 USD） |
-| comment | string | 否 | 备注 |
+| comment | string | 否 | 备注（首段作为幂等业务键） |
+| enable_trading | bool | 否 | 入金后是否自动开启交易权限 |
 
-**响应** `DepositResponse`:
+**响应** `BalanceOperationResponse`:
 
 ```json
 {
   "ret_code": 0,
-  "ret_msg": "success",
+  "ret_msg": "入金成功",
   "time_now": 1736899200,
   "result": {
     "login": 108289,
-    "balance": 11000.00,
-    "equity": 11000.00
+    "deal_ticket": 550012
   }
 }
 ```
@@ -533,10 +532,9 @@ function handleApiError(retCode: number, retMsg: string): string {
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
 | amount | double | **是** | 出金金额（正数） |
-| currency | string | 否 | 币种 |
-| comment | string | 否 | 备注 |
+| comment | string | 否 | 备注（首段作为幂等业务键） |
 
-> 注意：出金金额不能超过可用余额（free_margin）
+> 注意：出金金额不能超过可用保证金（`margin_free`）
 
 ---
 
@@ -586,25 +584,28 @@ function handleApiError(retCode: number, retMsg: string): string {
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
 | symbol | string | **是** | 交易品种（如 EURUSD） |
-| volume | double | **是** | 交易量（手数，如 0.01） |
-| type | string | **是** | 订单类型（见下表） |
-| price | double | 否 | 价格（限价单必填） |
-| sl | double | 否 | 止损价 |
-| tp | double | 否 | 止盈价 |
+| volume_lots | double | **是** | 交易量（手数，如 0.01） |
+| order_type | string | **是** | 订单类型（见下表） |
+| price_order | double | 否 | 委托价格（限价/止损挂单必填） |
+| price_trigger | double | 否 | Stop-Limit 触发价 |
+| price_sl | double | 否 | 止损价 |
+| price_tp | double | 否 | 止盈价 |
+| type_time | string | 否 | 过期策略：`GTC`/`DAY`/`SPECIFIED`/`SPECIFIED_DAY` |
+| expiration | string | 否 | 挂单到期时间 ISO8601 |
 | comment | string | 否 | 订单备注 |
 
-**订单类型** `type`:
+**订单类型** `order_type`:
 
 | 值 | 说明 |
 |---|------|
 | `BUY` | 市价买入 |
 | `SELL` | 市价卖出 |
-| `buyLimit` | 买入限价单 |
-| `sellLimit` | 卖出限价单 |
-| `buyStop` | 买入止损单 |
-| `sellStop` | 卖出止损单 |
-| `buyStopLimit` | 买入止损限价单 |
-| `sellStopLimit` | 卖出止损限价单 |
+| `BUY_LIMIT` | 买入限价单 |
+| `SELL_LIMIT` | 卖出限价单 |
+| `BUY_STOP` | 买入止损单 |
+| `SELL_STOP` | 卖出止损单 |
+| `BUY_STOP_LIMIT` | 买入止损限价单 |
+| `SELL_STOP_LIMIT` | 卖出止损限价单 |
 
 **响应** `SendOrderResponse`:
 
@@ -614,7 +615,8 @@ function handleApiError(retCode: number, retMsg: string): string {
   "ret_msg": "success",
   "time_now": 1736899200,
   "result": {
-    "order_id": 1060066
+    "order_ticket": 1060066,
+    "deal_ticket": 550013
   }
 }
 ```
@@ -626,35 +628,33 @@ function handleApiError(retCode: number, retMsg: string): string {
 request = SendOrderRequest(
     login=108289,
     symbol="EURUSD",
-    volume=0.01,
-    type="BUY",
+    volume_lots=0.01,
+    order_type="BUY",
     comment="Test buy order"
 )
 ```
 
 ---
 
-### 4.2 GetAllOrders - 获取订单列表 ⭐
+### 4.2 GetOpenOrders - 获取当前活跃挂单 ⭐
 
-获取用户的订单列表（持仓/历史）。
+获取用户的当前活跃挂单列表（底层调用 MT5 `OrderRequestOpen`，不混入持仓）。
 
-**HTTP**: `GET /api/v1/query/orders/{login}`
+**HTTP**: `GET /api/v1/query/open-orders/{login}`
 
-**请求参数** `GetAllOrdersRequest`:
+**请求参数** `GetOpenOrdersRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
-| from | int64 | 否 | 起始时间戳 (Unix) |
-| to | int64 | 否 | 结束时间戳 (Unix) |
-| type | string | 否 | 订单类型: `Opened`(持仓+挂单)/`PendingOnly`(仅挂单)/其他值走历史查询 |
+| force_refresh | bool | 否 | 是否强制跳过缓存 |
 
-**响应** `GetAllOrdersResponse`:
+**响应** `GetOpenOrdersResponse`:
 
 ```json
 {
   "ret_code": 0,
-  "ret_msg": "success",
+  "ret_msg": "获取成功",
   "time_now": 1736899200,
   "result": {
     "data": [
@@ -662,12 +662,12 @@ request = SendOrderRequest(
         "order": 1060066,
         "login": 108289,
         "symbol": "EURUSD",
-        "type": "BUY",
+        "type": "OP_BUY_LIMIT",
         "volume_initial_lots": 0.01,
         "volume_current_lots": 0.01,
         "price_order": 1.08500,
         "price_current": 1.08550,
-        "state": "Opened",
+        "state": "ORDER_STATE_PLACED",
         "time_setup": 1736899100
       }
     ]
@@ -677,46 +677,85 @@ request = SendOrderRequest(
 
 ---
 
+### 4.2.1 GetHistoryOrders - 获取历史订单列表 ⭐
+
+获取指定时间范围内的历史订单（底层调用 MT5 `HistoryRequest`）。
+
+**HTTP**: `GET /api/v1/query/history-orders/{login}`
+
+**请求参数** `GetHistoryOrdersRequest`:
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| login | int64 | **是** | 登录 ID |
+| from_time | int64 | 否 | 起始时间戳 (Unix 秒) |
+| to_time | int64 | 否 | 结束时间戳 (Unix 秒) |
+
+---
+
 ### 4.3 GetOrder - 获取单个订单
 
-**HTTP**: `GET /api/v1/query/orders/single/{order_id}`
+**HTTP**: `GET /api/v1/query/orders/{order_ticket}`
 
 **请求参数** `GetOrderRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| order_id | int64 | **是** | 订单 ID |
+| order_ticket | int64 | **是** | 订单票号 |
 
 ---
 
-### 4.4 UpdateOrder - 更新订单
+### 4.4 ModifyOrder - 修改挂单
 
-修改订单的止损/止盈等参数。
+仅修改未成交挂单的委托价、触发价、止损/止盈或过期时间（对应 MT5 `TA_DEALER_ORD_MODIFY`）。如需修改持仓 SL/TP，请使用 `ModifyPosition`。
 
-**HTTP**: `PUT /api/v1/trade/orders/{order_id}`
+**HTTP**: `PATCH /api/v1/trade/orders/{order_ticket}`
 
-**请求参数** `UpdateOrderRequest`:
+**请求参数** `ModifyOrderRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| order_id | int64 | **是** | 订单 ID |
-| order | MTOrder | **是** | 订单数据 |
-
-`order.price_sl` / `order.price_tp` 为可选字段：未传不修改，显式 `0` 清除，正数更新。HTTP 的 `sl` / `tp` 使用相同语义。
+| login | int64 | **是** | 登录 ID |
+| order_ticket | int64 | **是** | 挂单票号 |
+| price_order | optional double | 否 | 新挂单价（未传不修改） |
+| price_trigger | optional double | 否 | 新 Stop-Limit 触发价 |
+| price_sl | optional double | 否 | 新止损（未传不修改，`0` 清除，正数更新） |
+| price_tp | optional double | 否 | 新止盈（未传不修改，`0` 清除，正数更新） |
+| type_time | string | 否 | 过期策略：`GTC`/`DAY`/`SPECIFIED`/`SPECIFIED_DAY` |
+| time_expiration | int64 | 否 | 到期 Unix 秒时间戳 |
+| comment | string | 否 | 备注 |
 
 ---
 
-### 4.5 DeleteOrder - 删除订单
+### 4.4.1 ModifyPosition - 修改持仓止损止盈
 
-删除挂单（仅限未成交的挂单）。
+修改已开仓持仓的止损/止盈（对应 MT5 `TA_DEALER_POS_MODIFY`）。
 
-**HTTP**: `DELETE /api/v1/trade/orders/{order_id}`
+**HTTP**: `PATCH /api/v1/trade/positions/{position_ticket}`
 
-**请求参数** `DeleteOrderRequest`:
+**请求参数** `ModifyPositionRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| order_id | int64 | **是** | 订单 ID |
+| login | int64 | **是** | 登录 ID |
+| position_ticket | int64 | **是** | 持仓票号 |
+| price_sl | optional double | 否 | 新止损（未传不修改，`0` 清除，正数更新） |
+| price_tp | optional double | 否 | 新止盈（未传不修改，`0` 清除，正数更新） |
+
+---
+
+### 4.5 CancelOrder - 撤销挂单
+
+撤销挂单（仅限未成交的挂单，对应 MT5 `OrderCancel` / `TA_DEALER_ORD_REMOVE`）。
+
+**HTTP**: `DELETE /api/v1/trade/orders/{order_ticket}`
+
+**请求参数** `CancelOrderRequest`:
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| order_ticket | int64 | **是** | 挂单票号 |
+| login | int64 | 否 | 登录 ID（用于缓存失效及高并发通道） |
 
 ---
 
@@ -768,15 +807,15 @@ request = SendOrderRequest(
 
 关闭指定持仓。
 
-**HTTP**: `POST /api/v1/trade/positions/{position}/close`
+**HTTP**: `POST /api/v1/trade/positions/{position_ticket}/close`
 
 **请求参数** `ClosePositionRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
-| position | int64 | **是** | 持仓 ID |
-| volume | double | 否 | 平仓数量（0 = 全部平仓） |
+| position_ticket | int64 | **是** | 持仓票号 |
+| volume_lots | double | 否 | 平仓手数（0 = 全部平仓） |
 
 **响应** `ClosePositionResponse`:
 
@@ -786,10 +825,12 @@ request = SendOrderRequest(
   "ret_msg": "success",
   "time_now": 1736899200,
   "result": {
-    "order_id": 1060067,
+    "order_ticket": 1060067,
+    "deal_ticket": 550014,
     "close_price": 1.08600,
     "close_time": 1736899300,
-    "profit": 10.00
+    "profit": 10.00,
+    "profit_confirmed": true
   }
 }
 ```
@@ -811,8 +852,8 @@ request = SendOrderRequest(
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
-| from | int64 | **是** | 起始时间戳 (Unix) |
-| to | int64 | **是** | 结束时间戳 (Unix) |
+| from_time | int64 | **是** | 起始时间戳 (Unix 秒) |
+| to_time | int64 | **是** | 结束时间戳 (Unix 秒) |
 
 **响应** `GetDealsResponse`:
 
@@ -913,16 +954,15 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| name | string | **是** | 品种名称 |
-| force_request | bool | 否 | 强制从服务器获取 |
+| symbol | string | **是** | 品种名称 |
 
 ---
 
-### 7.3 CreateOrUpdateSymbol - 创建/更新品种
+### 7.3 UpsertSymbol - 创建/更新品种
 
 **HTTP**: `POST /api/v1/admin/symbols`
 
-**请求参数** `CreateOrUpdateSymbolRequest`:
+**请求参数** `UpsertSymbolRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
@@ -955,8 +995,9 @@ request = SendOrderRequest(
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | symbol | string | **是** | 品种名称 |
-| from | int64 | 否 | 起始时间戳（0 = 最新） |
-| to | int64 | 否 | 结束时间戳 |
+| from_time | int64 | 否 | 起始时间戳（0 = 内存最新） |
+| to_time | int64 | 否 | 结束时间戳 |
+| limit | int32 | 否 | 最大返回条数 |
 | raw | bool | 否 | 是否返回原始数据 |
 
 **响应** `GetTicksResponse`:
@@ -1018,7 +1059,7 @@ request = SendOrderRequest(
 
 批量获取多个品种的最新报价。
 
-**HTTP**: `GET /api/v1/quotes/latest-batch`
+**HTTP**: `GET /api/v1/quotes/latest/batch`
 
 **请求参数** `GetLatestQuotesRequest`:
 
@@ -1033,34 +1074,34 @@ request = SendOrderRequest(
   "ret_code": 0,
   "ret_msg": "success",
   "time_now": 1736899200,
-  "quotes": [
-    {"symbol": "EURUSD", "bid": 1.08550, "ask": 1.08560, "last": 1.08555, "volume": 100, "time": 1736899199},
-    {"symbol": "GBPUSD", "bid": 1.26400, "ask": 1.26415, "last": 1.26410, "volume": 80, "time": 1736899199}
-  ]
+  "result": {
+    "data": [
+      {"symbol": "EURUSD", "bid": 1.08550, "ask": 1.08560, "last": 1.08555, "volume": 100, "time": 1736899199},
+      {"symbol": "GBPUSD", "bid": 1.26400, "ask": 1.26415, "last": 1.26410, "volume": 80, "time": 1736899199}
+    ]
+  }
 }
 ```
 
-> 注意：本接口响应字段是 `quotes`（顶层数组），不是 `result`。
-
 ---
 
-### 8.4 GetKlines - 获取K线数据
+### 8.4 GetChartBars - 获取图表 K 线数据
 
-获取指定品种、周期的K线（内部聚合，来自 Tick 数据）。
+获取指定品种、周期的 K 线（实时聚合，空时自动回退至 MT5 `ChartRequest`）。
 
-**HTTP**: `GET /api/v1/quotes/klines`
+**HTTP**: `GET /api/v1/quotes/bars`
 
-**请求参数** `GetKlinesRequest`:
+**请求参数** `GetChartBarsRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | symbol | string | **是** | 品种名称 |
-| interval | string | **是** | K线周期："1m"/"5m"/"15m"/"30m"/"1h"/"4h"/"1d"/"1w"/"1M" |
-| from_timestamp | int64 | 否 | 起始时间戳（秒） |
-| to_timestamp | int64 | 否 | 结束时间戳（秒） |
+| timeframe | string | **是** | 周期：`M1`/`M5`/`M15`/`M30`/`H1`/`H4`/`D1`/`W1`（兼容 `1m`/`5m` 等） |
+| from_time | int64 | 否 | 起始时间戳（秒） |
+| to_time | int64 | 否 | 结束时间戳（秒） |
 | limit | int32 | 否 | 返回条数限制 |
 
-**响应** `GetKlinesResponse`:
+**响应** `GetChartBarsResponse`:
 
 ```json
 {
@@ -1068,7 +1109,7 @@ request = SendOrderRequest(
   "ret_msg": "success",
   "time_now": 1736899200,
   "result": {
-    "klines": [
+    "bars": [
       {"time": 1736899140, "open": 1.08540, "high": 1.08560, "low": 1.08530, "close": 1.08550, "volume": 42}
     ]
   }
@@ -1077,22 +1118,22 @@ request = SendOrderRequest(
 
 ---
 
-### 8.5 GetHistoryKlines - 获取历史K线数据
+### 8.5 GetHistoryBars - 获取历史 K 线数据
 
-从 MT5 ChartRequest 获取历史K线（服务端聚合，包含点差/Tick成交量）。
+从 MT5 `ChartRequest` 获取历史 K 线（服务端聚合，包含点差与 Tick 成交量）。
 
-**HTTP**: `GET /api/v1/quotes/klines/history`
+**HTTP**: `GET /api/v1/quotes/bars/history`
 
-**请求参数** `GetHistoryKlinesRequest`:
+**请求参数** `GetHistoryBarsRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | symbol | string | **是** | 交易品种 |
-| from_timestamp | int64 | **是** | 开始时间戳（秒） |
-| to_timestamp | int64 | **是** | 结束时间戳（秒） |
-| interval | string | **是** | K线周期："1m"/"5m"/"15m"/"30m"/"1h"/"4h"/"1d" |
+| timeframe | string | **是** | 周期：`M1`/`M5`/`M15`/`M30`/`H1`/`H4`/`D1`/`W1` |
+| from_time | int64 | **是** | 开始时间戳（秒） |
+| to_time | int64 | **是** | 结束时间戳（秒） |
 
-**响应** `GetHistoryKlinesResponse`:
+**响应** `GetHistoryBarsResponse`:
 
 ```json
 {
@@ -1100,7 +1141,7 @@ request = SendOrderRequest(
   "ret_msg": "success",
   "time_now": 1736899200,
   "result": {
-    "klines": [
+    "bars": [
       {
         "time": 1700000000,
         "open": 1.08540,
@@ -1159,84 +1200,70 @@ request = SendOrderRequest(
 
 ## 九、Dealer 请求 API
 
-### 9.1 GetAllRequests - 获取所有请求
+### 9.1 GetDealerRequests - 获取所有 Dealer 请求
 
 获取队列中的所有交易请求。
 
-**HTTP**: `GET /api/v1/query/requests`
+**HTTP**: `GET /api/v1/query/dealer-requests`
 
-**请求参数** `GetAllRequestsRequest`: 无
+**请求参数** `GetDealerRequestsRequest`: 无
 
 ---
 
-### 9.2 GetRequest - 获取单个请求
+### 9.2 GetDealerRequest - 获取单个 Dealer 请求
 
-**HTTP**: `GET /api/v1/query/requests/{request_id}`
+**HTTP**: `GET /api/v1/query/dealer-requests/{request_id}`
 
-**请求参数** `GetRequestRequest`:
+**请求参数** `GetDealerRequestRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | int64 | **是** | 请求 ID |
+| request_id | int64 | **是** | 请求 ID |
 
 ---
 
-### 9.3 RequestFirst - 获取第一个请求
+### 9.3 DealerGetRequest - 获取队列首个待处理请求
 
 获取队列中的第一个待处理请求。
 
-**HTTP**: `GET /api/v1/trade/requests/first`
+**HTTP**: `GET /api/v1/trade/dealer/requests/first`
 
 ---
 
-### 9.4 RequestLock - 锁定请求
+### 9.4 DealerLockRequest - 锁定 Dealer 请求
 
 锁定指定请求以进行处理。
 
-**HTTP**: `POST /api/v1/trade/requests/{req_id}/lock`
+**HTTP**: `POST /api/v1/trade/dealer/requests/{request_id}/lock`
 
-**请求参数** `RequestLockRequest`:
+**请求参数** `DealerLockRequestRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | int64 | **是** | 请求 ID |
+| request_id | int64 | **是** | 请求 ID |
 
 ---
 
-### 9.5 RequestConfirm - 确认请求
+### 9.5 DealerAnswerRequest - 确认/回复 Dealer 请求
 
 响应交易请求。
 
-**HTTP**: `POST /api/v1/trade/requests/{req_id}/confirm`
+**HTTP**: `POST /api/v1/trade/dealer/requests/{request_id}/answer`
 
-**请求参数** `RequestConfirmRequest`:
+**请求参数** `DealerAnswerRequestRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| id | int64 | **是** | 请求 ID |
+| request_id | int64 | **是** | 请求 ID |
 | confirm | MTConfirm | **是** | 确认信息 |
 
 ---
 
-### 9.6 RequestSend - 发送请求
-
-发送新的交易请求到服务器。
-
-**HTTP**: `POST /api/v1/trade/requests/send`
-
-**请求参数** `RequestSendRequest`:
-
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| request | DealerRequest | **是** | 请求数据 |
-
----
-
-### 9.7 TotalRequest - 获取请求总数
+### 9.6 GetDealerRequestsTotal - 获取 Dealer 请求总数
 
 获取队列中的请求总数。
 
-**HTTP**: `GET /api/v1/query/requests/total`
+**HTTP**: `GET /api/v1/query/dealer-requests/total`
 
 ---
 
@@ -1303,7 +1330,7 @@ request = SendOrderRequest(
 
 获取 MT5 Manager API 连接池的使用情况。
 
-**HTTP**: `GET /api/v1/monitoring/pool-stats`
+**HTTP**: `GET /api/v1/monitoring/connection-pool-stats`
 
 **请求参数** `GetConnectionPoolStatsRequest`: 无
 
@@ -1564,10 +1591,11 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| report_type | string | **是** | 报表类型："equity"/"trades"/"positions" 等 |
-| from | int64 | 否 | 起始时间戳 |
-| to | int64 | 否 | 结束时间戳 |
+| report_type | string | **是** | 报表类型："profit_loss" / "trading_volume" |
+| from_time | int64 | 否 | 起始时间戳 |
+| to_time | int64 | 否 | 结束时间戳 |
 | group | string | 否 | 交易组过滤 |
+| login | int64 | 否 | 账户过滤 |
 | format | string | 否 | 输出格式："json"/"csv"（默认 json） |
 
 **响应** `GenerateReportResponse`:
@@ -1596,9 +1624,9 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| from | int64 | 否 | 起始时间戳 |
-| to | int64 | 否 | 结束时间戳 |
-| level | string | 否 | 日志级别："info"/"warning"/"error" |
+| from_time | int64 | 否 | 起始时间戳 |
+| to_time | int64 | 否 | 结束时间戳 |
+| level | string | 否 | 日志级别："info"/"warning"/"error"/"all" |
 | limit | int32 | 否 | 返回条数限制 |
 
 **响应** `GetJournalLogsResponse`:
@@ -1622,13 +1650,13 @@ request = SendOrderRequest(
 
 按订单票号列表批量查询历史订单详情。
 
-**HTTP**: `GET /api/v1/query/orders/history`
+**HTTP**: `GET /api/v1/query/history-orders`
 
 **请求参数** `GetHistoryOrdersByTicketsRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| tickets | repeated int64 | **是** | 订单票号列表 |
+| order_tickets | repeated int64 | **是** | 订单票号列表 |
 
 **响应** `GetHistoryOrdersByTicketsResponse`:
 
@@ -1779,7 +1807,7 @@ request = SendOrderRequest(
   "time_now": 1736899200,
   "result": {
     "routes": [
-      {"symbol": "EURUSD", "gateway": "oneZero", "enabled": true}
+      {"name": "EURUSD-Route", "action": "ACTION_DEALER", "type": "TYPE_REQUEST", "enabled": true}
     ]
   }
 }
@@ -1787,9 +1815,9 @@ request = SendOrderRequest(
 
 ---
 
-### 12.5 UpdateRoute - 更新行情路由
+### 12.5 UpdateRoute - 更新路由状态
 
-更新指定路由的网关或启用状态。
+启用或禁用指定路由规则。
 
 **HTTP**: `PUT /api/v1/config/routes`
 
@@ -1797,10 +1825,8 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| route_id | string | **是** | 路由 ID |
-| symbol | string | 否 | 品种名称 |
-| gateway | string | 否 | 网关名称 |
-| enabled | bool | 否 | 是否启用 |
+| route_name | string | **是** | 路由规则名称 |
+| enabled | bool | **是** | 是否启用 |
 
 ---
 
@@ -1846,24 +1872,24 @@ request = SendOrderRequest(
 
 ---
 
-### 12.8 GetDataSources - 获取数据源列表
+### 12.8 GetFeeders - 获取行情馈送源列表
 
-获取行情数据源（网关）的连接状态。
+获取行情馈送源（MT5 Feeder）的连接状态。
 
-**HTTP**: `GET /api/v1/config/data-sources`
+**HTTP**: `GET /api/v1/config/feeders`
 
-**请求参数** `GetDataSourcesRequest`: 无
+**请求参数** `GetFeedersRequest`: 无
 
-**响应** `GetDataSourcesResponse`:
+**响应** `GetFeedersResponse`:
 
 ```json
 {
   "ret_code": 0,
-  "ret_msg": "success",
+  "ret_msg": "OK",
   "time_now": 1736899200,
   "result": {
-    "sources": [
-      {"name": "oneZero", "type": "FIX", "address": "fix.onezero.com:9880", "connected": true}
+    "feeders": [
+      {"name": "oneZero", "module": "FIX", "server": "fix.onezero.com:9880", "connected": true}
     ]
   }
 }
@@ -1877,7 +1903,7 @@ request = SendOrderRequest(
 
 批量发送多个订单请求，逐单独立执行并返回各自结果。
 
-**HTTP**: `POST /api/v1/trade-async/orders/batch`
+**HTTP**: `POST /api/v1/batch-trade/orders`
 
 **请求参数** `BatchSendOrdersRequest`:
 
@@ -1894,8 +1920,8 @@ request = SendOrderRequest(
   "time_now": 1736899200,
   "result": {
     "results": [
-      {"order_id": 1060066, "success": true, "error": ""},
-      {"order_id": 0, "success": false, "error": "invalid symbol: NOSUCHSYM"}
+      {"order_ticket": 1060066, "deal_ticket": 550013, "success": true, "error": ""},
+      {"order_ticket": 0, "deal_ticket": 0, "success": false, "error": "invalid symbol: NOSUCHSYM"}
     ]
   }
 }
@@ -1907,15 +1933,15 @@ request = SendOrderRequest(
 
 批量关闭多个持仓，逐个独立执行并返回各自结果。
 
-**HTTP**: `POST /api/v1/trade-async/positions/batch-close`
+**HTTP**: `POST /api/v1/batch-trade/positions/close`
 
 **请求参数** `BatchClosePositionsRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | login | int64 | **是** | 登录 ID |
-| positions | repeated int64 | **是** | 持仓 ID 列表 |
-| volume | double | 否 | 每个持仓的平仓数量（0 = 全部平仓） |
+| position_tickets | repeated int64 | **是** | 持仓票号列表 |
+| volume_lots | double | 否 | 每个持仓的平仓手数（0 = 全部平仓） |
 
 **响应** `BatchClosePositionsResponse`:
 
@@ -1926,7 +1952,7 @@ request = SendOrderRequest(
   "time_now": 1736899200,
   "result": {
     "results": [
-      {"position": 1060066, "success": true, "error": "", "profit": 10.00}
+      {"position_ticket": 1060066, "deal_ticket": 550014, "success": true, "error": "", "profit": 10.00, "profit_confirmed": true}
     ]
   }
 }
@@ -1934,19 +1960,20 @@ request = SendOrderRequest(
 
 ---
 
-### 13.3 BatchDeleteOrders - 批量删除订单
+### 13.3 BatchCancelOrders - 批量撤销挂单
 
-批量删除多个挂单，逐个独立执行并返回各自结果。
+批量撤销多个挂单，逐个独立执行并返回各自结果。
 
-**HTTP**: `DELETE /api/v1/trade-async/orders/batch`
+**HTTP**: `DELETE /api/v1/batch-trade/orders`
 
-**请求参数** `BatchDeleteOrdersRequest`:
+**请求参数** `BatchCancelOrdersRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| order_ids | repeated int64 | **是** | 订单 ID 列表 |
+| login | int64 | 否 | 登录 ID |
+| order_tickets | repeated int64 | **是** | 挂单票号列表 |
 
-**响应** `BatchDeleteOrdersResponse`:
+**响应** `BatchCancelOrdersResponse`:
 
 ```json
 {
@@ -1955,7 +1982,7 @@ request = SendOrderRequest(
   "time_now": 1736899200,
   "result": {
     "results": [
-      {"order_id": 1060067, "success": false, "error": "order not found"}
+      {"order_ticket": 1060067, "success": false, "error": "order not found"}
     ]
   }
 }
@@ -1965,9 +1992,9 @@ request = SendOrderRequest(
 
 ### 13.4 CopyTrade - 跟单
 
-将主账户的一个持仓复制到多个跟随账户（同向或反向），手数按倍数或固定 lots。
+将主账户的一个持仓复制到多个跟随账户（同向或反向），手数按倍数或固定 `fixed_volume_lots`。
 
-**HTTP**: `POST /api/v1/trade-async/copy-trade`（请求体字段与 gRPC 一致）
+**HTTP**: `POST /api/v1/batch-trade/copy-trade`（请求体字段与 gRPC 一致）
 
 **请求参数** `CopyTradeRequest`:
 
@@ -1975,10 +2002,10 @@ request = SendOrderRequest(
 |------|------|------|------|
 | master_login | int64 | **是** | 主账户登录 ID |
 | follower_logins | repeated int64 | **是** | 跟随账户登录 ID 列表 |
-| master_position | int64 | **是** | 主账户持仓 ID（跟单目标持仓） |
+| master_position_ticket | int64 | **是** | 主账户持仓票号（跟单目标持仓） |
 | symbol | string | 否 | 交易品种（留空则从主持仓获取） |
 | volume_multiplier | double | 否 | 跟单倍数（默认 1.0） |
-| lots | double | 否 | 固定跟单手数；>0 时优先于 volume_multiplier |
+| fixed_volume_lots | double | 否 | 固定跟单手数；>0 时优先于 `volume_multiplier` |
 | direction | string | 否 | 跟单方向："same"（同向，默认）或 "reverse"（反向） |
 
 **响应** `CopyTradeResponse`:
@@ -1990,7 +2017,7 @@ request = SendOrderRequest(
   "time_now": 1736899200,
   "result": {
     "results": [
-      {"follower_login": 108290, "order_id": 1060070, "success": true, "error": ""}
+      {"follower_login": 108290, "order_ticket": 1060070, "success": true, "error": ""}
     ]
   }
 }
@@ -2001,11 +2028,10 @@ request = SendOrderRequest(
 ### 13.5 CopyClose - 跟随平仓
 
 带单者平仓后，将各跟随账户上对应的跟单持仓平掉。对应关系由开仓时写入
-跟随单的 comment（`copy:{master_login}:{master_position}`）建立，无需
-外部映射存储；开仓时未传 master_position 的历史跟单无法用本接口定位。
+跟随单的 comment（`copy:{master_login}:{master_position_ticket}`）建立。
 
 **gRPC**: `CopyClose(CopyCloseRequest) returns (CopyTradeResponse)`
-**HTTP**: `POST /api/v1/trade-async/copy-close`
+**HTTP**: `POST /api/v1/batch-trade/copy-close`
 
 **请求参数** `CopyCloseRequest`:
 
@@ -2013,10 +2039,10 @@ request = SendOrderRequest(
 |------|------|------|------|
 | master_login | int64 | **是** | 主账户登录 ID |
 | follower_logins | repeated int64 | **是** | 跟随账户登录 ID 列表 |
-| master_position | int64 | **是** | 开仓跟单时的主仓 ticket |
-| lots | double | 否 | >0 部分平仓手数；0（默认）全平 |
+| master_position_ticket | int64 | **是** | 开仓跟单时的主仓 ticket |
+| volume_lots | double | 否 | >0 部分平仓手数；0（默认）全平 |
 
-**响应**: 同 `CopyTradeResponse`，`results[].order_id` 为平仓订单号；
+**响应**: 同 `CopyTradeResponse`，`results[].order_ticket` 为平仓订单号；
 某跟随账户找不到对应持仓时该项 `success=false`。
 
 ---
@@ -2027,7 +2053,7 @@ request = SendOrderRequest(
 
 更新指定品种的点差（普通/结算价）配置。
 
-**HTTP**: `PUT /api/v1/admin/spread`
+**HTTP**: `PUT /api/v1/admin/spreads`
 
 **请求参数** `UpdateSpreadRequest`:
 
@@ -2043,7 +2069,7 @@ request = SendOrderRequest(
 
 获取品种的点差配置列表。
 
-**HTTP**: `GET /api/v1/admin/spread-config`
+**HTTP**: `GET /api/v1/admin/spreads`
 
 **请求参数** `GetSpreadConfigRequest`:
 
@@ -2088,12 +2114,12 @@ request = SendOrderRequest(
       {
         "group": "real\\USD",
         "currency": "USD",
-        "description": "Real USD accounts",
+        "company": "Broker Ltd",
         "margin_call": 100,
         "margin_stopout": 50,
         "margin_mode": 0,
-        "trade_rights": 1,
-        "color": 255,
+        "trade_flags": 1,
+        "currency_digits": 2,
         "symbols": [
           {"path": "*", "spread_diff": 0, "spread_diff_balance": 0}
         ]
@@ -2153,13 +2179,13 @@ request = SendOrderRequest(
 
 ```json
 {
-  "notification_type": "ORDER_FILLED",
+  "notification_type": "ORDER_ADD",
   "timestamp": 1736899200,
-  "order_id": 1060066,
+  "order_ticket": 1060066,
   "login": 108289,
   "symbol": "EURUSD",
-  "message": "order filled",
-  "order": {"order": 1060066, "login": 108289, "symbol": "EURUSD", "type": "BUY", "state": "Filled"}
+  "message": "order.add: EURUSD",
+  "order": {"order": 1060066, "login": 108289, "symbol": "EURUSD", "type": "OP_BUY_LIMIT", "state": "ORDER_STATE_PLACED"}
 }
 ```
 
@@ -2184,11 +2210,11 @@ request = SendOrderRequest(
 {
   "notification_type": "DEAL_ADD",
   "timestamp": 1736899200,
-  "deal_id": 123457,
-  "order_id": 1060067,
+  "deal_ticket": 123457,
+  "order_ticket": 1060067,
   "login": 108289,
   "symbol": "EURUSD",
-  "message": "deal added",
+  "message": "deal.add: EURUSD",
   "deal": {"deal": 123457, "order": 1060067, "login": 108289, "symbol": "EURUSD", "action": "SELL", "entry": "OUT"}
 }
 ```
@@ -2214,10 +2240,10 @@ request = SendOrderRequest(
 {
   "notification_type": "POSITION_UPDATE",
   "timestamp": 1736899200,
-  "position_id": 1060066,
+  "position_ticket": 1060066,
   "login": 108289,
   "symbol": "EURUSD",
-  "message": "position updated",
+  "message": "position.update: EURUSD",
   "position": {"position": 1060066, "login": 108289, "symbol": "EURUSD", "action": "POSITION_BUY", "profit": 10.00}
 }
 ```
@@ -2247,36 +2273,36 @@ request = SendOrderRequest(
   "margin_level": 95.50,
   "equity": 950.00,
   "margin": 995.00,
-  "free_margin": -45.00,
-  "message": "margin level below 100%",
+  "margin_free": -45.00,
+  "message": "margin.call: margin_level=95.5%",
   "data_json": "{}"
 }
 ```
 
 ---
 
-### 15.6 SubscribeConfigNotifications - 配置变更通知流
+### 15.6 SubscribeUserNotifications - 用户变更通知流
 
-推送用户/组/品种配置变更事件（USER_CREATED、GROUP_UPDATED、SYMBOL_UPDATED 等），可按配置类型过滤。对应 WebSocket: `ws://.../api/v1/ws/config-notifications`。
+推送用户创建/修改/删除事件（`USER_ADD`、`USER_UPDATE`、`USER_DELETE`），可按事件类型过滤。对应 WebSocket: `ws://.../api/v1/ws/users`。
 
-**gRPC**: SubscribeConfigNotifications (server-streaming)
-**WS**: `ws://<host>/api/v1/ws/config-notifications`
+**gRPC**: SubscribeUserNotifications (server-streaming)
+**WS**: `ws://<host>/api/v1/ws/users`
 
-**请求参数** `SubscribeConfigNotificationsRequest`:
+**请求参数** `SubscribeUserNotificationsRequest`:
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| config_types | repeated string | 否 | 过滤配置类型："user"/"group"/"symbol"，留空 = 全部 |
+| event_types | repeated string | 否 | 过滤事件类型："user.add"/"user.update"/"user.delete"，留空 = 全部 |
 
-**推送消息示例** `ConfigNotification`:
+**推送消息示例** `UserNotification`:
 
 ```json
 {
-  "notification_type": "SYMBOL_UPDATED",
+  "notification_type": "USER_UPDATE",
   "timestamp": 1736899200,
-  "config_type": "symbol",
-  "message": "symbol EURUSD updated",
-  "data_json": "{\"symbol\":\"EURUSD\"}"
+  "event_type": "user.update",
+  "message": "user.update: {...}",
+  "data_json": "{\"login\":108289}"
 }
 ```
 

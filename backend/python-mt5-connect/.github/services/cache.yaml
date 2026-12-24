@@ -4,12 +4,12 @@ grpcRoute:
   enabled: true
   methods:
   - GetUser
-  - GetAccount
-  - GetAllAccounts
-  - GetPositions
-  - GetAllOrders
-  - GetUsersFromGroup
+  - GetUsersByGroup
   - GetUsersTotal
+  - GetAccount
+  - GetAccounts
+  - GetPositions
+  - GetOpenOrders
   - GetSymbol
   - GetAllSymbols
   - GetAllGroups
@@ -32,7 +32,7 @@ httpRoute:
   - matches:
     - path:
         type: PathPrefix
-        value: /api/v1/query/orders
+        value: /api/v1/query/open-orders
   - matches:
     - path:
         type: PathPrefix
@@ -60,4 +60,4 @@ environments:
 - name: LARK_SERVICE_NAME
   value: "mt5-cache"
 - name: MT5_METHODS_SUBSET
-  value: "GetUser,GetAccount,GetAllAccounts,GetPositions,GetAllOrders,GetUsersFromGroup,GetUsersTotal,GetSymbol,GetAllSymbols,GetAllGroups"
+  value: "GetUser,GetUsersByGroup,GetUsersTotal,GetAccount,GetAccounts,GetPositions,GetOpenOrders,GetSymbol,GetAllSymbols,GetAllGroups"

@@ -3,8 +3,8 @@ replicaCount: 2
 grpcRoute:
   enabled: true
   methods:
-  - GetKlines
-  - GetHistoryKlines
+  - GetChartBars
+  - GetHistoryBars
   - GetTicks
   - GetLatestQuote
   - GetLatestQuotes
@@ -43,7 +43,7 @@ environments:
 - name: LARK_SERVICE_NAME
   value: "mt5-quotes-kline"
 - name: MT5_METHODS_SUBSET
-  value: "GetKlines,GetHistoryKlines,GetTicks,GetLatestQuote,GetLatestQuotes,GetTickStat,SubscribeQuotes"
+  value: "GetChartBars,GetHistoryBars,GetTicks,GetLatestQuote,GetLatestQuotes,GetTickStat,SubscribeQuotes"
 
 backendTrafficPolicy:
   enabled: true

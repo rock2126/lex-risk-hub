@@ -1,12 +1,14 @@
 import asyncio
-from starlette.concurrency import run_in_threadpool
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
-from http_utils import _Ctx, _R, require_auth
-from mt5_utils import datetime_to_timestamp
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
+from mt5_constants import TRADE_RETCODE_DONE
+from mt5_utils import datetime_to_timestamp, get_current_timestamp
 from services.trade_service import TradeService
 
 router = APIRouter()
@@ -15,57 +17,87 @@ router = APIRouter()
 class SendOrderReq(BaseModel):
     login: int = Field(..., description="MT5 账户 login")
     symbol: str = Field(..., description="交易品种, 如 EURUSD")
-    volume: float = Field(..., description="手数, 如 0.01")
-    type: str = Field(..., description="订单类型: buy/sell/buy_limit/sell_limit/buy_stop/sell_stop")
-    price: float = Field(0.0, description="价格 (市价单填 0)")
-    sl: float = Field(0.0, description="止损价")
-    tp: float = Field(0.0, description="止盈价")
-    comment: str = Field("", description="备注")
+    volume_lots: float = Field(..., description="手数, 如 0.01")
+    order_type: str = Field(..., description="订单类型: buy/sell/buy_limit/sell_limit/buy_stop/sell_stop/buy_stop_limit/sell_stop_limit")
+    price_order: float = Field(0.0, description="委托价格 (市价单填 0)")
+    price_trigger: float = Field(0.0, description="Stop-Limit 触发价")
+    price_sl: float = Field(0.0, description="止损价")
+    price_tp: float = Field(0.0, description="止盈价")
+    type_time: str = Field("", description="过期策略: GTC/DAY/SPECIFIED/SPECIFIED_DAY")
     expiration: str = Field("", description="挂单到期时间 ISO8601 格式, 如 2026-01-01T00:00:00Z")
+    comment: str = Field("", description="备注")
+
+
+class ModifyOrderReq(BaseModel):
+    login: int = Field(..., description="账户 login")
+    price_order: Optional[float] = Field(None, description="新挂单价格 (不传=不修改)")
+    price_trigger: Optional[float] = Field(None, description="新触发价 (不传=不修改)")
+    price_sl: Optional[float] = Field(None, description="新止损 (不传=不修改, 0=清除)")
+    price_tp: Optional[float] = Field(None, description="新止盈 (不传=不修改, 0=清除)")
+    type_time: str = Field("", description="过期策略: GTC/DAY/SPECIFIED/SPECIFIED_DAY (空=不修改)")
+    time_expiration: int = Field(0, description="新到期 Unix 秒时间戳 (0=不修改)")
+    expiration: str = Field("", description="新到期时间 ISO8601 (与 time_expiration 二选一)")
+    comment: str = Field("", description="备注 (空=不修改)")
+
+
+class ModifyPositionReq(BaseModel):
+    login: int = Field(..., description="账户 login")
+    price_sl: Optional[float] = Field(None, description="新止损 (不传=不修改, 0=清除)")
+    price_tp: Optional[float] = Field(None, description="新止盈 (不传=不修改, 0=清除)")
 
 
 class ClosePositionReq(BaseModel):
     login: int = Field(..., description="账户 login")
-    volume: float = Field(0.0, description="平仓手数 (0=全部平仓)")
-
-
-class UpdateOrderReq(BaseModel):
-    login: int = Field(..., description="账户 login")
-    price: float = Field(0.0, description="新挂单价格 (0=不修改)")
-    sl: Optional[float] = Field(None, description="新止损 (不传=不修改, 0=清除)")
-    tp: Optional[float] = Field(None, description="新止盈 (不传=不修改, 0=清除)")
-    expiration: str = Field("", description="新到期时间 ISO8601 (不传=不修改)")
+    volume_lots: float = Field(0.0, description="平仓手数 (0=全部平仓)")
 
 
 class BaseResp(BaseModel):
-    dealer_ms: Optional[float] = None
     ret_code: int
     ret_msg: str
     time_now: int = 0
 
 
 class SendOrderResp(BaseResp):
-    order_id: int = 0
-    deal_id: int = 0
+    order_ticket: int = 0
+    deal_ticket: int = 0
 
 
 class ClosePositionResp(BaseResp):
-    order_id: int = 0
-    deal_id: int = 0
+    order_ticket: int = 0
+    deal_ticket: int = 0
     close_price: float = 0.0
+    close_time: int = 0
     profit: float = 0.0
     profit_confirmed: bool = False
 
 
-async def _execute(request, method, payload):
-    service = _svc(request)
-    if service.dispatcher is None or (method == "DeleteOrder" and not payload.login):
-        return await run_in_threadpool(getattr(service, method), payload, _Ctx()), None
-    from trade_dispatch import to_proto
+class DealerAnswerReq(BaseModel):
+    retcode: int = Field(TRADE_RETCODE_DONE, description="返回码, 默认 TRADE_RETCODE_DONE=10009")
+    volume_lots: float = Field(0.0, description="成交手数")
+    price: float = Field(0.0, description="成交价格")
+    comment: str = Field("", description="备注")
 
+
+class MTRequestResp(BaseModel):
+    ret_code: int = 0
+    ret_msg: str = ""
+    time_now: int = 0
+    result: Dict[str, Any] = {}
+
+
+def _dealer_headers(row: dict) -> dict[str, str] | None:
+    dealer_ms = row.get("dealer_ms")
+    if dealer_ms is None:
+        return None
+    return {"X-MT5-Dealer-Ms": f"{dealer_ms:.3f}"}
+
+
+async def _execute_raw(request, method, payload):
+    service = _svc(request)
+    if service.dispatcher is None or (method == "CancelOrder" and not payload.login):
+        return None, await run_in_threadpool(getattr(service, method), payload, HttpRpcContext())
     future = service.dispatcher.submit(method, payload, request.headers.get("idempotency-key"))
-    result = await asyncio.wrap_future(future)
-    return to_proto(method, result), result.get("dealer_ms")
+    return await asyncio.wrap_future(future), None
 
 
 def _svc(req: Request) -> TradeService:
@@ -78,155 +110,180 @@ def _svc(req: Request) -> TradeService:
 
 @router.post("/orders", response_model=SendOrderResp, summary="下单 (SendOrder)")
 async def send_order(body: SendOrderReq, request: Request, _=Depends(require_auth)):
-    r, elapsed = await _execute(request, "SendOrder", _R(**body.model_dump()))
-    order_id = getattr(getattr(r, "result", None), "order_id", 0) or 0
+    row, r = await _execute_raw(request, "SendOrder", RpcRequestProxy(**body.model_dump()))
+    if row is not None:
+        return JSONResponse(
+            {
+                "ret_code": row["code"],
+                "ret_msg": row["message"],
+                "time_now": get_current_timestamp(),
+                "order_ticket": row.get("order_ticket", 0) or 0,
+                "deal_ticket": row.get("deal_ticket", 0) or 0,
+            },
+            headers=_dealer_headers(row),
+        )
+    result = getattr(r, "result", None)
     return SendOrderResp(
-        dealer_ms=elapsed,
-        deal_id=r.result.deal_id,
         ret_code=r.ret_code,
         ret_msg=r.ret_msg,
         time_now=r.time_now,
-        order_id=order_id,
+        order_ticket=getattr(result, "order_ticket", 0) or 0,
+        deal_ticket=getattr(result, "deal_ticket", 0) or 0,
     )
 
 
-@router.post("/positions/{position}/close", response_model=ClosePositionResp, summary="平仓 (ClosePosition)")
+@router.patch("/orders/{order_ticket}", response_model=BaseResp, summary="修改挂单 (ModifyOrder)")
+async def modify_order(
+    order_ticket: int,
+    body: ModifyOrderReq,
+    request: Request,
+    _=Depends(require_auth),
+):
+    exp_ts = body.time_expiration or (datetime_to_timestamp(body.expiration) // 1000 if body.expiration else 0)
+    payload = RpcRequestProxy(
+        login=body.login,
+        order_ticket=order_ticket,
+        price_order=body.price_order,
+        price_trigger=body.price_trigger,
+        price_sl=body.price_sl,
+        price_tp=body.price_tp,
+        type_time=body.type_time,
+        time_expiration=exp_ts,
+        comment=body.comment,
+    )
+    row, r = await _execute_raw(request, "ModifyOrder", payload)
+    if row is not None:
+        return JSONResponse(
+            {
+                "ret_code": row["code"],
+                "ret_msg": row["message"],
+                "time_now": get_current_timestamp(),
+            },
+            headers=_dealer_headers(row),
+        )
+    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+
+
+@router.patch("/positions/{position_ticket}", response_model=BaseResp, summary="修改持仓止损止盈 (ModifyPosition)")
+async def modify_position(
+    position_ticket: int,
+    body: ModifyPositionReq,
+    request: Request,
+    _=Depends(require_auth),
+):
+    payload = RpcRequestProxy(
+        login=body.login,
+        position_ticket=position_ticket,
+        price_sl=body.price_sl,
+        price_tp=body.price_tp,
+    )
+    row, r = await _execute_raw(request, "ModifyPosition", payload)
+    if row is not None:
+        return JSONResponse(
+            {
+                "ret_code": row["code"],
+                "ret_msg": row["message"],
+                "time_now": get_current_timestamp(),
+            },
+            headers=_dealer_headers(row),
+        )
+    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+
+
+@router.delete("/orders/{order_ticket}", response_model=BaseResp, summary="撤销挂单 (CancelOrder)")
+async def cancel_order(
+    order_ticket: int,
+    request: Request,
+    login: int = Query(0, description="账户 login (可选，用于缓存失效及高并发路径)"),
+    _=Depends(require_auth),
+):
+    row, r = await _execute_raw(request, "CancelOrder", RpcRequestProxy(order_ticket=order_ticket, login=login))
+    if row is not None:
+        return JSONResponse(
+            {
+                "ret_code": row["code"],
+                "ret_msg": row["message"],
+                "time_now": get_current_timestamp(),
+            },
+            headers=_dealer_headers(row),
+        )
+    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
+
+
+@router.post("/positions/{position_ticket}/close", response_model=ClosePositionResp, summary="平仓 (ClosePosition)")
 async def close_position(
-    position: int,
+    position_ticket: int,
     body: ClosePositionReq,
     request: Request,
     _=Depends(require_auth),
 ):
     data = body.model_dump()
-    data["position"] = position
-    r, elapsed = await _execute(request, "ClosePosition", _R(**data))
+    data["position_ticket"] = position_ticket
+    row, r = await _execute_raw(request, "ClosePosition", RpcRequestProxy(**data))
+    if row is not None:
+        return JSONResponse(
+            {
+                "ret_code": row["code"],
+                "ret_msg": row["message"],
+                "time_now": get_current_timestamp(),
+                "order_ticket": row.get("order_ticket", 0) or 0,
+                "deal_ticket": row.get("deal_ticket", 0) or 0,
+                "close_price": row.get("price", 0.0) or 0.0,
+                "close_time": row.get("close_time", 0) or 0,
+                "profit": row.get("profit", 0.0) or 0.0,
+                "profit_confirmed": bool(row.get("profit_confirmed", False)),
+            },
+            headers=_dealer_headers(row),
+        )
     result = getattr(r, "result", None)
     return ClosePositionResp(
-        dealer_ms=elapsed,
-        deal_id=r.result.deal_id,
-        profit_confirmed=r.result.profit_confirmed,
         ret_code=r.ret_code,
         ret_msg=r.ret_msg,
         time_now=r.time_now,
-        order_id=getattr(result, "order_id", 0) or 0,
+        order_ticket=getattr(result, "order_ticket", 0) or 0,
+        deal_ticket=getattr(result, "deal_ticket", 0) or 0,
         close_price=getattr(result, "close_price", 0.0) or 0.0,
+        close_time=getattr(result, "close_time", 0) or 0,
         profit=getattr(result, "profit", 0.0) or 0.0,
+        profit_confirmed=bool(getattr(result, "profit_confirmed", False)),
     )
 
 
-@router.delete("/orders/{order_id}", response_model=BaseResp, summary="删除挂单 (DeleteOrder)")
-async def delete_order(
-    order_id: int,
-    request: Request,
-    login: int = Query(0, description="账户 login (可选，用于缓存失效)"),
-    _=Depends(require_auth),
-):
-    r, elapsed = await _execute(request, "DeleteOrder", _R(order_id=order_id, login=login))
-    return BaseResp(dealer_ms=elapsed, ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
-
-
-@router.put("/orders/{order_id}", response_model=BaseResp, summary="修改挂单/持仓SLTP (UpdateOrder)")
-async def update_order(
-    order_id: int,
-    body: UpdateOrderReq,
-    request: Request,
-    _=Depends(require_auth),
-):
-    # 保留 HasField 语义，区分未提供和显式清零。
-    exp_ts = datetime_to_timestamp(body.expiration) // 1000 if body.expiration else 0
-    order = _R(
-        login=body.login,
-        price_order=body.price,
-        price_sl=body.sl,
-        price_tp=body.tp,
-        time_expiration=exp_ts,
-        type_time="",
-        comment="",
-    )
-    r, elapsed = await _execute(request, "UpdateOrder", _R(order_id=order_id, order=order))
-    return BaseResp(dealer_ms=elapsed, ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)
-
-
-class RequestConfirmReq(BaseModel):
-    retcode: int = Field(10009, description="返回码, 默认 TRADE_RETCODE_DONE=10009")
-    volume: float = Field(0.0, description="手数")
-    price: float = Field(0.0, description="价格")
-
-
-class RequestSendReq(BaseModel):
-    login: int = Field(..., description="账户 login")
-    symbol: str = Field(..., description="品种")
-    type: str = Field(..., description="订单类型: buy/sell/buy_limit/sell_limit/buy_stop/sell_stop")
-    volume: float = Field(..., description="手数")
-    price: float = Field(0.0, description="价格")
-    sl: float = Field(0.0, description="止损")
-    tp: float = Field(0.0, description="止盈")
-    comment: str = Field("", description="备注")
-    time_expiration: int = Field(0, description="到期时间戳")
-
-
-class MTRequestResp(BaseModel):
-    ret_code: int = 0
-    ret_msg: str = ""
-    time_now: int = 0
-    result: Dict[str, Any] = {}
-
-
-class DealerResp(BaseModel):
-    ret_code: int = 0
-    ret_msg: str = ""
-    time_now: int = 0
-    result: Dict[str, Any] = {}
-
-
-@router.get("/requests/first", response_model=MTRequestResp, summary="获取第一个 Dealer 请求 (RequestFirst)")
-def request_first(request: Request, _=Depends(require_auth)):
-    r = _svc(request).RequestFirst(_R(), _Ctx())
+@router.get("/dealer/requests/first", response_model=MTRequestResp, summary="获取队列首个 Dealer 请求 (DealerGetRequest)")
+def dealer_get_request(request: Request, _=Depends(require_auth)):
+    r = _svc(request).DealerGetRequest(RpcRequestProxy(), HttpRpcContext())
     result = {}
     inner = getattr(r, "result", None)
     if inner:
         try:
             from google.protobuf.json_format import MessageToDict
-
             result = MessageToDict(inner, preserving_proto_field_name=True)
         except Exception:
             result = {}
     return MTRequestResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.post("/requests/{req_id}/lock", response_model=MTRequestResp, summary="锁定 Dealer 请求 (RequestLock)")
-def request_lock(req_id: int, request: Request, _=Depends(require_auth)):
-    r = _svc(request).RequestLock(_R(id=req_id), _Ctx())
+@router.post("/dealer/requests/{request_id}/lock", response_model=MTRequestResp, summary="锁定 Dealer 请求 (DealerLockRequest)")
+def dealer_lock_request(request_id: int, request: Request, _=Depends(require_auth)):
+    r = _svc(request).DealerLockRequest(RpcRequestProxy(request_id=request_id), HttpRpcContext())
     result = {}
     inner = getattr(r, "result", None)
     if inner:
         try:
             from google.protobuf.json_format import MessageToDict
-
             result = MessageToDict(inner, preserving_proto_field_name=True)
         except Exception:
             result = {}
     return MTRequestResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
-@router.post("/requests/{req_id}/confirm", summary="确认 Dealer 请求 (RequestConfirm)")
-def request_confirm(req_id: int, body: RequestConfirmReq, request: Request, _=Depends(require_auth)):
-    confirm = _R(retcode=body.retcode, volume=body.volume, price=body.price)
-    r = _svc(request).RequestConfirm(_R(id=req_id, confirm=confirm), _Ctx())
-    return {"ret_code": r.ret_code, "ret_msg": r.ret_msg, "time_now": r.time_now}
-
-
-@router.post("/requests/send", response_model=DealerResp, summary="发送 Dealer 请求 (RequestSend)")
-def request_send(body: RequestSendReq, request: Request, _=Depends(require_auth)):
-    dealer_req = _R(**body.model_dump())
-    r = _svc(request).RequestSend(_R(request=dealer_req), _Ctx())
-    result = {}
-    inner = getattr(r, "result", None)
-    if inner:
-        try:
-            from google.protobuf.json_format import MessageToDict
-
-            result = MessageToDict(inner, preserving_proto_field_name=True)
-        except Exception:
-            result = {}
-    return DealerResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
+@router.post("/dealer/requests/{request_id}/answer", response_model=BaseResp, summary="确认/回复 Dealer 请求 (DealerAnswerRequest)")
+def dealer_answer_request(request_id: int, body: DealerAnswerReq, request: Request, _=Depends(require_auth)):
+    confirm = RpcRequestProxy(
+        retcode=body.retcode,
+        volume_lots=body.volume_lots,
+        price=body.price,
+        comment=body.comment,
+    )
+    r = _svc(request).DealerAnswerRequest(RpcRequestProxy(request_id=request_id, confirm=confirm), HttpRpcContext())
+    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now)

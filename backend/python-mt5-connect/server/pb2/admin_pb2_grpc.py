@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import admin_pb2 as admin__pb2
+from pb2 import admin_pb2 as admin__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class AdminServiceStub(object):
-    """==================== Admin Service ====================
-    User management operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -47,43 +44,30 @@ class AdminServiceStub(object):
                 request_serializer=admin__pb2.UpdateUserRequest.SerializeToString,
                 response_deserializer=admin__pb2.UpdateUserResponse.FromString,
                 _registered_method=True)
-        self.GetUser = channel.unary_unary(
-                '/mt5.AdminService/GetUser',
-                request_serializer=admin__pb2.GetUserRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetUserResponse.FromString,
-                _registered_method=True)
-        self.GetUsersFromGroup = channel.unary_unary(
-                '/mt5.AdminService/GetUsersFromGroup',
-                request_serializer=admin__pb2.GetUsersFromGroupRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetUsersFromGroupResponse.FromString,
-                _registered_method=True)
-        self.GetUsersTotal = channel.unary_unary(
-                '/mt5.AdminService/GetUsersTotal',
-                request_serializer=admin__pb2.GetUsersTotalRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetUsersTotalResponse.FromString,
-                _registered_method=True)
-        self.GetAllGroups = channel.unary_unary(
-                '/mt5.AdminService/GetAllGroups',
-                request_serializer=admin__pb2.GetAllGroupsRequest.SerializeToString,
-                response_deserializer=admin__pb2.GetAllGroupsResponse.FromString,
-                _registered_method=True)
-        self.CreateOrUpdateSymbol = channel.unary_unary(
-                '/mt5.AdminService/CreateOrUpdateSymbol',
-                request_serializer=admin__pb2.CreateOrUpdateSymbolRequest.SerializeToString,
-                response_deserializer=admin__pb2.CreateOrUpdateSymbolResponse.FromString,
+        self.UpsertSymbol = channel.unary_unary(
+                '/mt5.AdminService/UpsertSymbol',
+                request_serializer=admin__pb2.UpsertSymbolRequest.SerializeToString,
+                response_deserializer=admin__pb2.UpsertSymbolResponse.FromString,
                 _registered_method=True)
         self.DeleteSymbol = channel.unary_unary(
                 '/mt5.AdminService/DeleteSymbol',
                 request_serializer=admin__pb2.DeleteSymbolRequest.SerializeToString,
                 response_deserializer=admin__pb2.DeleteSymbolResponse.FromString,
                 _registered_method=True)
+        self.GetSpreadConfig = channel.unary_unary(
+                '/mt5.AdminService/GetSpreadConfig',
+                request_serializer=admin__pb2.GetSpreadConfigRequest.SerializeToString,
+                response_deserializer=admin__pb2.GetSpreadConfigResponse.FromString,
+                _registered_method=True)
+        self.UpdateSpread = channel.unary_unary(
+                '/mt5.AdminService/UpdateSpread',
+                request_serializer=admin__pb2.UpdateSpreadRequest.SerializeToString,
+                response_deserializer=admin__pb2.UpdateSpreadResponse.FromString,
+                _registered_method=True)
 
 
 class AdminServiceServicer(object):
-    """==================== Admin Service ====================
-    User management operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def AddUser(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -97,39 +81,25 @@ class AdminServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetUser(self, request, context):
+    def UpsertSymbol(self, request, context):
         """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetUsersFromGroup(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetUsersTotal(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetAllGroups(self, request, context):
-        """Group management
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def CreateOrUpdateSymbol(self, request, context):
-        """Symbol management (写操作，GetSymbol/GetAllSymbols 已移至 QueryService)
-        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def DeleteSymbol(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSpreadConfig(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def UpdateSpread(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -148,35 +118,25 @@ def add_AdminServiceServicer_to_server(servicer, server):
                     request_deserializer=admin__pb2.UpdateUserRequest.FromString,
                     response_serializer=admin__pb2.UpdateUserResponse.SerializeToString,
             ),
-            'GetUser': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetUser,
-                    request_deserializer=admin__pb2.GetUserRequest.FromString,
-                    response_serializer=admin__pb2.GetUserResponse.SerializeToString,
-            ),
-            'GetUsersFromGroup': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetUsersFromGroup,
-                    request_deserializer=admin__pb2.GetUsersFromGroupRequest.FromString,
-                    response_serializer=admin__pb2.GetUsersFromGroupResponse.SerializeToString,
-            ),
-            'GetUsersTotal': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetUsersTotal,
-                    request_deserializer=admin__pb2.GetUsersTotalRequest.FromString,
-                    response_serializer=admin__pb2.GetUsersTotalResponse.SerializeToString,
-            ),
-            'GetAllGroups': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllGroups,
-                    request_deserializer=admin__pb2.GetAllGroupsRequest.FromString,
-                    response_serializer=admin__pb2.GetAllGroupsResponse.SerializeToString,
-            ),
-            'CreateOrUpdateSymbol': grpc.unary_unary_rpc_method_handler(
-                    servicer.CreateOrUpdateSymbol,
-                    request_deserializer=admin__pb2.CreateOrUpdateSymbolRequest.FromString,
-                    response_serializer=admin__pb2.CreateOrUpdateSymbolResponse.SerializeToString,
+            'UpsertSymbol': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpsertSymbol,
+                    request_deserializer=admin__pb2.UpsertSymbolRequest.FromString,
+                    response_serializer=admin__pb2.UpsertSymbolResponse.SerializeToString,
             ),
             'DeleteSymbol': grpc.unary_unary_rpc_method_handler(
                     servicer.DeleteSymbol,
                     request_deserializer=admin__pb2.DeleteSymbolRequest.FromString,
                     response_serializer=admin__pb2.DeleteSymbolResponse.SerializeToString,
+            ),
+            'GetSpreadConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSpreadConfig,
+                    request_deserializer=admin__pb2.GetSpreadConfigRequest.FromString,
+                    response_serializer=admin__pb2.GetSpreadConfigResponse.SerializeToString,
+            ),
+            'UpdateSpread': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateSpread,
+                    request_deserializer=admin__pb2.UpdateSpreadRequest.FromString,
+                    response_serializer=admin__pb2.UpdateSpreadResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -187,10 +147,7 @@ def add_AdminServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class AdminService(object):
-    """==================== Admin Service ====================
-    User management operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def AddUser(request,
@@ -247,7 +204,7 @@ class AdminService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetUser(request,
+    def UpsertSymbol(request,
             target,
             options=(),
             channel_credentials=None,
@@ -260,117 +217,9 @@ class AdminService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.AdminService/GetUser',
-            admin__pb2.GetUserRequest.SerializeToString,
-            admin__pb2.GetUserResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetUsersFromGroup(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.AdminService/GetUsersFromGroup',
-            admin__pb2.GetUsersFromGroupRequest.SerializeToString,
-            admin__pb2.GetUsersFromGroupResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetUsersTotal(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.AdminService/GetUsersTotal',
-            admin__pb2.GetUsersTotalRequest.SerializeToString,
-            admin__pb2.GetUsersTotalResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetAllGroups(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.AdminService/GetAllGroups',
-            admin__pb2.GetAllGroupsRequest.SerializeToString,
-            admin__pb2.GetAllGroupsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def CreateOrUpdateSymbol(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.AdminService/CreateOrUpdateSymbol',
-            admin__pb2.CreateOrUpdateSymbolRequest.SerializeToString,
-            admin__pb2.CreateOrUpdateSymbolResponse.FromString,
+            '/mt5.AdminService/UpsertSymbol',
+            admin__pb2.UpsertSymbolRequest.SerializeToString,
+            admin__pb2.UpsertSymbolResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -398,6 +247,60 @@ class AdminService(object):
             '/mt5.AdminService/DeleteSymbol',
             admin__pb2.DeleteSymbolRequest.SerializeToString,
             admin__pb2.DeleteSymbolResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSpreadConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.AdminService/GetSpreadConfig',
+            admin__pb2.GetSpreadConfigRequest.SerializeToString,
+            admin__pb2.GetSpreadConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UpdateSpread(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.AdminService/UpdateSpread',
+            admin__pb2.UpdateSpreadRequest.SerializeToString,
+            admin__pb2.UpdateSpreadResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -144,7 +144,8 @@ class TestVolumeUnits(unittest.TestCase):
         self.assertEqual(deal.volume_lots, position.volume_lots)
         self.assertEqual(deal.volume_lots, 1.0)
         self.assertEqual(deal.volume_closed_lots, 0.5)
-        self.assertEqual(deal.volume, 1.0)
+        self.assertEqual(deal.volume, 10000)
+        self.assertEqual(deal.volume_closed, 5000)
 
     def test_lots_fall_back_to_standard_native_volume(self):
         from mt5_utils import build_mt_deal, build_mt_position
@@ -183,10 +184,10 @@ class TestVolumeUnits(unittest.TestCase):
                 lots_to_volume(invalid)
 
 
-class TestBuildUserDetail(unittest.TestCase):
+class TestBuildMTUser(unittest.TestCase):
     
-    def test_build_user_detail_full(self):
-        from mt5_utils import build_user_detail
+    def test_build_mt_user_full(self):
+        from mt5_utils import build_mt_user
         
         mock_user = MagicMock()
         mock_user.Login = 1001
@@ -196,7 +197,7 @@ class TestBuildUserDetail(unittest.TestCase):
         mock_user.LastName = "Doe"
         mock_user.Email = "john@example.com"
         
-        result = build_user_detail(mock_user)
+        result = build_mt_user(mock_user)
         
         self.assertEqual(result.login, 1001)
         self.assertEqual(result.group, "demo")
@@ -205,12 +206,12 @@ class TestBuildUserDetail(unittest.TestCase):
         self.assertIn("Doe", result.name)
         self.assertEqual(result.email, "john@example.com")
     
-    def test_build_user_detail_missing_fields(self):
-        from mt5_utils import build_user_detail
+    def test_build_mt_user_missing_fields(self):
+        from mt5_utils import build_mt_user
         
         mock_user = MagicMock(spec=[])
         
-        result = build_user_detail(mock_user)
+        result = build_mt_user(mock_user)
         
         self.assertEqual(result.login, 0)
         self.assertEqual(result.group, "")

@@ -1,13 +1,13 @@
 import csv
 import io
 import json
-from google.protobuf.json_format import MessageToDict
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
+from google.protobuf.json_format import MessageToDict
 from pydantic import BaseModel, Field
 
-from http_utils import _Ctx, _R, require_auth
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
 from services.reports_service import ReportsService
 
 router = APIRouter()
@@ -45,11 +45,9 @@ class GenerateReportReq(BaseModel):
     report_type: str = Field(..., description="报表类型: profit_loss/trading_volume")
     login: int = Field(0, description="账户 login (0=全部)")
     group: str = Field("", description="账户组 (空=全部)")
-    from_: int = Field(0, alias="from", description="起始 Unix 时间戳")
-    to: int = Field(0, description="结束 Unix 时间戳 (0=当前)")
+    from_time: int = Field(0, description="起始 Unix 时间戳")
+    to_time: int = Field(0, description="结束 Unix 时间戳 (0=当前)")
     format: str = Field("json", description="输出格式: json/csv")
-
-    model_config = {"populate_by_name": True}
 
 
 class GenerateReportResp(BaseResp):
@@ -63,10 +61,8 @@ def get_account_summary(
     group: str = Query("", description="账户组过滤 (空=全部)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetAccountSummary(_R(group=group), _Ctx())
+    r = _svc(request).GetAccountSummary(RpcRequestProxy(group=group), HttpRpcContext())
     result = _proto_to_dict(r.result) if r.ret_code == 0 else None
-    if result is not None:
-        result["account_count"] = result["total_accounts"]
     return SummaryResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), result=result)
 
 
@@ -77,7 +73,7 @@ def get_market_summary(
     symbol: str = Query("", description="品种过滤 (空=全部)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetMarketSummary(_R(group=group, symbol=symbol), _Ctx())
+    r = _svc(request).GetMarketSummary(RpcRequestProxy(group=group, symbol=symbol), HttpRpcContext())
     result = _proto_to_dict(r.result) if r.ret_code == 0 else None
     return SummaryResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), result=result)
 
@@ -88,7 +84,7 @@ def get_currency_summary(
     group: str = Query("", description="账户组过滤 (空=全部)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetCurrencySummary(_R(group=group), _Ctx())
+    r = _svc(request).GetCurrencySummary(RpcRequestProxy(group=group), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "stats", []) or []
     data = [_proto_to_dict(s) for s in inner]
     return DataListResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)
@@ -101,17 +97,14 @@ def get_daily_report(
     group: str = Query("", description="账户组过滤 (空=全部)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetDailyReport(_R(date=date, group=group), _Ctx())
+    r = _svc(request).GetDailyReport(RpcRequestProxy(date=date, group=group), HttpRpcContext())
     result = _proto_to_dict(r.result) if r.ret_code == 0 else None
-    if result is not None:
-        result.update(deals_count=result["total_deals"], deposits=result["total_deposit"],
-                      withdrawals=result["total_withdrawal"])
     return SummaryResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), result=result)
 
 
 @router.post("/generate", response_model=GenerateReportResp, summary="生成自定义报表 (GenerateReport)")
 def generate_report(body: GenerateReportReq, request: Request, _=Depends(require_auth)):
-    r = _svc(request).GenerateReport(_R(**body.model_dump(by_alias=True)), _Ctx())
+    r = _svc(request).GenerateReport(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
     data = []
     if r.ret_code == 0:
         raw = r.result.data
@@ -124,11 +117,14 @@ def get_journal_logs(
     request: Request,
     from_time: int = Query(0, description="起始 Unix 时间戳"),
     to_time: int = Query(0, description="结束 Unix 时间戳 (0=当前)"),
-    level: int = Query(0, description="日志级别 (0=全部)"),
-    count: int = Query(100, description="最多条数 (最大 1000)"),
+    level: str = Query("", description="日志级别: info/warning/error/all 或空=全部"),
+    limit: int = Query(100, description="最多条数 (最大 1000)"),
     _=Depends(require_auth),
 ):
-    r = _svc(request).GetJournalLogs(_R(**{"from": from_time}, to=to_time, level=str(level) if level else "", limit=count), _Ctx())
-    inner = r.result.entries or []
+    r = _svc(request).GetJournalLogs(
+        RpcRequestProxy(from_time=from_time, to_time=to_time, level=level, limit=limit),
+        HttpRpcContext(),
+    )
+    inner = getattr(getattr(r, "result", None), "entries", []) or []
     data = [_proto_to_dict(log) for log in inner]
     return DataListResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)

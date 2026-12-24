@@ -3,7 +3,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from http_utils import _Ctx, _R, require_auth
+from http_utils import HttpRpcContext, RpcRequestProxy, require_auth
 from services.monitoring_service import MonitoringService
 
 router = APIRouter()
@@ -38,7 +38,7 @@ class ServerInfoResp(BaseResp):
     result: ServerInfoResult | None = None
 
 
-class PoolStatsResp(BaseResp):
+class ConnectionPoolStatsResp(BaseResp):
     stats: Dict[str, Any] = {}
 
 
@@ -70,8 +70,8 @@ def _svc(req: Request) -> MonitoringService:
 
 @router.get("/online-users", response_model=OnlineUsersResp, summary="在线用户 (GetOnlineUsers)")
 def get_online_users(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetOnlineUsers(_R(), _Ctx())
-    inner = getattr(getattr(r, "result", None), "data", []) or []
+    r = _svc(request).GetOnlineUsers(RpcRequestProxy(), HttpRpcContext())
+    inner = getattr(getattr(r, "result", None), "users", []) or []
     data = [_proto_to_dict(u) for u in inner]
     total = len(data)
     return OnlineUsersResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, data=data, total=total)
@@ -79,7 +79,7 @@ def get_online_users(request: Request, _=Depends(require_auth)):
 
 @router.get("/health", response_model=HealthResp, summary="服务健康检查 (HealthCheck)")
 def health_check(request: Request, _=Depends(require_auth)):
-    r = _svc(request).HealthCheck(_R(), _Ctx())
+    r = _svc(request).HealthCheck(RpcRequestProxy(), HttpRpcContext())
     healthy = r.ret_code == 0
     details = _proto_to_dict(getattr(r, "result", None))
     return HealthResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, healthy=healthy, details=details)
@@ -87,21 +87,21 @@ def health_check(request: Request, _=Depends(require_auth)):
 
 @router.get("/server-time", response_model=ServerTimeResp, summary="获取服务器时间 (GetServerTime)")
 def get_server_time(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetServerTime(_R(), _Ctx())
+    r = _svc(request).GetServerTime(RpcRequestProxy(), HttpRpcContext())
     server_time = getattr(getattr(r, "result", None), "server_time", 0) or 0
     return ServerTimeResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, server_time=server_time)
 
 
-@router.get("/pool-stats", response_model=PoolStatsResp, summary="连接池统计 (GetConnectionPoolStats)")
-def get_pool_stats(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetConnectionPoolStats(_R(), _Ctx())
+@router.get("/connection-pool-stats", response_model=ConnectionPoolStatsResp, summary="连接池统计 (GetConnectionPoolStats)")
+def get_connection_pool_stats(request: Request, _=Depends(require_auth)):
+    r = _svc(request).GetConnectionPoolStats(RpcRequestProxy(), HttpRpcContext())
     stats = _proto_to_dict(getattr(r, "result", None))
-    return PoolStatsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, stats=stats)
+    return ConnectionPoolStatsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, stats=stats)
 
 
 @router.get("/server-info", response_model=ServerInfoResp, summary="获取服务器名称和地址 (GetServerInfo)")
 def get_server_info(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetServerInfo(_R(), _Ctx())
+    r = _svc(request).GetServerInfo(RpcRequestProxy(), HttpRpcContext())
     result = None
     if r.ret_code == 0:
         result = ServerInfoResult(
@@ -113,13 +113,13 @@ def get_server_info(request: Request, _=Depends(require_auth)):
 
 @router.get("/system-metrics", response_model=SystemMetricsResp, summary="系统指标 (GetSystemMetrics)")
 def get_system_metrics(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetSystemMetrics(_R(), _Ctx())
+    r = _svc(request).GetSystemMetrics(RpcRequestProxy(), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None))
     return SystemMetricsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)
 
 
 @router.get("/subscriber-stats", response_model=SubscriberStatsResp, summary="订阅者统计 (GetSubscriberStats)")
 def get_subscriber_stats(request: Request, _=Depends(require_auth)):
-    r = _svc(request).GetSubscriberStats(_R(), _Ctx())
+    r = _svc(request).GetSubscriberStats(RpcRequestProxy(), HttpRpcContext())
     result = _proto_to_dict(getattr(r, "result", None))
     return SubscriberStatsResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=r.time_now, result=result)

@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import async_trade_pb2 as async__trade__pb2
+from pb2 import batch_trade_pb2 as batch__trade__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -18,18 +18,15 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + ' but the generated code in async_trade_pb2_grpc.py depends on'
+        + ' but the generated code in batch_trade_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
     )
 
 
-class AsyncTradeServiceStub(object):
-    """==================== Async Trade Service ====================
-    Batch and async trading operations
-
-    """
+class BatchTradeServiceStub(object):
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -37,44 +34,35 @@ class AsyncTradeServiceStub(object):
         Args:
             channel: A grpc.Channel.
         """
-        self.BatchClosePositions = channel.unary_unary(
-                '/mt5.AsyncTradeService/BatchClosePositions',
-                request_serializer=async__trade__pb2.BatchClosePositionsRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.BatchClosePositionsResponse.FromString,
-                _registered_method=True)
         self.BatchSendOrders = channel.unary_unary(
-                '/mt5.AsyncTradeService/BatchSendOrders',
-                request_serializer=async__trade__pb2.BatchSendOrdersRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.BatchSendOrdersResponse.FromString,
+                '/mt5.BatchTradeService/BatchSendOrders',
+                request_serializer=batch__trade__pb2.BatchSendOrdersRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.BatchSendOrdersResponse.FromString,
                 _registered_method=True)
-        self.BatchDeleteOrders = channel.unary_unary(
-                '/mt5.AsyncTradeService/BatchDeleteOrders',
-                request_serializer=async__trade__pb2.BatchDeleteOrdersRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.BatchDeleteOrdersResponse.FromString,
+        self.BatchCancelOrders = channel.unary_unary(
+                '/mt5.BatchTradeService/BatchCancelOrders',
+                request_serializer=batch__trade__pb2.BatchCancelOrdersRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.BatchCancelOrdersResponse.FromString,
+                _registered_method=True)
+        self.BatchClosePositions = channel.unary_unary(
+                '/mt5.BatchTradeService/BatchClosePositions',
+                request_serializer=batch__trade__pb2.BatchClosePositionsRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.BatchClosePositionsResponse.FromString,
                 _registered_method=True)
         self.CopyTrade = channel.unary_unary(
-                '/mt5.AsyncTradeService/CopyTrade',
-                request_serializer=async__trade__pb2.CopyTradeRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.CopyTradeResponse.FromString,
+                '/mt5.BatchTradeService/CopyTrade',
+                request_serializer=batch__trade__pb2.CopyTradeRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.CopyTradeResponse.FromString,
                 _registered_method=True)
         self.CopyClose = channel.unary_unary(
-                '/mt5.AsyncTradeService/CopyClose',
-                request_serializer=async__trade__pb2.CopyCloseRequest.SerializeToString,
-                response_deserializer=async__trade__pb2.CopyTradeResponse.FromString,
+                '/mt5.BatchTradeService/CopyClose',
+                request_serializer=batch__trade__pb2.CopyCloseRequest.SerializeToString,
+                response_deserializer=batch__trade__pb2.CopyTradeResponse.FromString,
                 _registered_method=True)
 
 
-class AsyncTradeServiceServicer(object):
-    """==================== Async Trade Service ====================
-    Batch and async trading operations
-
-    """
-
-    def BatchClosePositions(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
+class BatchTradeServiceServicer(object):
+    """Missing associated documentation comment in .proto file."""
 
     def BatchSendOrders(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -82,7 +70,13 @@ class AsyncTradeServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def BatchDeleteOrders(self, request, context):
+    def BatchCancelOrders(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BatchClosePositions(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -101,73 +95,43 @@ class AsyncTradeServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
 
-def add_AsyncTradeServiceServicer_to_server(servicer, server):
+def add_BatchTradeServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'BatchClosePositions': grpc.unary_unary_rpc_method_handler(
-                    servicer.BatchClosePositions,
-                    request_deserializer=async__trade__pb2.BatchClosePositionsRequest.FromString,
-                    response_serializer=async__trade__pb2.BatchClosePositionsResponse.SerializeToString,
-            ),
             'BatchSendOrders': grpc.unary_unary_rpc_method_handler(
                     servicer.BatchSendOrders,
-                    request_deserializer=async__trade__pb2.BatchSendOrdersRequest.FromString,
-                    response_serializer=async__trade__pb2.BatchSendOrdersResponse.SerializeToString,
+                    request_deserializer=batch__trade__pb2.BatchSendOrdersRequest.FromString,
+                    response_serializer=batch__trade__pb2.BatchSendOrdersResponse.SerializeToString,
             ),
-            'BatchDeleteOrders': grpc.unary_unary_rpc_method_handler(
-                    servicer.BatchDeleteOrders,
-                    request_deserializer=async__trade__pb2.BatchDeleteOrdersRequest.FromString,
-                    response_serializer=async__trade__pb2.BatchDeleteOrdersResponse.SerializeToString,
+            'BatchCancelOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchCancelOrders,
+                    request_deserializer=batch__trade__pb2.BatchCancelOrdersRequest.FromString,
+                    response_serializer=batch__trade__pb2.BatchCancelOrdersResponse.SerializeToString,
+            ),
+            'BatchClosePositions': grpc.unary_unary_rpc_method_handler(
+                    servicer.BatchClosePositions,
+                    request_deserializer=batch__trade__pb2.BatchClosePositionsRequest.FromString,
+                    response_serializer=batch__trade__pb2.BatchClosePositionsResponse.SerializeToString,
             ),
             'CopyTrade': grpc.unary_unary_rpc_method_handler(
                     servicer.CopyTrade,
-                    request_deserializer=async__trade__pb2.CopyTradeRequest.FromString,
-                    response_serializer=async__trade__pb2.CopyTradeResponse.SerializeToString,
+                    request_deserializer=batch__trade__pb2.CopyTradeRequest.FromString,
+                    response_serializer=batch__trade__pb2.CopyTradeResponse.SerializeToString,
             ),
             'CopyClose': grpc.unary_unary_rpc_method_handler(
                     servicer.CopyClose,
-                    request_deserializer=async__trade__pb2.CopyCloseRequest.FromString,
-                    response_serializer=async__trade__pb2.CopyTradeResponse.SerializeToString,
+                    request_deserializer=batch__trade__pb2.CopyCloseRequest.FromString,
+                    response_serializer=batch__trade__pb2.CopyTradeResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'mt5.AsyncTradeService', rpc_method_handlers)
+            'mt5.BatchTradeService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('mt5.AsyncTradeService', rpc_method_handlers)
+    server.add_registered_method_handlers('mt5.BatchTradeService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
-class AsyncTradeService(object):
-    """==================== Async Trade Service ====================
-    Batch and async trading operations
-
-    """
-
-    @staticmethod
-    def BatchClosePositions(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.AsyncTradeService/BatchClosePositions',
-            async__trade__pb2.BatchClosePositionsRequest.SerializeToString,
-            async__trade__pb2.BatchClosePositionsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
+class BatchTradeService(object):
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def BatchSendOrders(request,
@@ -183,9 +147,9 @@ class AsyncTradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.AsyncTradeService/BatchSendOrders',
-            async__trade__pb2.BatchSendOrdersRequest.SerializeToString,
-            async__trade__pb2.BatchSendOrdersResponse.FromString,
+            '/mt5.BatchTradeService/BatchSendOrders',
+            batch__trade__pb2.BatchSendOrdersRequest.SerializeToString,
+            batch__trade__pb2.BatchSendOrdersResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -197,7 +161,7 @@ class AsyncTradeService(object):
             _registered_method=True)
 
     @staticmethod
-    def BatchDeleteOrders(request,
+    def BatchCancelOrders(request,
             target,
             options=(),
             channel_credentials=None,
@@ -210,9 +174,36 @@ class AsyncTradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.AsyncTradeService/BatchDeleteOrders',
-            async__trade__pb2.BatchDeleteOrdersRequest.SerializeToString,
-            async__trade__pb2.BatchDeleteOrdersResponse.FromString,
+            '/mt5.BatchTradeService/BatchCancelOrders',
+            batch__trade__pb2.BatchCancelOrdersRequest.SerializeToString,
+            batch__trade__pb2.BatchCancelOrdersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BatchClosePositions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.BatchTradeService/BatchClosePositions',
+            batch__trade__pb2.BatchClosePositionsRequest.SerializeToString,
+            batch__trade__pb2.BatchClosePositionsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -237,9 +228,9 @@ class AsyncTradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.AsyncTradeService/CopyTrade',
-            async__trade__pb2.CopyTradeRequest.SerializeToString,
-            async__trade__pb2.CopyTradeResponse.FromString,
+            '/mt5.BatchTradeService/CopyTrade',
+            batch__trade__pb2.CopyTradeRequest.SerializeToString,
+            batch__trade__pb2.CopyTradeResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -264,9 +255,9 @@ class AsyncTradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.AsyncTradeService/CopyClose',
-            async__trade__pb2.CopyCloseRequest.SerializeToString,
-            async__trade__pb2.CopyTradeResponse.FromString,
+            '/mt5.BatchTradeService/CopyClose',
+            batch__trade__pb2.CopyCloseRequest.SerializeToString,
+            batch__trade__pb2.CopyTradeResponse.FromString,
             options,
             channel_credentials,
             insecure,

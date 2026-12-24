@@ -6,7 +6,7 @@ import pb2 as pb
 import pytest
 from http_server import create_app
 from mt5_worker import WorkerConnection, _enable_trading, _serve_calls
-from services.async_trade_service import AsyncTradeService
+from services.batch_trade_service import BatchTradeService
 from services.balance_service import BalanceService
 from services.query_service import QueryService
 
@@ -62,7 +62,7 @@ def test_enabling_trading_preserves_unrelated_rights(monkeypatch):
 def batch():
     pool = Mock(max_connections=2)
     pool.get_connection.side_effect = lambda **kw: nullcontext(Row(api=Mock()))
-    service = AsyncTradeService(pool)
+    service = BatchTradeService(pool)
     service._trade = Mock()
     yield service
     service.shutdown()
@@ -70,7 +70,7 @@ def batch():
 
 def test_unconfirmed_copy_never_resubmitted(batch):
     batch._trade.SendOrder.side_effect = TimeoutError("no answer")
-    request = pb.CopyTradeRequest(master_login=10, follower_logins=[11], symbol="EURUSD", lots=0.01)
+    request = pb.CopyTradeRequest(master_login=10, follower_logins=[11], symbol="EURUSD", fixed_volume_lots=0.01)
     response = batch.CopyTrade(request, None)
     assert response.ret_code and not response.result.results[0].success
     batch._trade.SendOrder.assert_called_once()
@@ -78,14 +78,14 @@ def test_unconfirmed_copy_never_resubmitted(batch):
 
 @pytest.mark.parametrize("followers", [[10], [11, 11], [-1]])
 def test_copy_rejects_bad_followers_before_dealer_send(batch, followers):
-    req = pb.CopyTradeRequest(master_login=10, follower_logins=followers, symbol="EURUSD", lots=0.01)
+    req = pb.CopyTradeRequest(master_login=10, follower_logins=followers, symbol="EURUSD", fixed_volume_lots=0.01)
     assert batch.CopyTrade(req, None).ret_code
     batch._trade.SendOrder.assert_not_called()
 
 
 def test_missing_master_does_not_fall_back_to_buy(batch):
     batch._positions = Mock(return_value=[])
-    req = pb.CopyTradeRequest(master_login=10, master_position=12, follower_logins=[11], symbol="EURUSD")
+    req = pb.CopyTradeRequest(master_login=10, master_position_ticket=12, follower_logins=[11], symbol="EURUSD")
     assert batch.CopyTrade(req, None).ret_code
     batch._trade.SendOrder.assert_not_called()
 
@@ -93,14 +93,14 @@ def test_missing_master_does_not_fall_back_to_buy(batch):
 def test_partial_copy_close_failure_does_not_repeat_the_first_close(batch):
     batch._positions = Mock(return_value=[Row(Position=i, Comment="copy:10:8") for i in (11, 12, 13)])
     batch._trade.ClosePosition.side_effect = [
-        pb.ClosePositionResponse(result=pb.ClosePositionResponse.Result(order_id=81)),
+        pb.ClosePositionResponse(result=pb.ClosePositionResponse.Result(order_ticket=81)),
         pb.ClosePositionResponse(ret_code=9, ret_msg="unknown"),
     ]
-    req = pb.CopyCloseRequest(master_login=10, master_position=8, follower_logins=[20])
+    req = pb.CopyCloseRequest(master_login=10, master_position_ticket=8, follower_logins=[20])
     response = batch.CopyClose(req, None)
     assert response.ret_code != 0
-    assert response.result.results[0].order_id == 81
-    assert [c.args[0].position for c in batch._trade.ClosePosition.call_args_list] == [11, 12]
+    assert response.result.results[0].order_ticket == 81
+    assert [c.args[0].position_ticket for c in batch._trade.ClosePosition.call_args_list] == [11, 12]
 
 
 def test_local_time_is_not_substituted_when_mt5_clock_is_unavailable():

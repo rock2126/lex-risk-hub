@@ -5,51 +5,6 @@ package mt5;
 option go_package = ".;pb";
 
 
-message UserDetail {
-    int64 login = 1;
-    string group = 2;
-    double balance = 3;
-    string name = 4;
-    string email = 5;
-    string first_name = 6;
-    string last_name = 7;
-    string middle_name = 8;
-    string phone = 9;
-    string company = 10;
-    string city = 11;
-    int32 leverage = 12;
-    int64 agent = 13;
-    string rights = 14;
-    string comment = 15;
-    int64 registration = 16;
-    double credit = 17;
-    string status = 18;
-    MTAccount account = 19;
-}
-
-message OrderDetail {
-    int64 ticket = 1;
-    int64 login = 2;
-    string symbol = 3;
-    double volume = 4;
-    string type = 5;
-    double price = 6;
-    double sl = 7;
-    double tp = 8;
-    string comment = 9;
-    double filled_volume = 10;
-    int64 open_time = 11;
-}
-
-message AccountDetail {
-    int64 login = 1;
-    double balance = 2;
-    double equity = 3;
-    double margin = 4;
-    double free_margin = 5;
-    double profit = 6;
-}
-
 message MTAccount {
     int64 login = 1;
     int32 currency_digits = 2;
@@ -79,22 +34,23 @@ message MTAccount {
 message MTUser {
     int64 login = 1;
     string group = 2;
-    string name = 3;
-    string email = 4;
-    string first_name = 5;
-    string last_name = 6;
-    string middle_name = 7;
-    string phone = 8;
-    string company = 9;
-    string city = 10;
-    int32 leverage = 11;
-    int64 agent = 12;
-    string rights = 13;
-    string comment = 14;
-    int64 registration = 15;
-    double credit = 16;
-    string status = 17;
-    MTAccount account = 18;
+    double balance = 3;
+    string name = 4;
+    string email = 5;
+    string first_name = 6;
+    string last_name = 7;
+    string middle_name = 8;
+    string phone = 9;
+    string company = 10;
+    string city = 11;
+    int32 leverage = 12;
+    int64 agent = 13;
+    string rights = 14;
+    string comment = 15;
+    int64 registration = 16;
+    double credit = 17;
+    string status = 18;
+    MTAccount account = 19;
 }
 
 message MTOrder {
@@ -123,8 +79,8 @@ message MTOrder {
     string reason = 23;
     string type_fill = 24;
     string type_time = 25;
-    double volume_initial = 26;
-    double volume_current = 27;
+    int64 volume_initial = 26;
+    int64 volume_current = 27;
     int64 expert_id = 28;
     int64 position_id = 29;
     string activation_mode = 30;
@@ -136,15 +92,8 @@ message MTOrder {
     double rate_margin = 36;
     int64 position_by_id = 37;
     string modification_flags = 38;
-    double volume_initial_ext = 39;
-    double volume_current_ext = 40;
-    double profit = 41;
-    double storage = 42;
-    double commission = 43;
-    double fee = 44;
-    double profit_raw = 45;
-    double rate_profit = 46;
-    double price_open = 47;
+    int64 volume_initial_ext = 39;
+    int64 volume_current_ext = 40;
 }
 
 message MTPosition {
@@ -193,7 +142,7 @@ message MTDeal {
     int64 time_msc = 6;
     string action = 7;
     string entry = 8;
-    double volume = 9;
+    int64 volume = 9;
     double price = 10;
     double profit = 11;
     double storage = 12;
@@ -209,7 +158,7 @@ message MTDeal {
     string comment = 22;
     string external_id = 23;
     double price_position = 24;
-    double volume_closed = 25;
+    int64 volume_closed = 25;
     double tick_value = 26;
     double tick_size = 27;
     int64 flags = 28;
@@ -219,8 +168,8 @@ message MTDeal {
     int64 dealer = 32;
     double price_sl = 33;
     double price_tp = 34;
-    double volume_ext = 35;
-    double volume_closed_ext = 36;
+    int64 volume_ext = 35;
+    int64 volume_closed_ext = 36;
     double value = 37;
     double market_bid = 38;
     double market_ask = 39;
@@ -235,45 +184,42 @@ message MTRequest {
     int64 id = 1;
     int64 login = 2;
     string symbol = 3;
-    string type = 4;
-    double volume = 5;
-    double price = 6;
-    double sl = 7;
-    double tp = 8;
-    string comment = 9;
-    int64 time_expiration = 10;
+    string order_type = 4;
+    double volume_lots = 5;
+    int64 volume_ext = 6;
+    double price_order = 7;
+    double price_sl = 8;
+    double price_tp = 9;
+    string comment = 10;
+    int64 time_expiration = 11;
 }
 
 message MTConfirm {
     int32 retcode = 1;
     string retcode_external = 2;
     double price = 3;
-    double volume = 4;
-    string deal = 5;
-    int64 order = 6;
+    double volume_lots = 4;
+    int64 deal_ticket = 5;
+    int64 order_ticket = 6;
     string comment = 7;
 }
 
-message DealerRequest {
-    int64 login = 1;
-    string symbol = 2;
-    string type = 3;
-    double volume = 4;
-    double price = 5;
-    double sl = 6;
-    double tp = 7;
-    string comment = 8;
-    int64 time_expiration = 9;
+message MTConGroup {
+    string group = 1;
+    string currency = 2;
+    string company = 3;
+    int64 margin_call = 4;
+    int64 margin_stopout = 5;
+    int64 margin_mode = 6;
+    int64 trade_flags = 7;
+    int32 currency_digits = 8;
+    repeated MTConGroupSymbol symbols = 9;
 }
 
-message DealerResponse {
-    int32 retcode = 1;
-    string retcode_external = 2;
-    double price = 3;
-    double volume = 4;
-    string deal = 5;
-    int64 order = 6;
-    string comment = 7;
+message MTConGroupSymbol {
+    string path = 1;
+    int32 spread_diff = 2;
+    int32 spread_diff_balance = 3;
 }
 
 message MTConSymbolSession {
@@ -313,42 +259,42 @@ message MTConSymbol {
     int32 trade_mode = 15;
     int32 stops_level = 16;
     int32 freeze_level = 17;
-    
+
     double multiply = 18;
     double tick_size = 19;
     double tick_value = 20;
     int32 tick_book_depth = 21;
-    
+
     double margin_rate_initial_buy = 22;
     double margin_rate_initial_sell = 23;
-    
+
     int32 calc_mode = 24;
     int32 gtc_mode = 25;
-    
+
     double price_limit_max = 26;
     double price_limit_min = 27;
     double price_settle = 28;
-    
+
     double face_value = 29;
     double accrued_interest = 30;
-    
+
     int64 time_start = 31;
     int64 time_expiration = 32;
-    
-    int32 swap_mode = 39;
-    double swap_long = 40;
-    double swap_short = 41;
-    int32 swap_3day = 42;
-    
-    MTConSymbolSessions sessions_trade = 43;
-    MTConSymbolSessions sessions_quote = 44;
-    
+
     string path = 33;
     string isin = 34;
     string basis = 35;
     string page = 36;
     uint32 color_background = 37;
     int32 currency_base_digits = 38;
+
+    int32 swap_mode = 39;
+    double swap_long = 40;
+    double swap_short = 41;
+    int32 swap_3day = 42;
+
+    MTConSymbolSessions sessions_trade = 43;
+    MTConSymbolSessions sessions_quote = 44;
 }
 
 message MTTickShort {

@@ -1,14 +1,38 @@
+import datetime as dt_mod
 import logging
 import math
 import time
 import uuid
-from functools import wraps
 from datetime import datetime
+from functools import wraps
 from typing import Optional
 
-import MT5Manager as mt5manager
 import pb2 as pb
+from cache import CacheKeys, RedisCache
 from connection_pool import MT5ConnectionPool
+from mt5_constants import (
+    MARKET_ORDER_TYPES,
+    MT5_VOLUME_EXT_RATIO,
+    MT5_VOLUME_EXT_SCALE,
+    MT5_VOLUME_SCALE,
+    ORDER_FILL_FOK,
+    ORDER_FILL_RETURN,
+    ORDER_STATE_FILLED,
+    ORDER_STATES_INACTIVE_OK,
+    ORDER_TIME_DAY,
+    ORDER_TIME_GTC,
+    ORDER_TIME_SPECIFIED,
+    ORDER_TIME_SPECIFIED_DAY,
+    ORDER_TYPE_BUY,
+    ORDER_TYPE_SELL,
+    POSITION_ACTION_SELL,
+    TA_DEALER_ORD_MODIFY,
+    TA_DEALER_ORD_PENDING,
+    TA_DEALER_POS_EXECUTE,
+    TA_DEALER_POS_MODIFY,
+    TRADE_RETCODE_DONE,
+)
+from mt5_timeout import MT5TimeoutError, mt5_call_with_timeout
 from mt5_utils import (
     ERROR_GENERIC,
     ERROR_INVALID_PARAM,
@@ -27,21 +51,9 @@ from mt5_utils import (
     resolve_order_type,
 )
 from pb2 import mt5_service_pb2_grpc as rpc
+from trade_command import resolve_order_time_int
 
 from .base_service import BaseService, with_pool_connection
-
-try:
-    _ORDER_STATE_FILLED = int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_FILLED)
-    _ORDER_STATES_GONE_OK = {
-        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_CANCELED),
-        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_REJECTED),
-        int(mt5manager.MTOrder.EnOrderState.ORDER_STATE_EXPIRED),
-    }
-except Exception:
-    _ORDER_STATE_FILLED = 4
-    _ORDER_STATES_GONE_OK = {2, 5, 6}
-from cache import CacheKeys, RedisCache
-from mt5_timeout import MT5TimeoutError, mt5_call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -49,32 +61,57 @@ logger = logging.getLogger(__name__)
 def _order_fields(order, expiration: int) -> dict:
     if order.login <= 0 or not order.symbol.strip():
         raise ValueError("Login/Symbol 参数无效")
-    if not all(math.isfinite(x) and x >= 0 for x in (order.volume, order.price, order.sl, order.tp)):
+    price_order = float(getattr(order, "price_order", 0.0))
+    price_trigger = float(getattr(order, "price_trigger", 0.0))
+    price_sl = float(getattr(order, "price_sl", 0.0))
+    price_tp = float(getattr(order, "price_tp", 0.0))
+    volume_lots = float(getattr(order, "volume_lots", 0.0))
+    if not all(
+        math.isfinite(x) and x >= 0
+        for x in (volume_lots, price_order, price_trigger, price_sl, price_tp)
+    ):
         raise ValueError("手数及价格必须是非负有限数")
-    volume = lots_to_volume(order.volume)
+    volume = lots_to_volume(volume_lots)
     if volume <= 0:
         raise ValueError("交易量低于请求精度")
-    order_type = int(resolve_order_type(order.type))
-    market = order.type.strip().lower() in {"buy", "sell", "0", "1"}
-    if not market and order.price <= 0:
+    order_type_str = getattr(order, "order_type", "")
+    order_type = int(resolve_order_type(order_type_str))
+    market = order_type in MARKET_ORDER_TYPES or order_type_str.strip().lower() in {"buy", "sell", "op_buy", "op_sell", "0", "1"}
+    if not market and price_order <= 0:
         raise ValueError("挂单必须提供委托价")
     if expiration < 0 or (market and expiration):
         raise ValueError("无效的订单到期时间")
-    actions = mt5manager.MTRequest.EnTradeActions
-    filling = mt5manager.MTOrder.EnOrderFilling
-    tif = mt5manager.MTOrder.EnOrderTime
+    raw_type_time = (getattr(order, "type_time", "") or "").strip()
+    if raw_type_time:
+        type_time_val = resolve_order_time_int(raw_type_time)
+        if type_time_val in (ORDER_TIME_SPECIFIED, ORDER_TIME_SPECIFIED_DAY) and expiration <= 0:
+            raise ValueError("type_time=SPECIFIED 时必须提供有效的 expiration")
+        if type_time_val == ORDER_TIME_GTC:
+            expiration = 0
+            type_time = ORDER_TIME_GTC
+        elif type_time_val == ORDER_TIME_SPECIFIED:
+            type_time = ORDER_TIME_SPECIFIED
+        elif type_time_val == ORDER_TIME_SPECIFIED_DAY:
+            type_time = ORDER_TIME_SPECIFIED_DAY
+        else:
+            type_time = ORDER_TIME_DAY
+    else:
+        type_time = ORDER_TIME_SPECIFIED if expiration else ORDER_TIME_GTC
+
     fields = dict(
         Login=order.login,
         Symbol=order.symbol,
         Volume=volume,
         Type=order_type,
-        Action=int(actions.TA_DEALER_POS_EXECUTE if market else actions.TA_DEALER_ORD_PENDING),
-        TypeFill=int(filling.ORDER_FILL_FOK if market else filling.ORDER_FILL_RETURN),
-        TypeTime=int(tif.ORDER_TIME_SPECIFIED if expiration else tif.ORDER_TIME_GTC),
-        PriceOrder=order.price,
-        PriceSL=order.sl,
-        PriceTP=order.tp,
+        Action=TA_DEALER_POS_EXECUTE if market else TA_DEALER_ORD_PENDING,
+        TypeFill=ORDER_FILL_FOK if market else ORDER_FILL_RETURN,
+        TypeTime=type_time,
+        PriceOrder=price_order,
+        PriceSL=price_sl,
+        PriceTP=price_tp,
     )
+    if price_trigger > 0:
+        fields["PriceTrigger"] = price_trigger
     if expiration:
         fields["TimeExpiration"] = expiration
     if order.comment:
@@ -87,15 +124,15 @@ def trade_entry(method):
 
     @wraps(method)
     def invoke(self, request, context):
-        if self.dispatcher is None or (method.__name__ == "DeleteOrder" and not request.login):
+        if self.dispatcher is None or (method.__name__ == "CancelOrder" and not request.login):
             return classic(self, request, context)
-        from trade_dispatch import to_proto
+        from trade_dispatch import trade_result_to_proto
 
         headers = dict(context.invocation_metadata()) if hasattr(context, "invocation_metadata") else {}
         future = self.dispatcher.submit(method.__name__, request, headers.get("idempotency-key"))
         if hasattr(context, "add_callback"):
             context.add_callback(future.cancel)
-        return to_proto(method.__name__, future.result())
+        return trade_result_to_proto(method.__name__, future.result())
 
     return invoke
 
@@ -103,23 +140,23 @@ def trade_entry(method):
 class TradeService(BaseService, rpc.MT5ManagerServicer):
     METHODS = [
         "SendOrder",
+        "ModifyOrder",
+        "ModifyPosition",
+        "CancelOrder",
         "ClosePosition",
-        "DeleteOrder",
-        "UpdateOrder",
-        "RequestFirst",
-        "RequestLock",
-        "RequestConfirm",
-        "RequestSend",
+        "DealerGetRequest",
+        "DealerLockRequest",
+        "DealerAnswerRequest",
     ]
 
-    def __init__(self, pool: MT5ConnectionPool, cache: Optional[RedisCache] = None, *, lanes=0):
+    def __init__(self, pool: MT5ConnectionPool, cache: Optional[RedisCache] = None, *, lanes=0, pumping=None):
         super().__init__(pool)
         self._cache = cache
         self.dispatcher = None
         if lanes:
             from trade_dispatch import TradeDispatcher
 
-            self.dispatcher = TradeDispatcher(pool, lanes, self._invalidate_user_cache)
+            self.dispatcher = TradeDispatcher(pool, lanes, self._invalidate_user_cache, pumping=pumping)
         cache_status = "enabled" if cache and cache.enabled else "disabled"
         logger.info("TradeService initialized with %d methods, cache=%s", len(self.METHODS), cache_status)
 
@@ -129,44 +166,40 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         super().shutdown()
 
     def _invalidate_user_cache(self, login: int):
-        import datetime
-
+        if not login or login <= 0:
+            return
         if self._cache and self._cache.enabled:
             try:
-                today_str = datetime.datetime.utcfromtimestamp(time.time()).strftime("%Y%m%d")
+                today_str = dt_mod.datetime.fromtimestamp(time.time(), tz=dt_mod.timezone.utc).strftime("%Y%m%d")
                 self._cache.delete_many(
                     [
                         CacheKeys.user(login),
                         CacheKeys.account(login),
-                        CacheKeys.orders(login, "Opened"),
-                        CacheKeys.orders(login, "PendingOnly"),
+                        CacheKeys.open_orders(login),
                         CacheKeys.positions(login),
                         CacheKeys.deals_daily(login, today_str),
-                        CacheKeys.orders_history_daily(login, today_str),
+                        CacheKeys.history_orders_daily(login, today_str),
                     ]
                 )
-                logger.debug(
-                    "Invalidated cache for user %d (user/account/orders/positions/deals/orders_history)", login
-                )
+                logger.debug("Invalidated trade caches for user %d", login)
             except Exception as e:
                 logger.warning("Failed to invalidate user cache for %d: %s", login, e)
 
     @trade_entry
     def SendOrder(self, request, context):
-
         logger.info(
-            "SendOrder request login=%s symbol=%s volume=%s type=%s expiration=%s",
+            "SendOrder request login=%s symbol=%s volume_lots=%s order_type=%s expiration=%s",
             request.login,
             request.symbol,
-            request.volume,
-            request.type,
+            request.volume_lots,
+            request.order_type,
             getattr(request, "expiration", ""),
         )
 
-        if request.login <= 0 or not request.symbol or not math.isfinite(request.volume) or request.volume <= 0:
+        if request.login <= 0 or not request.symbol or not math.isfinite(request.volume_lots) or request.volume_lots <= 0:
             return pb.SendOrderResponse(
                 ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Login/Symbol/Volume 参数无效",
+                ret_msg="login/symbol/volume_lots 参数无效",
                 time_now=get_current_timestamp(),
                 result=pb.SendOrderResponse.Result(),
             )
@@ -184,17 +217,16 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 ret_code=ERROR_INVALID_PARAM, ret_msg=str(exc), time_now=get_current_timestamp()
             )
 
-        # worker 超时需覆盖 Dealer 回调等待时间。
         result = api.dealer_send(order_fields, wait_timeout=10.0, _timeout=15.0)
 
         if result.status == "send_failed":
             error = mt5_error()
             logger.error(
-                "SendOrder DealerSend failed login=%s symbol=%s volume=%s type=%s err=%s desc=%s",
+                "SendOrder DealerSend failed login=%s symbol=%s volume_lots=%s order_type=%s err=%s desc=%s",
                 request.login,
                 request.symbol,
-                request.volume,
-                request.type,
+                request.volume_lots,
+                request.order_type,
                 error,
                 get_mt5_error_message(error),
             )
@@ -207,11 +239,11 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
 
         if result.status == "wait_timeout":
             logger.error(
-                "SendOrder timeout login=%s symbol=%s volume=%s type=%s",
+                "SendOrder timeout login=%s symbol=%s volume_lots=%s order_type=%s",
                 request.login,
                 request.symbol,
-                request.volume,
-                request.type,
+                request.volume_lots,
+                request.order_type,
             )
             return pb.SendOrderResponse(
                 ret_code=ERROR_TIMEOUT,
@@ -226,16 +258,16 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             ret_msg = (
                 f"下单被拒: {result.message} "
                 f"[login={request.login} symbol={request.symbol} "
-                f"volume={request.volume} type={request.type}]"
+                f"volume_lots={request.volume_lots} order_type={request.order_type}]"
             )
             if hint:
                 ret_msg += f" 提示: {hint}"
             logger.error(
-                "SendOrder dealer sink exception login=%s symbol=%s volume=%s type=%s retcode=%s err=%s hint=%s",
+                "SendOrder dealer sink exception login=%s symbol=%s volume_lots=%s order_type=%s retcode=%s err=%s hint=%s",
                 request.login,
                 request.symbol,
-                request.volume,
-                request.type,
+                request.volume_lots,
+                request.order_type,
                 retcode,
                 result.message,
                 hint,
@@ -247,13 +279,292 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.SendOrderResponse.Result(),
             )
 
-        logger.info("SendOrder success login=%s order=%s", request.login, result.order_id)
+        order_ticket = getattr(result, "order_ticket", 0)
+        deal_ticket = getattr(result, "deal_ticket", 0)
+        logger.info("SendOrder success login=%s order_ticket=%s deal_ticket=%s", request.login, order_ticket, deal_ticket)
         self._invalidate_user_cache(request.login)
         return pb.SendOrderResponse(
             ret_code=SUCCESS,
             ret_msg="send order success",
             time_now=get_current_timestamp(),
-            result=pb.SendOrderResponse.Result(order_id=result.order_id, deal_id=getattr(result, "deal_id", 0)),
+            result=pb.SendOrderResponse.Result(order_ticket=order_ticket, deal_ticket=deal_ticket),
+        )
+
+    @trade_entry
+    def ModifyOrder(self, request, context):
+        """Modify an active pending order via TA_DEALER_ORD_MODIFY (pending orders only)."""
+        logger.info("ModifyOrder request login=%s order_ticket=%s", request.login, request.order_ticket)
+
+        if request.order_ticket <= 0:
+            return pb.ModifyOrderResponse(
+                ret_code=ERROR_INVALID_PARAM, ret_msg="order_ticket 必须提供", time_now=get_current_timestamp()
+            )
+
+        api = self.api
+        try:
+            order = mt5_call_with_timeout(
+                lambda: api.OrderRequest(request.order_ticket), timeout=10, operation="OrderRequest"
+            )
+        except MT5TimeoutError as e:
+            self._mark_conn_poisoned(e.operation)
+            logger.error("ModifyOrder OrderRequest timeout: %s", e)
+            return pb.ModifyOrderResponse(
+                ret_code=ERROR_TIMEOUT, ret_msg=f"MT5 API 超时: {e}", time_now=get_current_timestamp()
+            )
+
+        if not order:
+            return pb.ModifyOrderResponse(
+                ret_code=ERROR_NOT_FOUND,
+                ret_msg=f"挂单 {request.order_ticket} 不存在（若需修改持仓 SL/TP 请调用 ModifyPosition）",
+                time_now=get_current_timestamp(),
+            )
+
+        if request.login > 0 and int(order.Login) != request.login:
+            return pb.ModifyOrderResponse(
+                ret_code=ERROR_INVALID_PARAM, ret_msg="订单不属于指定账户", time_now=get_current_timestamp()
+            )
+
+        order_state = int(getattr(order, "State", 0))
+        if order_state == ORDER_STATE_FILLED:
+            return pb.ModifyOrderResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg="订单已成交，请使用 ModifyPosition 修改持仓止损止盈",
+                time_now=get_current_timestamp(),
+            )
+
+        price_order = float(order.PriceOrder)
+        if request.HasField("price_order"):
+            if not math.isfinite(request.price_order) or request.price_order <= 0:
+                return pb.ModifyOrderResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg="挂单 price_order 必须大于 0", time_now=get_current_timestamp()
+                )
+            price_order = float(request.price_order)
+
+        price_trigger = float(getattr(order, "PriceTrigger", 0.0))
+        if request.HasField("price_trigger"):
+            if not math.isfinite(request.price_trigger) or request.price_trigger < 0:
+                return pb.ModifyOrderResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg="price_trigger 无效", time_now=get_current_timestamp()
+                )
+            price_trigger = float(request.price_trigger)
+
+        price_sl = float(getattr(order, "PriceSL", 0.0))
+        if request.HasField("price_sl"):
+            if not math.isfinite(request.price_sl) or request.price_sl < 0:
+                return pb.ModifyOrderResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg="price_sl 无效", time_now=get_current_timestamp()
+                )
+            price_sl = float(request.price_sl)
+
+        price_tp = float(getattr(order, "PriceTP", 0.0))
+        if request.HasField("price_tp"):
+            if not math.isfinite(request.price_tp) or request.price_tp < 0:
+                return pb.ModifyOrderResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg="price_tp 无效", time_now=get_current_timestamp()
+                )
+            price_tp = float(request.price_tp)
+
+        type_time_val = int(getattr(order, "TypeTime", ORDER_TIME_GTC))
+        time_expiration = int(getattr(order, "TimeExpiration", 0))
+        raw_type_time = (request.type_time or "").strip()
+        if raw_type_time:
+            try:
+                parsed_tif = resolve_order_time_int(raw_type_time)
+            except ValueError as exc:
+                return pb.ModifyOrderResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg=str(exc), time_now=get_current_timestamp()
+                )
+            if parsed_tif == ORDER_TIME_GTC:
+                type_time_val = ORDER_TIME_GTC
+                time_expiration = 0
+            elif parsed_tif in (ORDER_TIME_SPECIFIED, ORDER_TIME_SPECIFIED_DAY):
+                if request.time_expiration <= 0:
+                    return pb.ModifyOrderResponse(
+                        ret_code=ERROR_INVALID_PARAM,
+                        ret_msg="type_time=SPECIFIED 时必须提供有效的 time_expiration",
+                        time_now=get_current_timestamp(),
+                    )
+                type_time_val = parsed_tif
+                time_expiration = int(request.time_expiration)
+            else:
+                type_time_val = ORDER_TIME_DAY
+                time_expiration = int(request.time_expiration)
+        elif request.time_expiration > 0:
+            type_time_val = ORDER_TIME_SPECIFIED
+            time_expiration = int(request.time_expiration)
+
+        dealer_fields = {
+            "Action": TA_DEALER_ORD_MODIFY,
+            "Login": int(order.Login),
+            "Symbol": str(order.Symbol),
+            "Order": request.order_ticket,
+            "Type": int(order.Type),
+            "PriceOrder": price_order,
+            "PriceTrigger": price_trigger,
+            "PriceSL": price_sl,
+            "PriceTP": price_tp,
+            "TypeTime": type_time_val,
+            "TimeExpiration": time_expiration,
+            "Volume": int(getattr(order, "VolumeCurrent", 0)),
+            "Comment": request.comment if request.comment else str(getattr(order, "Comment", "")),
+        }
+
+        result = api.dealer_send(dealer_fields, wait_timeout=10.0, _timeout=15.0)
+        if result.status == "send_failed":
+            error = mt5_error()
+            logger.error(
+                "ModifyOrder DealerSend failed order_ticket=%s err=%s desc=%s",
+                request.order_ticket,
+                error,
+                get_mt5_error_message(error),
+            )
+            return pb.ModifyOrderResponse(
+                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
+                ret_msg=f"修改挂单失败: {get_mt5_error_message(error)}",
+                time_now=get_current_timestamp(),
+            )
+        if result.status == "wait_timeout":
+            logger.error("ModifyOrder timeout order_ticket=%s", request.order_ticket)
+            return pb.ModifyOrderResponse(
+                ret_code=ERROR_TIMEOUT, ret_msg="修改挂单超时，请核对挂单状态", time_now=get_current_timestamp()
+            )
+        if result.status == "sink_exception" or result.retcode not in GOOD_RET_CODES:
+            retcode = result.retcode if result.retcode else ERROR_GENERIC
+            desc = get_mt5_retcode_desc(retcode)
+            logger.error("ModifyOrder rejected order_ticket=%s retcode=%s desc=%s", request.order_ticket, retcode, desc)
+            return pb.ModifyOrderResponse(
+                ret_code=retcode, ret_msg=f"修改挂单失败: {desc}", time_now=get_current_timestamp()
+            )
+
+        logger.info("ModifyOrder success order_ticket=%s", request.order_ticket)
+        self._invalidate_user_cache(int(order.Login))
+        return pb.ModifyOrderResponse(ret_code=SUCCESS, ret_msg="挂单修改成功", time_now=get_current_timestamp())
+
+    @trade_entry
+    def ModifyPosition(self, request, context):
+        """Modify an open position's SL/TP via TA_DEALER_POS_MODIFY (positions only)."""
+        login = request.login
+        position_ticket = request.position_ticket
+        logger.info("ModifyPosition request login=%s position_ticket=%s", login, position_ticket)
+
+        if login <= 0 or position_ticket <= 0:
+            return pb.ModifyPositionResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg="login 和 position_ticket 必须提供",
+                time_now=get_current_timestamp(),
+            )
+
+        api = self.api
+        try:
+            positions = mt5_call_with_timeout(
+                lambda: api.PositionRequestByTickets([position_ticket]),
+                timeout=30,
+                operation="PositionRequestByTickets",
+            )
+        except MT5TimeoutError as e:
+            self._mark_conn_poisoned(e.operation)
+            logger.error(
+                "ModifyPosition PositionRequestByTickets timeout login=%s position_ticket=%s: %s",
+                login,
+                position_ticket,
+                e,
+            )
+            return pb.ModifyPositionResponse(
+                ret_code=ERROR_TIMEOUT, ret_msg=f"MT5 API 超时: {e}", time_now=get_current_timestamp()
+            )
+
+        target_pos = None
+        for pos in positions or []:
+            if int(pos.Position) == position_ticket and int(pos.Login) == login:
+                target_pos = pos
+                break
+
+        if not target_pos:
+            logger.error("ModifyPosition position not found login=%s position_ticket=%s", login, position_ticket)
+            return pb.ModifyPositionResponse(
+                ret_code=ERROR_NOT_FOUND,
+                ret_msg=f"持仓 {position_ticket} 不存在",
+                time_now=get_current_timestamp(),
+            )
+
+        price_sl = float(target_pos.PriceSL)
+        if request.HasField("price_sl"):
+            if not math.isfinite(request.price_sl) or request.price_sl < 0:
+                return pb.ModifyPositionResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg="price_sl 无效", time_now=get_current_timestamp()
+                )
+            price_sl = float(request.price_sl)
+
+        price_tp = float(target_pos.PriceTP)
+        if request.HasField("price_tp"):
+            if not math.isfinite(request.price_tp) or request.price_tp < 0:
+                return pb.ModifyPositionResponse(
+                    ret_code=ERROR_INVALID_PARAM, ret_msg="price_tp 无效", time_now=get_current_timestamp()
+                )
+            price_tp = float(request.price_tp)
+
+        dealer_fields = {
+            "Action": TA_DEALER_POS_MODIFY,
+            "Login": login,
+            "Symbol": target_pos.Symbol,
+            "Position": position_ticket,
+            "Type": int(target_pos.Action),
+            "Volume": (
+                int(target_pos.VolumeExt // MT5_VOLUME_EXT_RATIO)
+                if getattr(target_pos, "VolumeExt", 0) > 0
+                else int(target_pos.Volume)
+            ),
+            "PriceOrder": float(target_pos.PriceOpen),
+            "PriceSL": price_sl,
+            "PriceTP": price_tp,
+        }
+
+        logger.info(
+            "ModifyPosition sending TA_DEALER_POS_MODIFY login=%s position_ticket=%s SL=%s TP=%s",
+            login,
+            position_ticket,
+            price_sl,
+            price_tp,
+        )
+
+        result = api.dealer_send(dealer_fields, wait_timeout=10.0, _timeout=15.0)
+        if result.status == "send_failed":
+            error = mt5_error()
+            logger.error(
+                "ModifyPosition DealerSend failed login=%s position_ticket=%s err=%s desc=%s",
+                login,
+                position_ticket,
+                error,
+                get_mt5_error_message(error),
+            )
+            return pb.ModifyPositionResponse(
+                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
+                ret_msg=f"修改持仓失败: {get_mt5_error_message(error)}",
+                time_now=get_current_timestamp(),
+            )
+        if result.status == "wait_timeout":
+            logger.error("ModifyPosition DealerSend timeout login=%s position_ticket=%s", login, position_ticket)
+            return pb.ModifyPositionResponse(
+                ret_code=ERROR_TIMEOUT, ret_msg="修改持仓超时", time_now=get_current_timestamp()
+            )
+        if result.status == "sink_exception" or result.retcode not in GOOD_RET_CODES:
+            retcode = result.retcode if result.retcode else ERROR_GENERIC
+            desc = get_mt5_retcode_desc(retcode)
+            logger.error(
+                "ModifyPosition failed login=%s position_ticket=%s retcode=%s desc=%s",
+                login,
+                position_ticket,
+                retcode,
+                desc,
+            )
+            return pb.ModifyPositionResponse(
+                ret_code=retcode, ret_msg=f"修改持仓失败: {desc}", time_now=get_current_timestamp()
+            )
+
+        logger.info("ModifyPosition success login=%s position_ticket=%s", login, position_ticket)
+        self._invalidate_user_cache(login)
+        return pb.ModifyPositionResponse(
+            ret_code=SUCCESS, ret_msg="持仓止损止盈修改成功", time_now=get_current_timestamp()
         )
 
     @trade_entry
@@ -267,7 +578,13 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             prefix = f"[平仓追踪={trace_id}][步骤{step:02d}] "
             getattr(logger, level)(prefix + msg, *args)
 
-        _log("info", "收到平仓请求: login=%s position=%s volume=%s", request.login, request.position, request.volume)
+        _log(
+            "info",
+            "收到平仓请求: login=%s position_ticket=%s volume_lots=%s",
+            request.login,
+            request.position_ticket,
+            request.volume_lots,
+        )
 
         if not request.login or request.login <= 0:
             _log("warning", "参数校验失败: login 无效, login=%s", request.login)
@@ -277,119 +594,93 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 time_now=get_current_timestamp(),
                 result=pb.ClosePositionResponse.Result(),
             )
-        if not request.position or request.position <= 0:
-            _log("warning", "参数校验失败: position 无效, position=%s", request.position)
+        if not request.position_ticket or request.position_ticket <= 0:
+            _log("warning", "参数校验失败: position_ticket 无效, position_ticket=%s", request.position_ticket)
             return pb.ClosePositionResponse(
                 ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Position ticket 必须提供",
+                ret_msg="position_ticket 必须提供",
                 time_now=get_current_timestamp(),
                 result=pb.ClosePositionResponse.Result(),
             )
 
         api = self.api
-        _log("debug", "参数校验通过, 准备查询持仓")
-
         try:
             positions = mt5_call_with_timeout(
-                lambda: api.PositionRequestByTickets([request.position]),
+                lambda: api.PositionRequestByTickets([request.position_ticket]),
                 timeout=30,
                 operation="PositionRequestByTickets",
             )
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
-            _log("error", "查询持仓超时: login=%s position=%s 错误=%s", request.login, request.position, e)
+            _log("error", "查询持仓超时: login=%s position_ticket=%s 错误=%s", request.login, request.position_ticket, e)
             return pb.ClosePositionResponse(
                 ret_code=ERROR_TIMEOUT,
                 ret_msg=f"MT5 API 超时: {e}",
                 time_now=get_current_timestamp(),
                 result=pb.ClosePositionResponse.Result(),
             )
-        _log("debug", "持仓查询完成: 返回数量=%s", len(positions) if positions else 0)
 
         target_position = None
         for pos in positions or []:
-            if pos.Position == request.position and pos.Login == request.login:
+            if pos.Position == request.position_ticket and pos.Login == request.login:
                 target_position = pos
                 break
 
         if not target_position:
-            _log("warning", "目标持仓不存在: position=%s", request.position)
+            _log("warning", "目标持仓不存在: position_ticket=%s", request.position_ticket)
             return pb.ClosePositionResponse(
                 ret_code=ERROR_NOT_FOUND,
-                ret_msg=f"持仓 {request.position} 不存在",
+                ret_msg=f"持仓 {request.position_ticket} 不存在",
                 time_now=get_current_timestamp(),
                 result=pb.ClosePositionResponse.Result(),
             )
 
-        _log(
-            "debug",
-            "找到目标持仓: symbol=%s action=%s volume_ext=%s profit=%s swap=%s",
-            target_position.Symbol,
-            target_position.Action,
-            target_position.VolumeExt,
-            getattr(target_position, "Profit", 0.0),
-            getattr(target_position, "Storage", 0.0),
-        )
+        close_type = ORDER_TYPE_SELL
+        if int(target_position.Action) == POSITION_ACTION_SELL:
+            close_type = ORDER_TYPE_BUY
 
-        close_type = mt5manager.MTOrder.EnOrderType.OP_SELL
-        if target_position.Action == mt5manager.MTPosition.EnPositionAction.POSITION_SELL:
-            close_type = mt5manager.MTOrder.EnOrderType.OP_BUY
-
-        if not math.isfinite(request.volume) or request.volume < 0:
+        if not math.isfinite(request.volume_lots) or request.volume_lots < 0:
             return pb.ClosePositionResponse(
                 ret_code=ERROR_INVALID_PARAM, ret_msg="平仓量无效", time_now=get_current_timestamp()
             )
-        if request.volume > 0:
-            close_volume = lots_to_volume(request.volume)
-            close_volume_ext = lots_to_volume(request.volume, 100000000)
+        if request.volume_lots > 0:
+            close_volume = lots_to_volume(request.volume_lots)
+            close_volume_ext = lots_to_volume(request.volume_lots, MT5_VOLUME_EXT_SCALE)
         else:
-            close_volume = target_position.Volume if target_position.Volume else int(target_position.VolumeExt / 10000)
-            close_volume_ext = target_position.VolumeExt if target_position.VolumeExt else close_volume * 10000
+            close_volume = (
+                target_position.Volume
+                if target_position.Volume
+                else int(target_position.VolumeExt // MT5_VOLUME_EXT_RATIO)
+            )
+            close_volume_ext = (
+                target_position.VolumeExt if target_position.VolumeExt else close_volume * MT5_VOLUME_EXT_RATIO
+            )
 
-        available = target_position.VolumeExt or target_position.Volume * 10000
-        if close_volume_ext <= 0 or close_volume_ext > available:
+        available_ext = target_position.VolumeExt or target_position.Volume * MT5_VOLUME_EXT_RATIO
+        if close_volume_ext <= 0 or close_volume_ext > available_ext:
             return pb.ClosePositionResponse(
                 ret_code=ERROR_INVALID_PARAM, ret_msg="平仓量超出持仓范围", time_now=get_current_timestamp()
             )
-        close_lots = close_volume / 10000.0
+        close_lots = close_volume / float(MT5_VOLUME_SCALE)
         position_lots = (
-            (target_position.VolumeExt / 100000000.0)
+            (target_position.VolumeExt / float(MT5_VOLUME_EXT_SCALE))
             if target_position.VolumeExt
-            else (target_position.Volume or 0) / 10000.0
-        )
-
-        _log(
-            "debug",
-            "平仓参数确定: 方向=%s 数量=%s 数量ext=%s 平仓手数=%s 持仓手数=%s",
-            close_type,
-            close_volume,
-            close_volume_ext,
-            close_lots,
-            position_lots,
+            else (target_position.Volume or 0) / float(MT5_VOLUME_SCALE)
         )
 
         order_fields = {
-            "Action": int(mt5manager.MTRequest.EnTradeActions.TA_DEALER_POS_EXECUTE),
-            "TypeFill": int(mt5manager.MTOrder.EnOrderFilling.ORDER_FILL_FOK),
-            "TypeTime": int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_GTC),
+            "Action": TA_DEALER_POS_EXECUTE,
+            "TypeFill": ORDER_FILL_FOK,
+            "TypeTime": ORDER_TIME_GTC,
             "Login": request.login,
             "Symbol": target_position.Symbol,
-            "Type": int(close_type),
+            "Type": close_type,
             "Volume": close_volume,
             "VolumeExt": close_volume_ext,
             "PriceOrder": 0,
-            "Position": request.position,
-            "Comment": f"Close position {request.position}",
+            "Position": request.position_ticket,
+            "Comment": f"Close position {request.position_ticket}",
         }
-
-        _log(
-            "debug",
-            "订单参数已构建, 准备发送: login=%s symbol=%s type=%s volume=%s",
-            order_fields["Login"],
-            order_fields["Symbol"],
-            order_fields["Type"],
-            order_fields["Volume"],
-        )
 
         result = api.dealer_send(order_fields, wait_timeout=10.0, _timeout=15.0)
 
@@ -397,9 +688,9 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             error = mt5_error()
             _log(
                 "error",
-                "DealerSend 失败: login=%s position=%s 平仓手数=%s 错误=%s",
+                "DealerSend 失败: login=%s position_ticket=%s 平仓手数=%s 错误=%s",
                 request.login,
-                request.position,
+                request.position_ticket,
                 close_lots,
                 error,
             )
@@ -413,9 +704,9 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
         if result.status == "wait_timeout":
             _log(
                 "error",
-                "等待 Dealer 回调超时: login=%s position=%s 平仓手数=%s",
+                "等待 Dealer 回调超时: login=%s position_ticket=%s 平仓手数=%s",
                 request.login,
-                request.position,
+                request.position_ticket,
                 close_lots,
             )
             return pb.ClosePositionResponse(
@@ -429,25 +720,11 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             retcode = result.retcode if result.retcode else ERROR_GENERIC
             hint = get_mt5_retcode_hint(retcode)
             ret_msg = (
-                f"平仓被拒: {result.message} [login={request.login} position={request.position} "
+                f"平仓被拒: {result.message} [login={request.login} position_ticket={request.position_ticket} "
                 f"平仓手数={close_lots:g} 持仓手数={position_lots:g}]"
             )
             if hint:
                 ret_msg += f" 提示: {hint}"
-            _log(
-                "error",
-                "ClosePosition dealer sink exception login=%s position=%s 平仓手数=%s 持仓手数=%s "
-                "volume=%s volume_ext=%s retcode=%s err=%s hint=%s",
-                request.login,
-                request.position,
-                close_lots,
-                position_lots,
-                close_volume,
-                close_volume_ext,
-                retcode,
-                result.message,
-                hint,
-            )
             return pb.ClosePositionResponse(
                 ret_code=retcode,
                 ret_msg=ret_msg,
@@ -455,31 +732,7 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.ClosePositionResponse.Result(),
             )
 
-        _log(
-            "debug",
-            "收到 Dealer 回调: retcode=%s order_id=%s deal_id=%s",
-            result.retcode,
-            result.order_id,
-            result.deal_id,
-        )
-
         if result.retcode not in GOOD_RET_CODES:
-            _log(
-                "error",
-                "平仓失败: retcode=%s login=%s position=%s symbol=%s "
-                "order_type=%s volume=%s 平仓手数=%s 持仓手数=%s order_id=%s deal_id=%s price=%s",
-                result.retcode,
-                request.login,
-                request.position,
-                target_position.Symbol,
-                order_fields["Type"],
-                order_fields["Volume"],
-                close_lots,
-                position_lots,
-                result.order_id,
-                result.deal_id,
-                result.price,
-            )
             return pb.ClosePositionResponse(
                 ret_code=result.retcode,
                 ret_msg=f"平仓失败: retcode={result.retcode} 平仓手数={close_lots:g} 持仓手数={position_lots:g}",
@@ -487,20 +740,26 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                 result=pb.ClosePositionResponse.Result(),
             )
 
-        from dealer_batch import close_evidence
+        from dealer_batch import enrich_close_deal_settlements
 
-        evidence = dict(
-            login=request.login, order_id=result.order_id, deal_id=result.deal_id, volume_ext=close_volume_ext
+        order_ticket = getattr(result, "order_ticket", 0)
+        deal_ticket = getattr(result, "deal_ticket", 0)
+        settlement = dict(
+            login=request.login,
+            order_ticket=order_ticket,
+            deal_ticket=deal_ticket,
+            volume_ext=close_volume_ext,
         )
-        close_evidence(api, [evidence])
-        profit = evidence.get("profit", 0)
+        enrich_close_deal_settlements(api, [settlement])
+        profit = settlement.get("profit", 0.0)
 
         _log(
             "info",
-            "平仓完成: login=%s position=%s order=%s profit=%s",
+            "平仓完成: login=%s position_ticket=%s order_ticket=%s deal_ticket=%s profit=%s",
             request.login,
-            request.position,
-            result.order_id,
+            request.position_ticket,
+            order_ticket,
+            deal_ticket,
             profit,
         )
         self._invalidate_user_cache(request.login)
@@ -509,49 +768,47 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             ret_msg="平仓成功",
             time_now=get_current_timestamp(),
             result=pb.ClosePositionResponse.Result(
-                order_id=result.order_id,
+                order_ticket=order_ticket,
+                deal_ticket=deal_ticket,
                 close_price=result.price,
-                close_time=evidence.get("close_time", 0),
-                deal_id=result.deal_id,
-                profit_confirmed=evidence.get("profit_confirmed", False),
+                close_time=settlement.get("close_time", 0),
+                profit_confirmed=settlement.get("profit_confirmed", False),
                 profit=profit,
             ),
         )
 
     @trade_entry
-    def DeleteOrder(self, request, context):
+    def CancelOrder(self, request, context):
+        """Cancel an active pending order via MT5 OrderCancel (never administrative OrderDelete)."""
+        logger.info("CancelOrder request order_ticket=%s login=%s", request.order_ticket, getattr(request, "login", 0))
 
-        logger.info("DeleteOrder request order_id=%s login=%s", request.order_id, getattr(request, "login", 0))
-
-        if not request.order_id or request.order_id <= 0:
-            return pb.DeleteOrderResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg="Order ID 必须提供", time_now=get_current_timestamp()
+        if not request.order_ticket or request.order_ticket <= 0:
+            return pb.CancelOrderResponse(
+                ret_code=ERROR_INVALID_PARAM, ret_msg="order_ticket 必须提供", time_now=get_current_timestamp()
             )
 
         api = self.api
-
         login = getattr(request, "login", 0) or 0
 
         try:
-            delete_ok = mt5_call_with_timeout(
-                lambda: api.OrderDelete(request.order_id), timeout=10, operation="OrderDelete"
+            cancel_ok = mt5_call_with_timeout(
+                lambda: api.OrderCancel(request.order_ticket), timeout=10, operation="OrderCancel"
             )
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
-            logger.error("DeleteOrder timeout order_id=%s: %s", request.order_id, e)
-            return pb.DeleteOrderResponse(
+            logger.error("CancelOrder timeout order_ticket=%s: %s", request.order_ticket, e)
+            return pb.CancelOrderResponse(
                 ret_code=ERROR_TIMEOUT, ret_msg=f"MT5 API 超时: {e}", time_now=get_current_timestamp()
             )
 
-        if not delete_ok:
+        if not cancel_ok:
             error = mt5_error()
-            error_msg = error[2] if error and len(error) > 2 else "OrderDelete failed"
-            # 挂单消失可能是已成交。仅当历史证明已撤销、拒绝或过期时才视为撤单成功。
-            if error_msg == "Not found":
+            error_msg = error[2] if error and len(error) > 2 else "OrderCancel failed"
+            if error_msg == "Not found" or (error and get_mt5_error_code(error) == ERROR_NOT_FOUND):
                 hist_state = None
                 try:
                     hist = mt5_call_with_timeout(
-                        lambda: api.HistoryRequestByTickets([request.order_id]),
+                        lambda: api.HistoryRequestByTickets([request.order_ticket]),
                         timeout=10,
                         operation="HistoryRequestByTickets",
                     )
@@ -559,420 +816,64 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
                         hist_state = int(getattr(hist[0], "State", -1))
                 except MT5TimeoutError as e:
                     self._mark_conn_poisoned(e.operation)
-                    logger.warning("DeleteOrder order_id=%s history disambiguation timeout: %s", request.order_id, e)
-                except Exception as e:
-                    logger.warning("DeleteOrder order_id=%s history disambiguation failed: %s", request.order_id, e)
-
-                if hist_state in _ORDER_STATES_GONE_OK:
                     logger.warning(
-                        "DeleteOrder order_id=%s already canceled/expired (state=%s), idempotent success",
-                        request.order_id,
+                        "CancelOrder order_ticket=%s history disambiguation timeout: %s", request.order_ticket, e
+                    )
+                except Exception as e:
+                    logger.warning(
+                        "CancelOrder order_ticket=%s history disambiguation failed: %s", request.order_ticket, e
+                    )
+
+                if hist_state in ORDER_STATES_INACTIVE_OK:
+                    logger.warning(
+                        "CancelOrder order_ticket=%s already canceled/expired (state=%s), idempotent success",
+                        request.order_ticket,
                         hist_state,
                     )
-                elif hist_state == _ORDER_STATE_FILLED:
-                    logger.warning("DeleteOrder order_id=%s is FILLED (position exists), rejecting", request.order_id)
-                    return pb.DeleteOrderResponse(
+                elif hist_state == ORDER_STATE_FILLED:
+                    logger.warning("CancelOrder order_ticket=%s is FILLED (position exists), rejecting", request.order_ticket)
+                    return pb.CancelOrderResponse(
                         ret_code=ERROR_INVALID_PARAM,
                         ret_msg="订单已成交，无法撤单（持仓已生成，请用 ClosePosition 平仓）",
                         time_now=get_current_timestamp(),
                     )
                 else:
                     logger.warning(
-                        "DeleteOrder order_id=%s not in open/history (hist_state=%s), rejecting",
-                        request.order_id,
+                        "CancelOrder order_ticket=%s not in open/history (hist_state=%s), rejecting",
+                        request.order_ticket,
                         hist_state,
                     )
-                    return pb.DeleteOrderResponse(
+                    return pb.CancelOrderResponse(
                         ret_code=ERROR_NOT_FOUND, ret_msg="订单不存在或不在可撤销状态", time_now=get_current_timestamp()
                     )
             else:
                 logger.error(
-                    "DeleteOrder failed order_id=%s err=%s desc=%s",
-                    request.order_id,
+                    "CancelOrder failed order_ticket=%s err=%s desc=%s",
+                    request.order_ticket,
                     error,
                     get_mt5_error_message(error),
                 )
-                return pb.DeleteOrderResponse(
+                return pb.CancelOrderResponse(
                     ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
                     ret_msg=get_mt5_error_message(error) if error else error_msg,
                     time_now=get_current_timestamp(),
                 )
 
-        logger.info("DeleteOrder success order_id=%s login=%s", request.order_id, login)
+        logger.info("CancelOrder success order_ticket=%s login=%s", request.order_ticket, login)
         if login:
             self._invalidate_user_cache(login)
-        return pb.DeleteOrderResponse(ret_code=SUCCESS, ret_msg="删除成功", time_now=get_current_timestamp())
+        return pb.CancelOrderResponse(ret_code=SUCCESS, ret_msg="撤单成功", time_now=get_current_timestamp())
 
     @with_pool_connection
-    def RequestConfirm(self, request, context):
-
-        logger.info("RequestConfirm request id=%s", request.id)
-
-        if not request.id or request.id <= 0:
-            return pb.RequestConfirmResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg="Request ID 必须提供", time_now=get_current_timestamp()
-            )
-
+    def DealerGetRequest(self, request, context):
+        logger.info("DealerGetRequest")
         api = self.api
-        pending = mt5_call_with_timeout(lambda: api.RequestGet(request.id), timeout=10, operation="RequestGet")
-        if not pending or int(pending.ID) != request.id:
-            return pb.RequestConfirmResponse(
-                ret_code=ERROR_NOT_FOUND, ret_msg="请求不存在", time_now=get_current_timestamp()
-            )
-        req_confirm = request.confirm
-        confirm_fields = {
-            "ID": request.id,
-            "Retcode": req_confirm.retcode if req_confirm.retcode else 10009,
-            "Volume": lots_to_volume(req_confirm.volume) if req_confirm.volume else 0,
-            "Price": req_confirm.price if req_confirm.price else 0,
-        }
-
-        if not api.dealer_answer(confirm_fields):
-            error = mt5_error()
-            logger.error("RequestConfirm failed id=%s err=%s desc=%s", request.id, error, get_mt5_error_message(error))
-            return pb.RequestConfirmResponse(
-                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
-                ret_msg=f"确认失败: {get_mt5_error_message(error)}",
-                time_now=get_current_timestamp(),
-            )
-
-        logger.info("RequestConfirm success id=%s", request.id)
-        return pb.RequestConfirmResponse(ret_code=SUCCESS, ret_msg="确认成功", time_now=get_current_timestamp())
-
-    @with_pool_connection
-    def RequestSend(self, request, context):
-
-        logger.info("RequestSend request")
-
-        if not request.request:
-            return pb.RequestSendResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Request 必须提供",
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-
-        if not request.request.login:
-            return pb.RequestSendResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Login 必须提供",
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-        if not request.request.symbol:
-            return pb.RequestSendResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Symbol 必须提供",
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-        if request.request.volume <= 0:
-            return pb.RequestSendResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Volume 必须大于 0",
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-
-        api = self.api
-
-        try:
-            dealer_fields = _order_fields(request.request, request.request.time_expiration)
-        except (ValueError, OverflowError) as exc:
-            return pb.RequestSendResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg=str(exc), time_now=get_current_timestamp()
-            )
-
-        result = api.dealer_send(dealer_fields, wait_timeout=10.0, _timeout=15.0)
-
-        if result.status == "send_failed":
-            error = mt5_error()
-            logger.error(
-                "RequestSend DealerSend failed login=%s symbol=%s volume=%s type=%s err=%s desc=%s",
-                request.request.login,
-                request.request.symbol,
-                request.request.volume,
-                request.request.type,
-                error,
-                get_mt5_error_message(error),
-            )
-            return pb.RequestSendResponse(
-                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
-                ret_msg=f"发送失败: {get_mt5_error_message(error)}",
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-
-        if result.status == "wait_timeout":
-            logger.error(
-                "RequestSend timeout login=%s symbol=%s volume=%s type=%s",
-                request.request.login,
-                request.request.symbol,
-                request.request.volume,
-                request.request.type,
-            )
-            return pb.RequestSendResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg="请求超时，请稍后重试",
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-
-        if result.status == "sink_exception":
-            retcode = getattr(result, "retcode", None)
-            hint = get_mt5_retcode_hint(retcode)
-            ret_msg = (
-                f"交易请求被拒: {result.message} "
-                f"[login={request.request.login} symbol={request.request.symbol} "
-                f"volume={request.request.volume} type={request.request.type}]"
-            )
-            if hint:
-                ret_msg += f" 提示: {hint}"
-            logger.error(
-                "RequestSend dealer sink exception login=%s symbol=%s volume=%s type=%s retcode=%s err=%s hint=%s",
-                request.request.login,
-                request.request.symbol,
-                request.request.volume,
-                request.request.type,
-                retcode,
-                result.message,
-                hint,
-            )
-            return pb.RequestSendResponse(
-                ret_code=int(retcode) if retcode else ERROR_GENERIC,
-                ret_msg=ret_msg,
-                time_now=get_current_timestamp(),
-                result=pb.DealerResponse(),
-            )
-
-        logger.info("RequestSend success order=%s", result.order_id)
-        self._invalidate_user_cache(request.request.login)
-        return pb.RequestSendResponse(
-            ret_code=SUCCESS,
-            ret_msg="发送成功",
-            time_now=get_current_timestamp(),
-            result=pb.DealerResponse(order=result.order_id),
-        )
-
-    @trade_entry
-    def UpdateOrder(self, request, context):
-        logger.info("UpdateOrder request order_id=%s", request.order_id)
-
-        if not request.order_id or request.order_id <= 0:
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg="Order ID 必须提供", time_now=get_current_timestamp()
-            )
-
-        api = self.api
-
-        try:
-            order = mt5_call_with_timeout(
-                lambda: api.OrderRequest(request.order_id), timeout=10, operation="OrderRequest"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("UpdateOrder OrderRequest timeout: %s", e)
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"MT5 API 超时: {e}", time_now=get_current_timestamp()
-            )
-
-        if not order:
-            login = request.order.login if request.order else 0
-            if login > 0:
-                logger.info(
-                    "UpdateOrder order not found, trying as position. order_id=%s login=%s", request.order_id, login
-                )
-                return self._modify_position_sltp(api, request)
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg="订单不存在", time_now=get_current_timestamp()
-            )
-
-        if request.order.login > 0 and order.Login != request.order.login:
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg="订单不属于指定账户", time_now=get_current_timestamp()
-            )
-        order_state = order.State if hasattr(order, "State") else 0
-        if order_state == 4:
-            login = request.order.login if request.order else 0
-            if login > 0:
-                logger.info("UpdateOrder order is FILLED, modifying position instead. order_id=%s", request.order_id)
-                return self._modify_position_sltp(api, request)
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="订单已成交，修改止损止盈需要提供 login",
-                time_now=get_current_timestamp(),
-            )
-
-        changes = {}
-        if request.order:
-            if request.order.price_order > 0:
-                changes["PriceOrder"] = request.order.price_order
-            if request.order.HasField("price_sl") and request.order.price_sl >= 0:
-                changes["PriceSL"] = request.order.price_sl
-            if request.order.HasField("price_tp") and request.order.price_tp >= 0:
-                changes["PriceTP"] = request.order.price_tp
-            type_time = (request.order.type_time or "").strip().upper()
-            if type_time in ("GTC", "ORDER_TIME_GTC"):
-                # 切回 GTC 时必须同时清空 TimeExpiration。
-                changes["TimeExpiration"] = 0
-                changes["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_GTC)
-                logger.info("UpdateOrder set TypeTime=GTC, TimeExpiration=0")
-            elif type_time in ("SPECIFIED", "ORDER_TIME_SPECIFIED"):
-                if request.order.time_expiration <= 0:
-                    return pb.UpdateOrderResponse(
-                        ret_code=ERROR_INVALID_PARAM,
-                        ret_msg="type_time=SPECIFIED 时必须提供有效的 time_expiration",
-                        time_now=get_current_timestamp(),
-                    )
-                changes["TimeExpiration"] = request.order.time_expiration
-                changes["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_SPECIFIED)
-                logger.info("UpdateOrder set TypeTime=SPECIFIED, TimeExpiration=%d", request.order.time_expiration)
-            elif request.order.time_expiration > 0:
-                changes["TimeExpiration"] = request.order.time_expiration
-                changes["TypeTime"] = int(mt5manager.MTOrder.EnOrderTime.ORDER_TIME_SPECIFIED)
-                logger.info("UpdateOrder set TypeTime=SPECIFIED, TimeExpiration=%d", request.order.time_expiration)
-            if request.order.comment:
-                changes["Comment"] = request.order.comment
-
-        try:
-            update_result = mt5_call_with_timeout(
-                lambda: api.order_update(request.order_id, changes), timeout=10, operation="OrderUpdate"
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error("UpdateOrder timeout order_id=%s: %s", request.order_id, e)
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"MT5 API 超时: {e}", time_now=get_current_timestamp()
-            )
-
-        if update_result is None or not update_result.ok:
-            error = mt5_error()
-            logger.error(
-                "UpdateOrder failed order_id=%s err=%s desc=%s", request.order_id, error, get_mt5_error_message(error)
-            )
-            return pb.UpdateOrderResponse(
-                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
-                ret_msg=f"更新失败: {get_mt5_error_message(error)}",
-                time_now=get_current_timestamp(),
-            )
-
-        logger.info("UpdateOrder success order_id=%s", request.order_id)
-        if request.order and request.order.login > 0:
-            self._invalidate_user_cache(request.order.login)
-        return pb.UpdateOrderResponse(ret_code=SUCCESS, ret_msg="更新成功", time_now=get_current_timestamp())
-
-    def _modify_position_sltp(self, api, request):
-        login = request.order.login
-        position_id = request.order_id
-
-        try:
-            positions = mt5_call_with_timeout(
-                lambda: api.PositionRequestByTickets([position_id]),
-                timeout=30,
-                operation="PositionRequestByTickets",
-            )
-        except MT5TimeoutError as e:
-            self._mark_conn_poisoned(e.operation)
-            logger.error(
-                "ModifyPosition PositionRequestByTickets timeout login=%s position=%s: %s", login, position_id, e
-            )
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg=f"MT5 API 超时: {e}", time_now=get_current_timestamp()
-            )
-
-        target_pos = None
-        for pos in positions or []:
-            if pos.Position == position_id and pos.Login == login:
-                target_pos = pos
-                break
-
-        if not target_pos:
-            logger.error("ModifyPosition position not found login=%s position_id=%s", login, position_id)
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_INVALID_PARAM, ret_msg=f"持仓 {position_id} 不存在", time_now=get_current_timestamp()
-            )
-
-        dealer_fields = {
-            "Action": int(mt5manager.MTRequest.EnTradeActions.TA_DEALER_POS_MODIFY),
-            "Login": login,
-            "Symbol": target_pos.Symbol,
-            "Position": position_id,
-            "Type": int(target_pos.Action),
-            "Volume": int(target_pos.VolumeExt / 10000) if target_pos.VolumeExt > 0 else target_pos.Volume,
-            "PriceOrder": target_pos.PriceOpen,
-            "PriceSL": (
-                request.order.price_sl
-                if request.order.HasField("price_sl") and request.order.price_sl >= 0
-                else target_pos.PriceSL
-            ),
-            "PriceTP": (
-                request.order.price_tp
-                if request.order.HasField("price_tp") and request.order.price_tp >= 0
-                else target_pos.PriceTP
-            ),
-        }
-
-        logger.info(
-            "ModifyPosition sending TA_DEALER_POS_MODIFY login=%s position=%s SL=%s TP=%s",
-            login,
-            position_id,
-            dealer_fields["PriceSL"],
-            dealer_fields["PriceTP"],
-        )
-
-        result = api.dealer_send(dealer_fields, wait_timeout=10.0, _timeout=15.0)
-
-        if result.status == "send_failed":
-            error = mt5_error()
-            logger.error(
-                "ModifyPosition DealerSend failed login=%s position=%s err=%s desc=%s",
-                login,
-                position_id,
-                error,
-                get_mt5_error_message(error),
-            )
-            return pb.UpdateOrderResponse(
-                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
-                ret_msg=f"修改持仓失败: {get_mt5_error_message(error)}",
-                time_now=get_current_timestamp(),
-            )
-
-        if result.status == "wait_timeout":
-            logger.error("ModifyPosition DealerSend timeout login=%s position=%s", login, position_id)
-            return pb.UpdateOrderResponse(
-                ret_code=ERROR_TIMEOUT, ret_msg="修改持仓超时", time_now=get_current_timestamp()
-            )
-
-        if result.retcode not in GOOD_RET_CODES:
-            desc = get_mt5_retcode_desc(result.retcode)
-            logger.error(
-                "ModifyPosition failed login=%s position=%s retcode=%s desc=%s",
-                login,
-                position_id,
-                result.retcode,
-                desc,
-            )
-            return pb.UpdateOrderResponse(
-                ret_code=result.retcode, ret_msg=f"修改持仓失败: {desc}", time_now=get_current_timestamp()
-            )
-
-        logger.info("ModifyPosition success login=%s position=%s", login, position_id)
-        self._invalidate_user_cache(login)
-        return pb.UpdateOrderResponse(
-            ret_code=SUCCESS, ret_msg="持仓止损止盈修改成功", time_now=get_current_timestamp()
-        )
-
-    @with_pool_connection
-    def RequestFirst(self, request, context):
-        logger.info("RequestFirst request")
-        api = self.api
-
         try:
             req = mt5_call_with_timeout(lambda: api.DealerGet(), timeout=10, operation="DealerGet")
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
-            logger.error("RequestFirst timeout: %s", e)
-            return pb.RequestFirstResponse(
+            logger.error("DealerGetRequest timeout: %s", e)
+            return pb.DealerGetRequestResponse(
                 ret_code=ERROR_TIMEOUT,
                 ret_msg=f"MT5 API 超时: {e}",
                 time_now=get_current_timestamp(),
@@ -980,39 +881,38 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             )
 
         if not req:
-            return pb.RequestFirstResponse(
-                ret_code=ERROR_INVALID_PARAM,
-                ret_msg="没有可用的请求",
+            return pb.DealerGetRequestResponse(
+                ret_code=ERROR_NOT_FOUND,
+                ret_msg="没有可用的 Dealer 请求",
                 time_now=get_current_timestamp(),
                 result=pb.MTRequest(),
             )
 
         request_detail = build_mt_request(req)
-        logger.info("RequestFirst success id=%s", request_detail.id)
-        return pb.RequestFirstResponse(
+        logger.info("DealerGetRequest success request_id=%s", request_detail.id)
+        return pb.DealerGetRequestResponse(
             ret_code=SUCCESS, ret_msg="获取成功", time_now=get_current_timestamp(), result=request_detail
         )
 
     @with_pool_connection
-    def RequestLock(self, request, context):
-        logger.info("RequestLock request id=%s", request.id)
+    def DealerLockRequest(self, request, context):
+        logger.info("DealerLockRequest request_id=%s", request.request_id)
 
-        if not request.id or request.id <= 0:
-            return pb.RequestLockResponse(
+        if not request.request_id or request.request_id <= 0:
+            return pb.DealerLockRequestResponse(
                 ret_code=ERROR_INVALID_PARAM,
-                ret_msg="Request ID 必须提供",
+                ret_msg="request_id 必须提供",
                 time_now=get_current_timestamp(),
                 result=pb.MTRequest(),
             )
 
         api = self.api
-
         try:
-            req = mt5_call_with_timeout(lambda: api.DealerLock(request.id), timeout=10, operation="DealerLock")
+            req = mt5_call_with_timeout(lambda: api.DealerLock(request.request_id), timeout=10, operation="DealerLock")
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
-            logger.error("RequestLock timeout: %s", e)
-            return pb.RequestLockResponse(
+            logger.error("DealerLockRequest timeout: %s", e)
+            return pb.DealerLockRequestResponse(
                 ret_code=ERROR_TIMEOUT,
                 ret_msg=f"MT5 API 超时: {e}",
                 time_now=get_current_timestamp(),
@@ -1020,15 +920,55 @@ class TradeService(BaseService, rpc.MT5ManagerServicer):
             )
 
         if not req:
-            return pb.RequestLockResponse(
-                ret_code=ERROR_INVALID_PARAM,
+            return pb.DealerLockRequestResponse(
+                ret_code=ERROR_NOT_FOUND,
                 ret_msg="请求不存在或已被锁定",
                 time_now=get_current_timestamp(),
                 result=pb.MTRequest(),
             )
 
         request_detail = build_mt_request(req)
-        logger.info("RequestLock success id=%s", request.id)
-        return pb.RequestLockResponse(
+        logger.info("DealerLockRequest success request_id=%s", request.request_id)
+        return pb.DealerLockRequestResponse(
             ret_code=SUCCESS, ret_msg="锁定成功", time_now=get_current_timestamp(), result=request_detail
         )
+
+    @with_pool_connection
+    def DealerAnswerRequest(self, request, context):
+        logger.info("DealerAnswerRequest request_id=%s", request.request_id)
+
+        if not request.request_id or request.request_id <= 0:
+            return pb.DealerAnswerRequestResponse(
+                ret_code=ERROR_INVALID_PARAM, ret_msg="request_id 必须提供", time_now=get_current_timestamp()
+            )
+
+        api = self.api
+        pending = mt5_call_with_timeout(lambda: api.RequestGet(request.request_id), timeout=10, operation="RequestGet")
+        if not pending or int(pending.ID) != request.request_id:
+            return pb.DealerAnswerRequestResponse(
+                ret_code=ERROR_NOT_FOUND, ret_msg="请求不存在", time_now=get_current_timestamp()
+            )
+        req_confirm = request.confirm
+        confirm_fields = {
+            "ID": request.request_id,
+            "Retcode": req_confirm.retcode if req_confirm.retcode else TRADE_RETCODE_DONE,
+            "Volume": lots_to_volume(req_confirm.volume_lots) if req_confirm.volume_lots else 0,
+            "Price": req_confirm.price if req_confirm.price else 0,
+        }
+
+        if not api.dealer_answer(confirm_fields):
+            error = mt5_error()
+            logger.error(
+                "DealerAnswerRequest failed request_id=%s err=%s desc=%s",
+                request.request_id,
+                error,
+                get_mt5_error_message(error),
+            )
+            return pb.DealerAnswerRequestResponse(
+                ret_code=get_mt5_error_code(error) if error else ERROR_GENERIC,
+                ret_msg=f"应答失败: {get_mt5_error_message(error)}",
+                time_now=get_current_timestamp(),
+            )
+
+        logger.info("DealerAnswerRequest success request_id=%s", request.request_id)
+        return pb.DealerAnswerRequestResponse(ret_code=SUCCESS, ret_msg="应答成功", time_now=get_current_timestamp())

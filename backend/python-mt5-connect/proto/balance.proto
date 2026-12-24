@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package mt5;
+
+option go_package = ".;pb";
+
+
+service BalanceService {
+    rpc Deposit (DepositRequest) returns (BalanceOperationResponse);
+    rpc Withdraw (WithdrawRequest) returns (BalanceOperationResponse);
+    rpc CreditDeposit (CreditDepositRequest) returns (BalanceOperationResponse);
+    rpc CreditWithdraw (CreditWithdrawRequest) returns (BalanceOperationResponse);
+}
+
+
+message DepositRequest {
+    int64 login = 1;
+    double amount = 2;
+    string comment = 3;
+    bool enable_trading = 4;
+}
+
+message WithdrawRequest {
+    int64 login = 1;
+    double amount = 2;
+    string comment = 3;
+}
+
+message CreditDepositRequest {
+    int64 login = 1;
+    double amount = 2;
+    string comment = 3;
+}
+
+message CreditWithdrawRequest {
+    int64 login = 1;
+    double amount = 2;
+    string comment = 3;
+}
+
+message BalanceOperationResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 login = 1;
+        int64 deal_ticket = 2;
+    }
+}

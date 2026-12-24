@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import query_pb2 as query__pb2
+from pb2 import query_pb2 as query__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class QueryServiceStub(object):
-    """==================== Query Service ====================
-    Data query operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -37,40 +34,60 @@ class QueryServiceStub(object):
         Args:
             channel: A grpc.Channel.
         """
+        self.GetUser = channel.unary_unary(
+                '/mt5.QueryService/GetUser',
+                request_serializer=query__pb2.GetUserRequest.SerializeToString,
+                response_deserializer=query__pb2.GetUserResponse.FromString,
+                _registered_method=True)
+        self.GetUsersByGroup = channel.unary_unary(
+                '/mt5.QueryService/GetUsersByGroup',
+                request_serializer=query__pb2.GetUsersByGroupRequest.SerializeToString,
+                response_deserializer=query__pb2.GetUsersByGroupResponse.FromString,
+                _registered_method=True)
+        self.GetUsersTotal = channel.unary_unary(
+                '/mt5.QueryService/GetUsersTotal',
+                request_serializer=query__pb2.GetUsersTotalRequest.SerializeToString,
+                response_deserializer=query__pb2.GetUsersTotalResponse.FromString,
+                _registered_method=True)
         self.GetAccount = channel.unary_unary(
                 '/mt5.QueryService/GetAccount',
                 request_serializer=query__pb2.GetAccountRequest.SerializeToString,
                 response_deserializer=query__pb2.GetAccountResponse.FromString,
                 _registered_method=True)
-        self.GetAllAccounts = channel.unary_unary(
-                '/mt5.QueryService/GetAllAccounts',
-                request_serializer=query__pb2.GetAllAccountsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAllAccountsResponse.FromString,
-                _registered_method=True)
-        self.GetAllOrders = channel.unary_unary(
-                '/mt5.QueryService/GetAllOrders',
-                request_serializer=query__pb2.GetAllOrdersRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAllOrdersResponse.FromString,
-                _registered_method=True)
-        self.GetOrder = channel.unary_unary(
-                '/mt5.QueryService/GetOrder',
-                request_serializer=query__pb2.GetOrderRequest.SerializeToString,
-                response_deserializer=query__pb2.GetOrderResponse.FromString,
+        self.GetAccounts = channel.unary_unary(
+                '/mt5.QueryService/GetAccounts',
+                request_serializer=query__pb2.GetAccountsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetAccountsResponse.FromString,
                 _registered_method=True)
         self.GetPositions = channel.unary_unary(
                 '/mt5.QueryService/GetPositions',
                 request_serializer=query__pb2.GetPositionsRequest.SerializeToString,
                 response_deserializer=query__pb2.GetPositionsResponse.FromString,
                 _registered_method=True)
-        self.GetDeals = channel.unary_unary(
-                '/mt5.QueryService/GetDeals',
-                request_serializer=query__pb2.GetDealsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetDealsResponse.FromString,
+        self.GetOpenOrders = channel.unary_unary(
+                '/mt5.QueryService/GetOpenOrders',
+                request_serializer=query__pb2.GetOpenOrdersRequest.SerializeToString,
+                response_deserializer=query__pb2.GetOpenOrdersResponse.FromString,
+                _registered_method=True)
+        self.GetOrder = channel.unary_unary(
+                '/mt5.QueryService/GetOrder',
+                request_serializer=query__pb2.GetOrderRequest.SerializeToString,
+                response_deserializer=query__pb2.GetOrderResponse.FromString,
+                _registered_method=True)
+        self.GetHistoryOrders = channel.unary_unary(
+                '/mt5.QueryService/GetHistoryOrders',
+                request_serializer=query__pb2.GetHistoryOrdersRequest.SerializeToString,
+                response_deserializer=query__pb2.GetHistoryOrdersResponse.FromString,
                 _registered_method=True)
         self.GetHistoryOrdersByTickets = channel.unary_unary(
                 '/mt5.QueryService/GetHistoryOrdersByTickets',
                 request_serializer=query__pb2.GetHistoryOrdersByTicketsRequest.SerializeToString,
                 response_deserializer=query__pb2.GetHistoryOrdersByTicketsResponse.FromString,
+                _registered_method=True)
+        self.GetDeals = channel.unary_unary(
+                '/mt5.QueryService/GetDeals',
+                request_serializer=query__pb2.GetDealsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealsResponse.FromString,
                 _registered_method=True)
         self.GetAllSymbols = channel.unary_unary(
                 '/mt5.QueryService/GetAllSymbols',
@@ -82,45 +99,69 @@ class QueryServiceStub(object):
                 request_serializer=query__pb2.GetSymbolRequest.SerializeToString,
                 response_deserializer=query__pb2.GetSymbolResponse.FromString,
                 _registered_method=True)
-        self.GetAllRequests = channel.unary_unary(
-                '/mt5.QueryService/GetAllRequests',
-                request_serializer=query__pb2.GetAllRequestsRequest.SerializeToString,
-                response_deserializer=query__pb2.GetAllRequestsResponse.FromString,
+        self.GetAllGroups = channel.unary_unary(
+                '/mt5.QueryService/GetAllGroups',
+                request_serializer=query__pb2.GetAllGroupsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetAllGroupsResponse.FromString,
                 _registered_method=True)
-        self.GetRequest = channel.unary_unary(
-                '/mt5.QueryService/GetRequest',
-                request_serializer=query__pb2.GetRequestRequest.SerializeToString,
-                response_deserializer=query__pb2.GetRequestResponse.FromString,
+        self.GetDealerRequests = channel.unary_unary(
+                '/mt5.QueryService/GetDealerRequests',
+                request_serializer=query__pb2.GetDealerRequestsRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealerRequestsResponse.FromString,
                 _registered_method=True)
-        self.TotalRequest = channel.unary_unary(
-                '/mt5.QueryService/TotalRequest',
-                request_serializer=query__pb2.TotalRequestRequest.SerializeToString,
-                response_deserializer=query__pb2.TotalRequestResponse.FromString,
+        self.GetDealerRequest = channel.unary_unary(
+                '/mt5.QueryService/GetDealerRequest',
+                request_serializer=query__pb2.GetDealerRequestRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealerRequestResponse.FromString,
+                _registered_method=True)
+        self.GetDealerRequestsTotal = channel.unary_unary(
+                '/mt5.QueryService/GetDealerRequestsTotal',
+                request_serializer=query__pb2.GetDealerRequestsTotalRequest.SerializeToString,
+                response_deserializer=query__pb2.GetDealerRequestsTotalResponse.FromString,
                 _registered_method=True)
 
 
 class QueryServiceServicer(object):
-    """==================== Query Service ====================
-    Data query operations
+    """Missing associated documentation comment in .proto file."""
 
-    """
-
-    def GetAccount(self, request, context):
-        """Account queries
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetAllAccounts(self, request, context):
+    def GetUser(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetAllOrders(self, request, context):
-        """Order queries
-        """
+    def GetUsersByGroup(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetUsersTotal(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetAccount(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetAccounts(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetPositions(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetOpenOrders(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -131,30 +172,26 @@ class QueryServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetPositions(self, request, context):
-        """Position queries
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetDeals(self, request, context):
-        """Deal history
-        """
+    def GetHistoryOrders(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetHistoryOrdersByTickets(self, request, context):
-        """History order queries (by ticket)
-        """
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDeals(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetAllSymbols(self, request, context):
-        """Symbol queries
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -165,20 +202,25 @@ class QueryServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetAllRequests(self, request, context):
-        """Request queue queries
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetRequest(self, request, context):
+    def GetAllGroups(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def TotalRequest(self, request, context):
+    def GetDealerRequests(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDealerRequest(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDealerRequestsTotal(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -187,40 +229,60 @@ class QueryServiceServicer(object):
 
 def add_QueryServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
+            'GetUser': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetUser,
+                    request_deserializer=query__pb2.GetUserRequest.FromString,
+                    response_serializer=query__pb2.GetUserResponse.SerializeToString,
+            ),
+            'GetUsersByGroup': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetUsersByGroup,
+                    request_deserializer=query__pb2.GetUsersByGroupRequest.FromString,
+                    response_serializer=query__pb2.GetUsersByGroupResponse.SerializeToString,
+            ),
+            'GetUsersTotal': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetUsersTotal,
+                    request_deserializer=query__pb2.GetUsersTotalRequest.FromString,
+                    response_serializer=query__pb2.GetUsersTotalResponse.SerializeToString,
+            ),
             'GetAccount': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAccount,
                     request_deserializer=query__pb2.GetAccountRequest.FromString,
                     response_serializer=query__pb2.GetAccountResponse.SerializeToString,
             ),
-            'GetAllAccounts': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllAccounts,
-                    request_deserializer=query__pb2.GetAllAccountsRequest.FromString,
-                    response_serializer=query__pb2.GetAllAccountsResponse.SerializeToString,
-            ),
-            'GetAllOrders': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllOrders,
-                    request_deserializer=query__pb2.GetAllOrdersRequest.FromString,
-                    response_serializer=query__pb2.GetAllOrdersResponse.SerializeToString,
-            ),
-            'GetOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetOrder,
-                    request_deserializer=query__pb2.GetOrderRequest.FromString,
-                    response_serializer=query__pb2.GetOrderResponse.SerializeToString,
+            'GetAccounts': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetAccounts,
+                    request_deserializer=query__pb2.GetAccountsRequest.FromString,
+                    response_serializer=query__pb2.GetAccountsResponse.SerializeToString,
             ),
             'GetPositions': grpc.unary_unary_rpc_method_handler(
                     servicer.GetPositions,
                     request_deserializer=query__pb2.GetPositionsRequest.FromString,
                     response_serializer=query__pb2.GetPositionsResponse.SerializeToString,
             ),
-            'GetDeals': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetDeals,
-                    request_deserializer=query__pb2.GetDealsRequest.FromString,
-                    response_serializer=query__pb2.GetDealsResponse.SerializeToString,
+            'GetOpenOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetOpenOrders,
+                    request_deserializer=query__pb2.GetOpenOrdersRequest.FromString,
+                    response_serializer=query__pb2.GetOpenOrdersResponse.SerializeToString,
+            ),
+            'GetOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetOrder,
+                    request_deserializer=query__pb2.GetOrderRequest.FromString,
+                    response_serializer=query__pb2.GetOrderResponse.SerializeToString,
+            ),
+            'GetHistoryOrders': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetHistoryOrders,
+                    request_deserializer=query__pb2.GetHistoryOrdersRequest.FromString,
+                    response_serializer=query__pb2.GetHistoryOrdersResponse.SerializeToString,
             ),
             'GetHistoryOrdersByTickets': grpc.unary_unary_rpc_method_handler(
                     servicer.GetHistoryOrdersByTickets,
                     request_deserializer=query__pb2.GetHistoryOrdersByTicketsRequest.FromString,
                     response_serializer=query__pb2.GetHistoryOrdersByTicketsResponse.SerializeToString,
+            ),
+            'GetDeals': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDeals,
+                    request_deserializer=query__pb2.GetDealsRequest.FromString,
+                    response_serializer=query__pb2.GetDealsResponse.SerializeToString,
             ),
             'GetAllSymbols': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAllSymbols,
@@ -232,20 +294,25 @@ def add_QueryServiceServicer_to_server(servicer, server):
                     request_deserializer=query__pb2.GetSymbolRequest.FromString,
                     response_serializer=query__pb2.GetSymbolResponse.SerializeToString,
             ),
-            'GetAllRequests': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetAllRequests,
-                    request_deserializer=query__pb2.GetAllRequestsRequest.FromString,
-                    response_serializer=query__pb2.GetAllRequestsResponse.SerializeToString,
+            'GetAllGroups': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetAllGroups,
+                    request_deserializer=query__pb2.GetAllGroupsRequest.FromString,
+                    response_serializer=query__pb2.GetAllGroupsResponse.SerializeToString,
             ),
-            'GetRequest': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetRequest,
-                    request_deserializer=query__pb2.GetRequestRequest.FromString,
-                    response_serializer=query__pb2.GetRequestResponse.SerializeToString,
+            'GetDealerRequests': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDealerRequests,
+                    request_deserializer=query__pb2.GetDealerRequestsRequest.FromString,
+                    response_serializer=query__pb2.GetDealerRequestsResponse.SerializeToString,
             ),
-            'TotalRequest': grpc.unary_unary_rpc_method_handler(
-                    servicer.TotalRequest,
-                    request_deserializer=query__pb2.TotalRequestRequest.FromString,
-                    response_serializer=query__pb2.TotalRequestResponse.SerializeToString,
+            'GetDealerRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDealerRequest,
+                    request_deserializer=query__pb2.GetDealerRequestRequest.FromString,
+                    response_serializer=query__pb2.GetDealerRequestResponse.SerializeToString,
+            ),
+            'GetDealerRequestsTotal': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDealerRequestsTotal,
+                    request_deserializer=query__pb2.GetDealerRequestsTotalRequest.FromString,
+                    response_serializer=query__pb2.GetDealerRequestsTotalResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -256,10 +323,88 @@ def add_QueryServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class QueryService(object):
-    """==================== Query Service ====================
-    Data query operations
+    """Missing associated documentation comment in .proto file."""
 
-    """
+    @staticmethod
+    def GetUser(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetUser',
+            query__pb2.GetUserRequest.SerializeToString,
+            query__pb2.GetUserResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetUsersByGroup(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetUsersByGroup',
+            query__pb2.GetUsersByGroupRequest.SerializeToString,
+            query__pb2.GetUsersByGroupResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetUsersTotal(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetUsersTotal',
+            query__pb2.GetUsersTotalRequest.SerializeToString,
+            query__pb2.GetUsersTotalResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
 
     @staticmethod
     def GetAccount(request,
@@ -289,7 +434,7 @@ class QueryService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetAllAccounts(request,
+    def GetAccounts(request,
             target,
             options=(),
             channel_credentials=None,
@@ -302,63 +447,9 @@ class QueryService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QueryService/GetAllAccounts',
-            query__pb2.GetAllAccountsRequest.SerializeToString,
-            query__pb2.GetAllAccountsResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetAllOrders(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.QueryService/GetAllOrders',
-            query__pb2.GetAllOrdersRequest.SerializeToString,
-            query__pb2.GetAllOrdersResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetOrder(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.QueryService/GetOrder',
-            query__pb2.GetOrderRequest.SerializeToString,
-            query__pb2.GetOrderResponse.FromString,
+            '/mt5.QueryService/GetAccounts',
+            query__pb2.GetAccountsRequest.SerializeToString,
+            query__pb2.GetAccountsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -397,7 +488,7 @@ class QueryService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetDeals(request,
+    def GetOpenOrders(request,
             target,
             options=(),
             channel_credentials=None,
@@ -410,9 +501,63 @@ class QueryService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QueryService/GetDeals',
-            query__pb2.GetDealsRequest.SerializeToString,
-            query__pb2.GetDealsResponse.FromString,
+            '/mt5.QueryService/GetOpenOrders',
+            query__pb2.GetOpenOrdersRequest.SerializeToString,
+            query__pb2.GetOpenOrdersResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetOrder(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetOrder',
+            query__pb2.GetOrderRequest.SerializeToString,
+            query__pb2.GetOrderResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetHistoryOrders(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetHistoryOrders',
+            query__pb2.GetHistoryOrdersRequest.SerializeToString,
+            query__pb2.GetHistoryOrdersResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -440,6 +585,33 @@ class QueryService(object):
             '/mt5.QueryService/GetHistoryOrdersByTickets',
             query__pb2.GetHistoryOrdersByTicketsRequest.SerializeToString,
             query__pb2.GetHistoryOrdersByTicketsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetDeals(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetDeals',
+            query__pb2.GetDealsRequest.SerializeToString,
+            query__pb2.GetDealsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -505,7 +677,7 @@ class QueryService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetAllRequests(request,
+    def GetAllGroups(request,
             target,
             options=(),
             channel_credentials=None,
@@ -518,9 +690,9 @@ class QueryService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QueryService/GetAllRequests',
-            query__pb2.GetAllRequestsRequest.SerializeToString,
-            query__pb2.GetAllRequestsResponse.FromString,
+            '/mt5.QueryService/GetAllGroups',
+            query__pb2.GetAllGroupsRequest.SerializeToString,
+            query__pb2.GetAllGroupsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -532,7 +704,7 @@ class QueryService(object):
             _registered_method=True)
 
     @staticmethod
-    def GetRequest(request,
+    def GetDealerRequests(request,
             target,
             options=(),
             channel_credentials=None,
@@ -545,9 +717,9 @@ class QueryService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QueryService/GetRequest',
-            query__pb2.GetRequestRequest.SerializeToString,
-            query__pb2.GetRequestResponse.FromString,
+            '/mt5.QueryService/GetDealerRequests',
+            query__pb2.GetDealerRequestsRequest.SerializeToString,
+            query__pb2.GetDealerRequestsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -559,7 +731,7 @@ class QueryService(object):
             _registered_method=True)
 
     @staticmethod
-    def TotalRequest(request,
+    def GetDealerRequest(request,
             target,
             options=(),
             channel_credentials=None,
@@ -572,9 +744,36 @@ class QueryService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.QueryService/TotalRequest',
-            query__pb2.TotalRequestRequest.SerializeToString,
-            query__pb2.TotalRequestResponse.FromString,
+            '/mt5.QueryService/GetDealerRequest',
+            query__pb2.GetDealerRequestRequest.SerializeToString,
+            query__pb2.GetDealerRequestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetDealerRequestsTotal(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.QueryService/GetDealerRequestsTotal',
+            query__pb2.GetDealerRequestsTotalRequest.SerializeToString,
+            query__pb2.GetDealerRequestsTotalResponse.FromString,
             options,
             channel_credentials,
             insecure,

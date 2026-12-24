@@ -15,22 +15,22 @@ class GetAccountSummaryRequest(_message.Message):
 class GetAccountSummaryResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("total_accounts", "total_balance", "total_equity", "total_profit", "active_positions", "total_margin", "total_free_margin")
+        __slots__ = ("total_accounts", "total_balance", "total_equity", "total_profit", "active_positions", "total_margin", "total_margin_free")
         TOTAL_ACCOUNTS_FIELD_NUMBER: _ClassVar[int]
         TOTAL_BALANCE_FIELD_NUMBER: _ClassVar[int]
         TOTAL_EQUITY_FIELD_NUMBER: _ClassVar[int]
         TOTAL_PROFIT_FIELD_NUMBER: _ClassVar[int]
         ACTIVE_POSITIONS_FIELD_NUMBER: _ClassVar[int]
         TOTAL_MARGIN_FIELD_NUMBER: _ClassVar[int]
-        TOTAL_FREE_MARGIN_FIELD_NUMBER: _ClassVar[int]
+        TOTAL_MARGIN_FREE_FIELD_NUMBER: _ClassVar[int]
         total_accounts: int
         total_balance: float
         total_equity: float
         total_profit: float
         active_positions: int
         total_margin: float
-        total_free_margin: float
-        def __init__(self, total_accounts: _Optional[int] = ..., total_balance: _Optional[float] = ..., total_equity: _Optional[float] = ..., total_profit: _Optional[float] = ..., active_positions: _Optional[int] = ..., total_margin: _Optional[float] = ..., total_free_margin: _Optional[float] = ...) -> None: ...
+        total_margin_free: float
+        def __init__(self, total_accounts: _Optional[int] = ..., total_balance: _Optional[float] = ..., total_equity: _Optional[float] = ..., total_profit: _Optional[float] = ..., active_positions: _Optional[int] = ..., total_margin: _Optional[float] = ..., total_margin_free: _Optional[float] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -42,8 +42,10 @@ class GetAccountSummaryResponse(_message.Message):
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetAccountSummaryResponse.Result, _Mapping]] = ...) -> None: ...
 
 class GetCurrencySummaryRequest(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("group",)
+    GROUP_FIELD_NUMBER: _ClassVar[int]
+    group: str
+    def __init__(self, group: _Optional[str] = ...) -> None: ...
 
 class GetCurrencySummaryResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
@@ -82,7 +84,7 @@ class GetDailyReportRequest(_message.Message):
 class GetDailyReportResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("date", "total_deposit", "total_withdrawal", "total_profit", "total_orders", "total_deals", "new_accounts", "total_volume")
+        __slots__ = ("date", "total_deposit", "total_withdrawal", "total_profit", "total_orders", "total_deals", "new_accounts", "total_volume_lots")
         DATE_FIELD_NUMBER: _ClassVar[int]
         TOTAL_DEPOSIT_FIELD_NUMBER: _ClassVar[int]
         TOTAL_WITHDRAWAL_FIELD_NUMBER: _ClassVar[int]
@@ -90,7 +92,7 @@ class GetDailyReportResponse(_message.Message):
         TOTAL_ORDERS_FIELD_NUMBER: _ClassVar[int]
         TOTAL_DEALS_FIELD_NUMBER: _ClassVar[int]
         NEW_ACCOUNTS_FIELD_NUMBER: _ClassVar[int]
-        TOTAL_VOLUME_FIELD_NUMBER: _ClassVar[int]
+        TOTAL_VOLUME_LOTS_FIELD_NUMBER: _ClassVar[int]
         date: int
         total_deposit: float
         total_withdrawal: float
@@ -98,8 +100,8 @@ class GetDailyReportResponse(_message.Message):
         total_orders: int
         total_deals: int
         new_accounts: int
-        total_volume: float
-        def __init__(self, date: _Optional[int] = ..., total_deposit: _Optional[float] = ..., total_withdrawal: _Optional[float] = ..., total_profit: _Optional[float] = ..., total_orders: _Optional[int] = ..., total_deals: _Optional[int] = ..., new_accounts: _Optional[int] = ..., total_volume: _Optional[float] = ...) -> None: ...
+        total_volume_lots: float
+        def __init__(self, date: _Optional[int] = ..., total_deposit: _Optional[float] = ..., total_withdrawal: _Optional[float] = ..., total_profit: _Optional[float] = ..., total_orders: _Optional[int] = ..., total_deals: _Optional[int] = ..., new_accounts: _Optional[int] = ..., total_volume_lots: _Optional[float] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -111,17 +113,20 @@ class GetDailyReportResponse(_message.Message):
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetDailyReportResponse.Result, _Mapping]] = ...) -> None: ...
 
 class GenerateReportRequest(_message.Message):
-    __slots__ = ("report_type", "to", "group", "format")
+    __slots__ = ("report_type", "from_time", "to_time", "group", "format", "login")
     REPORT_TYPE_FIELD_NUMBER: _ClassVar[int]
-    FROM_FIELD_NUMBER: _ClassVar[int]
-    TO_FIELD_NUMBER: _ClassVar[int]
+    FROM_TIME_FIELD_NUMBER: _ClassVar[int]
+    TO_TIME_FIELD_NUMBER: _ClassVar[int]
     GROUP_FIELD_NUMBER: _ClassVar[int]
     FORMAT_FIELD_NUMBER: _ClassVar[int]
+    LOGIN_FIELD_NUMBER: _ClassVar[int]
     report_type: str
-    to: int
+    from_time: int
+    to_time: int
     group: str
     format: str
-    def __init__(self, report_type: _Optional[str] = ..., to: _Optional[int] = ..., group: _Optional[str] = ..., format: _Optional[str] = ..., **kwargs) -> None: ...
+    login: int
+    def __init__(self, report_type: _Optional[str] = ..., from_time: _Optional[int] = ..., to_time: _Optional[int] = ..., group: _Optional[str] = ..., format: _Optional[str] = ..., login: _Optional[int] = ...) -> None: ...
 
 class GenerateReportResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
@@ -142,68 +147,17 @@ class GenerateReportResponse(_message.Message):
     result: GenerateReportResponse.Result
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GenerateReportResponse.Result, _Mapping]] = ...) -> None: ...
 
-class GetSpreadConfigRequest(_message.Message):
-    __slots__ = ("symbol",)
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    symbol: str
-    def __init__(self, symbol: _Optional[str] = ...) -> None: ...
-
-class GetSpreadConfigResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "result")
-    class Result(_message.Message):
-        __slots__ = ("spreads",)
-        SPREADS_FIELD_NUMBER: _ClassVar[int]
-        spreads: _containers.RepeatedCompositeFieldContainer[GetSpreadConfigResponse.SpreadConfig]
-        def __init__(self, spreads: _Optional[_Iterable[_Union[GetSpreadConfigResponse.SpreadConfig, _Mapping]]] = ...) -> None: ...
-    class SpreadConfig(_message.Message):
-        __slots__ = ("symbol", "spread", "spread_balance")
-        SYMBOL_FIELD_NUMBER: _ClassVar[int]
-        SPREAD_FIELD_NUMBER: _ClassVar[int]
-        SPREAD_BALANCE_FIELD_NUMBER: _ClassVar[int]
-        symbol: str
-        spread: int
-        spread_balance: int
-        def __init__(self, symbol: _Optional[str] = ..., spread: _Optional[int] = ..., spread_balance: _Optional[int] = ...) -> None: ...
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    RESULT_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    result: GetSpreadConfigResponse.Result
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetSpreadConfigResponse.Result, _Mapping]] = ...) -> None: ...
-
-class UpdateSpreadRequest(_message.Message):
-    __slots__ = ("symbol", "spread", "spread_balance")
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    SPREAD_FIELD_NUMBER: _ClassVar[int]
-    SPREAD_BALANCE_FIELD_NUMBER: _ClassVar[int]
-    symbol: str
-    spread: int
-    spread_balance: int
-    def __init__(self, symbol: _Optional[str] = ..., spread: _Optional[int] = ..., spread_balance: _Optional[int] = ...) -> None: ...
-
-class UpdateSpreadResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ...) -> None: ...
-
 class GetJournalLogsRequest(_message.Message):
-    __slots__ = ("to", "level", "limit")
-    FROM_FIELD_NUMBER: _ClassVar[int]
-    TO_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("from_time", "to_time", "level", "limit")
+    FROM_TIME_FIELD_NUMBER: _ClassVar[int]
+    TO_TIME_FIELD_NUMBER: _ClassVar[int]
     LEVEL_FIELD_NUMBER: _ClassVar[int]
     LIMIT_FIELD_NUMBER: _ClassVar[int]
-    to: int
+    from_time: int
+    to_time: int
     level: str
     limit: int
-    def __init__(self, to: _Optional[int] = ..., level: _Optional[str] = ..., limit: _Optional[int] = ..., **kwargs) -> None: ...
+    def __init__(self, from_time: _Optional[int] = ..., to_time: _Optional[int] = ..., level: _Optional[str] = ..., limit: _Optional[int] = ...) -> None: ...
 
 class GetJournalLogsResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
@@ -233,151 +187,13 @@ class GetJournalLogsResponse(_message.Message):
     result: GetJournalLogsResponse.Result
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetJournalLogsResponse.Result, _Mapping]] = ...) -> None: ...
 
-class AccountSummary(_message.Message):
-    __slots__ = ("total_balance", "total_equity", "total_margin", "total_free_margin", "total_profit", "account_count")
-    TOTAL_BALANCE_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_EQUITY_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_MARGIN_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_FREE_MARGIN_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_PROFIT_FIELD_NUMBER: _ClassVar[int]
-    ACCOUNT_COUNT_FIELD_NUMBER: _ClassVar[int]
-    total_balance: float
-    total_equity: float
-    total_margin: float
-    total_free_margin: float
-    total_profit: float
-    account_count: int
-    def __init__(self, total_balance: _Optional[float] = ..., total_equity: _Optional[float] = ..., total_margin: _Optional[float] = ..., total_free_margin: _Optional[float] = ..., total_profit: _Optional[float] = ..., account_count: _Optional[int] = ...) -> None: ...
-
-class AccountSummaryResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "summary")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    SUMMARY_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    summary: AccountSummary
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., summary: _Optional[_Union[AccountSummary, _Mapping]] = ...) -> None: ...
-
-class CurrencySummary(_message.Message):
-    __slots__ = ("currency", "total_volume", "total_margin", "total_profit")
-    CURRENCY_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_VOLUME_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_MARGIN_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_PROFIT_FIELD_NUMBER: _ClassVar[int]
-    currency: str
-    total_volume: float
-    total_margin: float
-    total_profit: float
-    def __init__(self, currency: _Optional[str] = ..., total_volume: _Optional[float] = ..., total_margin: _Optional[float] = ..., total_profit: _Optional[float] = ...) -> None: ...
-
-class CurrencySummaryResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "summaries")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    SUMMARIES_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    summaries: _containers.RepeatedCompositeFieldContainer[CurrencySummary]
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., summaries: _Optional[_Iterable[_Union[CurrencySummary, _Mapping]]] = ...) -> None: ...
-
-class DailyReport(_message.Message):
-    __slots__ = ("date", "new_accounts", "deals_count", "total_volume", "total_profit", "deposits", "withdrawals")
-    DATE_FIELD_NUMBER: _ClassVar[int]
-    NEW_ACCOUNTS_FIELD_NUMBER: _ClassVar[int]
-    DEALS_COUNT_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_VOLUME_FIELD_NUMBER: _ClassVar[int]
-    TOTAL_PROFIT_FIELD_NUMBER: _ClassVar[int]
-    DEPOSITS_FIELD_NUMBER: _ClassVar[int]
-    WITHDRAWALS_FIELD_NUMBER: _ClassVar[int]
-    date: int
-    new_accounts: int
-    deals_count: int
-    total_volume: float
-    total_profit: float
-    deposits: float
-    withdrawals: float
-    def __init__(self, date: _Optional[int] = ..., new_accounts: _Optional[int] = ..., deals_count: _Optional[int] = ..., total_volume: _Optional[float] = ..., total_profit: _Optional[float] = ..., deposits: _Optional[float] = ..., withdrawals: _Optional[float] = ...) -> None: ...
-
-class DailyReportResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "report")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    REPORT_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    report: DailyReport
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., report: _Optional[_Union[DailyReport, _Mapping]] = ...) -> None: ...
-
-class ReportResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "report_data")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    REPORT_DATA_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    report_data: str
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., report_data: _Optional[str] = ...) -> None: ...
-
-class SpreadConfig(_message.Message):
-    __slots__ = ("symbol", "spread", "spread_balance")
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    SPREAD_FIELD_NUMBER: _ClassVar[int]
-    SPREAD_BALANCE_FIELD_NUMBER: _ClassVar[int]
-    symbol: str
-    spread: int
-    spread_balance: int
-    def __init__(self, symbol: _Optional[str] = ..., spread: _Optional[int] = ..., spread_balance: _Optional[int] = ...) -> None: ...
-
-class SpreadConfigResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "spread")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    SPREAD_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    spread: SpreadConfig
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., spread: _Optional[_Union[SpreadConfig, _Mapping]] = ...) -> None: ...
-
-class JournalLog(_message.Message):
-    __slots__ = ("time", "level", "source", "message")
-    TIME_FIELD_NUMBER: _ClassVar[int]
-    LEVEL_FIELD_NUMBER: _ClassVar[int]
-    SOURCE_FIELD_NUMBER: _ClassVar[int]
-    MESSAGE_FIELD_NUMBER: _ClassVar[int]
-    time: int
-    level: str
-    source: str
-    message: str
-    def __init__(self, time: _Optional[int] = ..., level: _Optional[str] = ..., source: _Optional[str] = ..., message: _Optional[str] = ...) -> None: ...
-
-class JournalLogsResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "logs")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    LOGS_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    logs: _containers.RepeatedCompositeFieldContainer[JournalLog]
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., logs: _Optional[_Iterable[_Union[JournalLog, _Mapping]]] = ...) -> None: ...
-
 class GetMarketSummaryRequest(_message.Message):
-    __slots__ = ("symbol",)
+    __slots__ = ("symbol", "group")
     SYMBOL_FIELD_NUMBER: _ClassVar[int]
+    GROUP_FIELD_NUMBER: _ClassVar[int]
     symbol: str
-    def __init__(self, symbol: _Optional[str] = ...) -> None: ...
+    group: str
+    def __init__(self, symbol: _Optional[str] = ..., group: _Optional[str] = ...) -> None: ...
 
 class GetMarketSummaryResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")

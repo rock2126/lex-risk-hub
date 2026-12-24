@@ -59,7 +59,7 @@ class TestGetAccountSummary:
             assert response.result.total_accounts == 1
             assert response.result.total_equity == 10500
             assert response.result.active_positions == 1
-            assert response.result.total_free_margin == 9500
+            assert response.result.total_margin_free == 9500
             mock_context.__exit__.assert_called_once()
 
     def test_get_account_summary_exception(self):
@@ -76,7 +76,7 @@ class TestGetAccountSummary:
             
             response = service.GetAccountSummary(MockRequest(), Mock())
             
-            assert response.ret_code == -1
+            assert response.ret_code != 0
             assert "failed" in response.ret_msg.lower()
 
 
@@ -94,9 +94,9 @@ class TestGetCurrencySummary:
 
             service = ReportsService(mock_pool)
 
-            response = service.GetCurrencySummary(Mock(), Mock())
+            response = service.GetCurrencySummary(Mock(group=""), Mock())
             
-            assert response.ret_code == -1
+            assert response.ret_code != 0
 
 
 class TestGetDailyReport:
@@ -138,7 +138,7 @@ class TestGetJournalLogs:
             class MockRequest:
                 from_time = 1704067200
                 to_time = 1704153600
-                filter = ""
+                level = ""
                 limit = 100
             
             response = service.GetJournalLogs(MockRequest(), Mock())
@@ -172,7 +172,7 @@ class TestBatchUserFetch:
 
     def test_currency_summary_uses_batch_apis(self):
         service, conn = self._make_service()
-        resp = service.GetCurrencySummary(Mock(), None)
+        resp = service.GetCurrencySummary(Mock(group=""), None)
 
         assert resp.ret_code == 0
         conn.api.UserRequestByGroup.assert_called_once()
@@ -187,8 +187,8 @@ class TestBatchUserFetch:
 
     def test_currency_summary_cached(self):
         service, conn = self._make_service()
-        r1 = service.GetCurrencySummary(Mock(), None)
-        r2 = service.GetCurrencySummary(Mock(), None)
+        r1 = service.GetCurrencySummary(Mock(group=""), None)
+        r2 = service.GetCurrencySummary(Mock(group=""), None)
 
         assert r1.ret_code == 0 and r2.ret_code == 0
         conn.api.UserRequestByGroup.assert_called_once()

@@ -4,11 +4,12 @@ grpcRoute:
   enabled: true
   methods:
   - GetOrder
+  - GetHistoryOrders
   - GetHistoryOrdersByTickets
   - GetDeals
-  - GetAllRequests
-  - GetRequest
-  - TotalRequest
+  - GetDealerRequests
+  - GetDealerRequest
+  - GetDealerRequestsTotal
 
 httpRoute:
   enabled: true
@@ -16,11 +17,19 @@ httpRoute:
   - matches:
     - path:
         type: PathPrefix
+        value: /api/v1/query/orders
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api/v1/query/history-orders
+  - matches:
+    - path:
+        type: PathPrefix
         value: /api/v1/query/deals
   - matches:
     - path:
         type: PathPrefix
-        value: /api/v1/query/requests
+        value: /api/v1/query/dealer-requests
 
 environments:
 - name: MT5_SERVICE_MODE
@@ -36,4 +45,4 @@ environments:
 - name: LARK_SERVICE_NAME
   value: "mt5-common"
 - name: MT5_METHODS_SUBSET
-  value: "GetOrder,GetHistoryOrdersByTickets,GetDeals,GetAllRequests,GetRequest,TotalRequest"
+  value: "GetOrder,GetHistoryOrders,GetHistoryOrdersByTickets,GetDeals,GetDealerRequests,GetDealerRequest,GetDealerRequestsTotal"

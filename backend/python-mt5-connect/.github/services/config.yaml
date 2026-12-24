@@ -10,27 +10,7 @@ grpcRoute:
   - DeleteHoliday
   - GetRoutes
   - UpdateRoute
-  - GetDataSources
-
-httpRoute:
-  enabled: true
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /api/v1/config
-
-grpcRoute:
-  enabled: true
-  methods:
-  - GetServerConfig
-  - UpdateServerConfig
-  - GetHolidays
-  - AddHoliday
-  - DeleteHoliday
-  - GetRoutes
-  - UpdateRoute
-  - GetDataSources
+  - GetFeeders
 
 httpRoute:
   enabled: true
@@ -54,4 +34,4 @@ environments:
 - name: LARK_SERVICE_NAME
   value: "mt5-config"
 - name: MT5_METHODS_SUBSET
-  value: "GetServerConfig,UpdateServerConfig,GetHolidays,AddHoliday,DeleteHoliday,GetRoutes,UpdateRoute,GetDataSources"
+  value: "GetServerConfig,UpdateServerConfig,GetHolidays,AddHoliday,DeleteHoliday,GetRoutes,UpdateRoute,GetFeeders"

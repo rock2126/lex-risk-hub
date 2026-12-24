@@ -6,90 +6,6 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
-class UserDetail(_message.Message):
-    __slots__ = ("login", "group", "balance", "name", "email", "first_name", "last_name", "middle_name", "phone", "company", "city", "leverage", "agent", "rights", "comment", "registration", "credit", "status", "account")
-    LOGIN_FIELD_NUMBER: _ClassVar[int]
-    GROUP_FIELD_NUMBER: _ClassVar[int]
-    BALANCE_FIELD_NUMBER: _ClassVar[int]
-    NAME_FIELD_NUMBER: _ClassVar[int]
-    EMAIL_FIELD_NUMBER: _ClassVar[int]
-    FIRST_NAME_FIELD_NUMBER: _ClassVar[int]
-    LAST_NAME_FIELD_NUMBER: _ClassVar[int]
-    MIDDLE_NAME_FIELD_NUMBER: _ClassVar[int]
-    PHONE_FIELD_NUMBER: _ClassVar[int]
-    COMPANY_FIELD_NUMBER: _ClassVar[int]
-    CITY_FIELD_NUMBER: _ClassVar[int]
-    LEVERAGE_FIELD_NUMBER: _ClassVar[int]
-    AGENT_FIELD_NUMBER: _ClassVar[int]
-    RIGHTS_FIELD_NUMBER: _ClassVar[int]
-    COMMENT_FIELD_NUMBER: _ClassVar[int]
-    REGISTRATION_FIELD_NUMBER: _ClassVar[int]
-    CREDIT_FIELD_NUMBER: _ClassVar[int]
-    STATUS_FIELD_NUMBER: _ClassVar[int]
-    ACCOUNT_FIELD_NUMBER: _ClassVar[int]
-    login: int
-    group: str
-    balance: float
-    name: str
-    email: str
-    first_name: str
-    last_name: str
-    middle_name: str
-    phone: str
-    company: str
-    city: str
-    leverage: int
-    agent: int
-    rights: str
-    comment: str
-    registration: int
-    credit: float
-    status: str
-    account: MTAccount
-    def __init__(self, login: _Optional[int] = ..., group: _Optional[str] = ..., balance: _Optional[float] = ..., name: _Optional[str] = ..., email: _Optional[str] = ..., first_name: _Optional[str] = ..., last_name: _Optional[str] = ..., middle_name: _Optional[str] = ..., phone: _Optional[str] = ..., company: _Optional[str] = ..., city: _Optional[str] = ..., leverage: _Optional[int] = ..., agent: _Optional[int] = ..., rights: _Optional[str] = ..., comment: _Optional[str] = ..., registration: _Optional[int] = ..., credit: _Optional[float] = ..., status: _Optional[str] = ..., account: _Optional[_Union[MTAccount, _Mapping]] = ...) -> None: ...
-
-class OrderDetail(_message.Message):
-    __slots__ = ("ticket", "login", "symbol", "volume", "type", "price", "sl", "tp", "comment", "filled_volume", "open_time")
-    TICKET_FIELD_NUMBER: _ClassVar[int]
-    LOGIN_FIELD_NUMBER: _ClassVar[int]
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    VOLUME_FIELD_NUMBER: _ClassVar[int]
-    TYPE_FIELD_NUMBER: _ClassVar[int]
-    PRICE_FIELD_NUMBER: _ClassVar[int]
-    SL_FIELD_NUMBER: _ClassVar[int]
-    TP_FIELD_NUMBER: _ClassVar[int]
-    COMMENT_FIELD_NUMBER: _ClassVar[int]
-    FILLED_VOLUME_FIELD_NUMBER: _ClassVar[int]
-    OPEN_TIME_FIELD_NUMBER: _ClassVar[int]
-    ticket: int
-    login: int
-    symbol: str
-    volume: float
-    type: str
-    price: float
-    sl: float
-    tp: float
-    comment: str
-    filled_volume: float
-    open_time: int
-    def __init__(self, ticket: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., volume: _Optional[float] = ..., type: _Optional[str] = ..., price: _Optional[float] = ..., sl: _Optional[float] = ..., tp: _Optional[float] = ..., comment: _Optional[str] = ..., filled_volume: _Optional[float] = ..., open_time: _Optional[int] = ...) -> None: ...
-
-class AccountDetail(_message.Message):
-    __slots__ = ("login", "balance", "equity", "margin", "free_margin", "profit")
-    LOGIN_FIELD_NUMBER: _ClassVar[int]
-    BALANCE_FIELD_NUMBER: _ClassVar[int]
-    EQUITY_FIELD_NUMBER: _ClassVar[int]
-    MARGIN_FIELD_NUMBER: _ClassVar[int]
-    FREE_MARGIN_FIELD_NUMBER: _ClassVar[int]
-    PROFIT_FIELD_NUMBER: _ClassVar[int]
-    login: int
-    balance: float
-    equity: float
-    margin: float
-    free_margin: float
-    profit: float
-    def __init__(self, login: _Optional[int] = ..., balance: _Optional[float] = ..., equity: _Optional[float] = ..., margin: _Optional[float] = ..., free_margin: _Optional[float] = ..., profit: _Optional[float] = ...) -> None: ...
-
 class MTAccount(_message.Message):
     __slots__ = ("login", "currency_digits", "balance", "credit", "margin", "margin_free", "margin_level", "margin_leverage", "profit", "storage", "floating", "equity", "so_activation", "so_time", "so_level", "so_equity", "so_margin", "blocked_commission", "blocked_profit", "margin_initial", "margin_maintenance", "assets", "liabilities")
     LOGIN_FIELD_NUMBER: _ClassVar[int]
@@ -141,9 +57,10 @@ class MTAccount(_message.Message):
     def __init__(self, login: _Optional[int] = ..., currency_digits: _Optional[int] = ..., balance: _Optional[float] = ..., credit: _Optional[float] = ..., margin: _Optional[float] = ..., margin_free: _Optional[float] = ..., margin_level: _Optional[float] = ..., margin_leverage: _Optional[int] = ..., profit: _Optional[float] = ..., storage: _Optional[float] = ..., floating: _Optional[float] = ..., equity: _Optional[float] = ..., so_activation: _Optional[int] = ..., so_time: _Optional[int] = ..., so_level: _Optional[float] = ..., so_equity: _Optional[float] = ..., so_margin: _Optional[float] = ..., blocked_commission: _Optional[float] = ..., blocked_profit: _Optional[float] = ..., margin_initial: _Optional[float] = ..., margin_maintenance: _Optional[float] = ..., assets: _Optional[float] = ..., liabilities: _Optional[float] = ...) -> None: ...
 
 class MTUser(_message.Message):
-    __slots__ = ("login", "group", "name", "email", "first_name", "last_name", "middle_name", "phone", "company", "city", "leverage", "agent", "rights", "comment", "registration", "credit", "status", "account")
+    __slots__ = ("login", "group", "balance", "name", "email", "first_name", "last_name", "middle_name", "phone", "company", "city", "leverage", "agent", "rights", "comment", "registration", "credit", "status", "account")
     LOGIN_FIELD_NUMBER: _ClassVar[int]
     GROUP_FIELD_NUMBER: _ClassVar[int]
+    BALANCE_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     EMAIL_FIELD_NUMBER: _ClassVar[int]
     FIRST_NAME_FIELD_NUMBER: _ClassVar[int]
@@ -162,6 +79,7 @@ class MTUser(_message.Message):
     ACCOUNT_FIELD_NUMBER: _ClassVar[int]
     login: int
     group: str
+    balance: float
     name: str
     email: str
     first_name: str
@@ -178,10 +96,10 @@ class MTUser(_message.Message):
     credit: float
     status: str
     account: MTAccount
-    def __init__(self, login: _Optional[int] = ..., group: _Optional[str] = ..., name: _Optional[str] = ..., email: _Optional[str] = ..., first_name: _Optional[str] = ..., last_name: _Optional[str] = ..., middle_name: _Optional[str] = ..., phone: _Optional[str] = ..., company: _Optional[str] = ..., city: _Optional[str] = ..., leverage: _Optional[int] = ..., agent: _Optional[int] = ..., rights: _Optional[str] = ..., comment: _Optional[str] = ..., registration: _Optional[int] = ..., credit: _Optional[float] = ..., status: _Optional[str] = ..., account: _Optional[_Union[MTAccount, _Mapping]] = ...) -> None: ...
+    def __init__(self, login: _Optional[int] = ..., group: _Optional[str] = ..., balance: _Optional[float] = ..., name: _Optional[str] = ..., email: _Optional[str] = ..., first_name: _Optional[str] = ..., last_name: _Optional[str] = ..., middle_name: _Optional[str] = ..., phone: _Optional[str] = ..., company: _Optional[str] = ..., city: _Optional[str] = ..., leverage: _Optional[int] = ..., agent: _Optional[int] = ..., rights: _Optional[str] = ..., comment: _Optional[str] = ..., registration: _Optional[int] = ..., credit: _Optional[float] = ..., status: _Optional[str] = ..., account: _Optional[_Union[MTAccount, _Mapping]] = ...) -> None: ...
 
 class MTOrder(_message.Message):
-    __slots__ = ("order", "login", "symbol", "type", "volume_initial_lots", "volume_current_lots", "price_order", "price_trigger", "price_current", "price_sl", "price_tp", "time_setup", "time_expiration", "time_done", "state", "comment", "external_id", "print", "dealer", "digits", "digits_currency", "contract_size", "reason", "type_fill", "type_time", "volume_initial", "volume_current", "expert_id", "position_id", "activation_mode", "activation_time", "activation_price", "activation_flags", "time_setup_msc", "time_done_msc", "rate_margin", "position_by_id", "modification_flags", "volume_initial_ext", "volume_current_ext", "profit", "storage", "commission", "fee", "profit_raw", "rate_profit", "price_open")
+    __slots__ = ("order", "login", "symbol", "type", "volume_initial_lots", "volume_current_lots", "price_order", "price_trigger", "price_current", "price_sl", "price_tp", "time_setup", "time_expiration", "time_done", "state", "comment", "external_id", "print", "dealer", "digits", "digits_currency", "contract_size", "reason", "type_fill", "type_time", "volume_initial", "volume_current", "expert_id", "position_id", "activation_mode", "activation_time", "activation_price", "activation_flags", "time_setup_msc", "time_done_msc", "rate_margin", "position_by_id", "modification_flags", "volume_initial_ext", "volume_current_ext")
     ORDER_FIELD_NUMBER: _ClassVar[int]
     LOGIN_FIELD_NUMBER: _ClassVar[int]
     SYMBOL_FIELD_NUMBER: _ClassVar[int]
@@ -222,13 +140,6 @@ class MTOrder(_message.Message):
     MODIFICATION_FLAGS_FIELD_NUMBER: _ClassVar[int]
     VOLUME_INITIAL_EXT_FIELD_NUMBER: _ClassVar[int]
     VOLUME_CURRENT_EXT_FIELD_NUMBER: _ClassVar[int]
-    PROFIT_FIELD_NUMBER: _ClassVar[int]
-    STORAGE_FIELD_NUMBER: _ClassVar[int]
-    COMMISSION_FIELD_NUMBER: _ClassVar[int]
-    FEE_FIELD_NUMBER: _ClassVar[int]
-    PROFIT_RAW_FIELD_NUMBER: _ClassVar[int]
-    RATE_PROFIT_FIELD_NUMBER: _ClassVar[int]
-    PRICE_OPEN_FIELD_NUMBER: _ClassVar[int]
     order: int
     login: int
     symbol: str
@@ -254,8 +165,8 @@ class MTOrder(_message.Message):
     reason: str
     type_fill: str
     type_time: str
-    volume_initial: float
-    volume_current: float
+    volume_initial: int
+    volume_current: int
     expert_id: int
     position_id: int
     activation_mode: str
@@ -267,16 +178,9 @@ class MTOrder(_message.Message):
     rate_margin: float
     position_by_id: int
     modification_flags: str
-    volume_initial_ext: float
-    volume_current_ext: float
-    profit: float
-    storage: float
-    commission: float
-    fee: float
-    profit_raw: float
-    rate_profit: float
-    price_open: float
-    def __init__(self, order: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., type: _Optional[str] = ..., volume_initial_lots: _Optional[float] = ..., volume_current_lots: _Optional[float] = ..., price_order: _Optional[float] = ..., price_trigger: _Optional[float] = ..., price_current: _Optional[float] = ..., price_sl: _Optional[float] = ..., price_tp: _Optional[float] = ..., time_setup: _Optional[int] = ..., time_expiration: _Optional[int] = ..., time_done: _Optional[int] = ..., state: _Optional[str] = ..., comment: _Optional[str] = ..., external_id: _Optional[str] = ..., print: _Optional[str] = ..., dealer: _Optional[int] = ..., digits: _Optional[int] = ..., digits_currency: _Optional[int] = ..., contract_size: _Optional[float] = ..., reason: _Optional[str] = ..., type_fill: _Optional[str] = ..., type_time: _Optional[str] = ..., volume_initial: _Optional[float] = ..., volume_current: _Optional[float] = ..., expert_id: _Optional[int] = ..., position_id: _Optional[int] = ..., activation_mode: _Optional[str] = ..., activation_time: _Optional[int] = ..., activation_price: _Optional[float] = ..., activation_flags: _Optional[str] = ..., time_setup_msc: _Optional[int] = ..., time_done_msc: _Optional[int] = ..., rate_margin: _Optional[float] = ..., position_by_id: _Optional[int] = ..., modification_flags: _Optional[str] = ..., volume_initial_ext: _Optional[float] = ..., volume_current_ext: _Optional[float] = ..., profit: _Optional[float] = ..., storage: _Optional[float] = ..., commission: _Optional[float] = ..., fee: _Optional[float] = ..., profit_raw: _Optional[float] = ..., rate_profit: _Optional[float] = ..., price_open: _Optional[float] = ...) -> None: ...
+    volume_initial_ext: int
+    volume_current_ext: int
+    def __init__(self, order: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., type: _Optional[str] = ..., volume_initial_lots: _Optional[float] = ..., volume_current_lots: _Optional[float] = ..., price_order: _Optional[float] = ..., price_trigger: _Optional[float] = ..., price_current: _Optional[float] = ..., price_sl: _Optional[float] = ..., price_tp: _Optional[float] = ..., time_setup: _Optional[int] = ..., time_expiration: _Optional[int] = ..., time_done: _Optional[int] = ..., state: _Optional[str] = ..., comment: _Optional[str] = ..., external_id: _Optional[str] = ..., print: _Optional[str] = ..., dealer: _Optional[int] = ..., digits: _Optional[int] = ..., digits_currency: _Optional[int] = ..., contract_size: _Optional[float] = ..., reason: _Optional[str] = ..., type_fill: _Optional[str] = ..., type_time: _Optional[str] = ..., volume_initial: _Optional[int] = ..., volume_current: _Optional[int] = ..., expert_id: _Optional[int] = ..., position_id: _Optional[int] = ..., activation_mode: _Optional[str] = ..., activation_time: _Optional[int] = ..., activation_price: _Optional[float] = ..., activation_flags: _Optional[str] = ..., time_setup_msc: _Optional[int] = ..., time_done_msc: _Optional[int] = ..., rate_margin: _Optional[float] = ..., position_by_id: _Optional[int] = ..., modification_flags: _Optional[str] = ..., volume_initial_ext: _Optional[int] = ..., volume_current_ext: _Optional[int] = ...) -> None: ...
 
 class MTPosition(_message.Message):
     __slots__ = ("print", "login", "symbol", "action", "digits", "digits_currency", "contract_size", "time_create", "time_update", "price_open", "price_current", "price_sl", "price_tp", "volume", "profit", "storage", "rate_profit", "rate_margin", "expert_id", "expert_position_id", "comment", "activation_mode", "activation_time", "activation_price", "activation_flags", "time_create_msc", "time_update_msc", "dealer", "position", "external_id", "modification_flags", "reason", "volume_ext", "volume_lots")
@@ -404,7 +308,7 @@ class MTDeal(_message.Message):
     time_msc: int
     action: str
     entry: str
-    volume: float
+    volume: int
     price: float
     profit: float
     storage: float
@@ -420,7 +324,7 @@ class MTDeal(_message.Message):
     comment: str
     external_id: str
     price_position: float
-    volume_closed: float
+    volume_closed: int
     tick_value: float
     tick_size: float
     flags: int
@@ -430,8 +334,8 @@ class MTDeal(_message.Message):
     dealer: int
     price_sl: float
     price_tp: float
-    volume_ext: float
-    volume_closed_ext: float
+    volume_ext: int
+    volume_closed_ext: int
     value: float
     market_bid: float
     market_ask: float
@@ -440,89 +344,83 @@ class MTDeal(_message.Message):
     print: str
     volume_lots: float
     volume_closed_lots: float
-    def __init__(self, deal: _Optional[int] = ..., order: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., time: _Optional[int] = ..., time_msc: _Optional[int] = ..., action: _Optional[str] = ..., entry: _Optional[str] = ..., volume: _Optional[float] = ..., price: _Optional[float] = ..., profit: _Optional[float] = ..., storage: _Optional[float] = ..., commission: _Optional[float] = ..., fee: _Optional[float] = ..., digits: _Optional[int] = ..., digits_currency: _Optional[int] = ..., contract_size: _Optional[float] = ..., rate_profit: _Optional[float] = ..., rate_margin: _Optional[float] = ..., expert_id: _Optional[int] = ..., position_id: _Optional[int] = ..., comment: _Optional[str] = ..., external_id: _Optional[str] = ..., price_position: _Optional[float] = ..., volume_closed: _Optional[float] = ..., tick_value: _Optional[float] = ..., tick_size: _Optional[float] = ..., flags: _Optional[int] = ..., reason: _Optional[int] = ..., gateway: _Optional[str] = ..., price_gateway: _Optional[float] = ..., dealer: _Optional[int] = ..., price_sl: _Optional[float] = ..., price_tp: _Optional[float] = ..., volume_ext: _Optional[float] = ..., volume_closed_ext: _Optional[float] = ..., value: _Optional[float] = ..., market_bid: _Optional[float] = ..., market_ask: _Optional[float] = ..., market_last: _Optional[float] = ..., profit_raw: _Optional[float] = ..., print: _Optional[str] = ..., volume_lots: _Optional[float] = ..., volume_closed_lots: _Optional[float] = ...) -> None: ...
+    def __init__(self, deal: _Optional[int] = ..., order: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., time: _Optional[int] = ..., time_msc: _Optional[int] = ..., action: _Optional[str] = ..., entry: _Optional[str] = ..., volume: _Optional[int] = ..., price: _Optional[float] = ..., profit: _Optional[float] = ..., storage: _Optional[float] = ..., commission: _Optional[float] = ..., fee: _Optional[float] = ..., digits: _Optional[int] = ..., digits_currency: _Optional[int] = ..., contract_size: _Optional[float] = ..., rate_profit: _Optional[float] = ..., rate_margin: _Optional[float] = ..., expert_id: _Optional[int] = ..., position_id: _Optional[int] = ..., comment: _Optional[str] = ..., external_id: _Optional[str] = ..., price_position: _Optional[float] = ..., volume_closed: _Optional[int] = ..., tick_value: _Optional[float] = ..., tick_size: _Optional[float] = ..., flags: _Optional[int] = ..., reason: _Optional[int] = ..., gateway: _Optional[str] = ..., price_gateway: _Optional[float] = ..., dealer: _Optional[int] = ..., price_sl: _Optional[float] = ..., price_tp: _Optional[float] = ..., volume_ext: _Optional[int] = ..., volume_closed_ext: _Optional[int] = ..., value: _Optional[float] = ..., market_bid: _Optional[float] = ..., market_ask: _Optional[float] = ..., market_last: _Optional[float] = ..., profit_raw: _Optional[float] = ..., print: _Optional[str] = ..., volume_lots: _Optional[float] = ..., volume_closed_lots: _Optional[float] = ...) -> None: ...
 
 class MTRequest(_message.Message):
-    __slots__ = ("id", "login", "symbol", "type", "volume", "price", "sl", "tp", "comment", "time_expiration")
+    __slots__ = ("id", "login", "symbol", "order_type", "volume_lots", "volume_ext", "price_order", "price_sl", "price_tp", "comment", "time_expiration")
     ID_FIELD_NUMBER: _ClassVar[int]
     LOGIN_FIELD_NUMBER: _ClassVar[int]
     SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    TYPE_FIELD_NUMBER: _ClassVar[int]
-    VOLUME_FIELD_NUMBER: _ClassVar[int]
-    PRICE_FIELD_NUMBER: _ClassVar[int]
-    SL_FIELD_NUMBER: _ClassVar[int]
-    TP_FIELD_NUMBER: _ClassVar[int]
+    ORDER_TYPE_FIELD_NUMBER: _ClassVar[int]
+    VOLUME_LOTS_FIELD_NUMBER: _ClassVar[int]
+    VOLUME_EXT_FIELD_NUMBER: _ClassVar[int]
+    PRICE_ORDER_FIELD_NUMBER: _ClassVar[int]
+    PRICE_SL_FIELD_NUMBER: _ClassVar[int]
+    PRICE_TP_FIELD_NUMBER: _ClassVar[int]
     COMMENT_FIELD_NUMBER: _ClassVar[int]
     TIME_EXPIRATION_FIELD_NUMBER: _ClassVar[int]
     id: int
     login: int
     symbol: str
-    type: str
-    volume: float
-    price: float
-    sl: float
-    tp: float
+    order_type: str
+    volume_lots: float
+    volume_ext: int
+    price_order: float
+    price_sl: float
+    price_tp: float
     comment: str
     time_expiration: int
-    def __init__(self, id: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., type: _Optional[str] = ..., volume: _Optional[float] = ..., price: _Optional[float] = ..., sl: _Optional[float] = ..., tp: _Optional[float] = ..., comment: _Optional[str] = ..., time_expiration: _Optional[int] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., login: _Optional[int] = ..., symbol: _Optional[str] = ..., order_type: _Optional[str] = ..., volume_lots: _Optional[float] = ..., volume_ext: _Optional[int] = ..., price_order: _Optional[float] = ..., price_sl: _Optional[float] = ..., price_tp: _Optional[float] = ..., comment: _Optional[str] = ..., time_expiration: _Optional[int] = ...) -> None: ...
 
 class MTConfirm(_message.Message):
-    __slots__ = ("retcode", "retcode_external", "price", "volume", "deal", "order", "comment")
+    __slots__ = ("retcode", "retcode_external", "price", "volume_lots", "deal_ticket", "order_ticket", "comment")
     RETCODE_FIELD_NUMBER: _ClassVar[int]
     RETCODE_EXTERNAL_FIELD_NUMBER: _ClassVar[int]
     PRICE_FIELD_NUMBER: _ClassVar[int]
-    VOLUME_FIELD_NUMBER: _ClassVar[int]
-    DEAL_FIELD_NUMBER: _ClassVar[int]
-    ORDER_FIELD_NUMBER: _ClassVar[int]
+    VOLUME_LOTS_FIELD_NUMBER: _ClassVar[int]
+    DEAL_TICKET_FIELD_NUMBER: _ClassVar[int]
+    ORDER_TICKET_FIELD_NUMBER: _ClassVar[int]
     COMMENT_FIELD_NUMBER: _ClassVar[int]
     retcode: int
     retcode_external: str
     price: float
-    volume: float
-    deal: str
-    order: int
+    volume_lots: float
+    deal_ticket: int
+    order_ticket: int
     comment: str
-    def __init__(self, retcode: _Optional[int] = ..., retcode_external: _Optional[str] = ..., price: _Optional[float] = ..., volume: _Optional[float] = ..., deal: _Optional[str] = ..., order: _Optional[int] = ..., comment: _Optional[str] = ...) -> None: ...
+    def __init__(self, retcode: _Optional[int] = ..., retcode_external: _Optional[str] = ..., price: _Optional[float] = ..., volume_lots: _Optional[float] = ..., deal_ticket: _Optional[int] = ..., order_ticket: _Optional[int] = ..., comment: _Optional[str] = ...) -> None: ...
 
-class DealerRequest(_message.Message):
-    __slots__ = ("login", "symbol", "type", "volume", "price", "sl", "tp", "comment", "time_expiration")
-    LOGIN_FIELD_NUMBER: _ClassVar[int]
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    TYPE_FIELD_NUMBER: _ClassVar[int]
-    VOLUME_FIELD_NUMBER: _ClassVar[int]
-    PRICE_FIELD_NUMBER: _ClassVar[int]
-    SL_FIELD_NUMBER: _ClassVar[int]
-    TP_FIELD_NUMBER: _ClassVar[int]
-    COMMENT_FIELD_NUMBER: _ClassVar[int]
-    TIME_EXPIRATION_FIELD_NUMBER: _ClassVar[int]
-    login: int
-    symbol: str
-    type: str
-    volume: float
-    price: float
-    sl: float
-    tp: float
-    comment: str
-    time_expiration: int
-    def __init__(self, login: _Optional[int] = ..., symbol: _Optional[str] = ..., type: _Optional[str] = ..., volume: _Optional[float] = ..., price: _Optional[float] = ..., sl: _Optional[float] = ..., tp: _Optional[float] = ..., comment: _Optional[str] = ..., time_expiration: _Optional[int] = ...) -> None: ...
+class MTConGroup(_message.Message):
+    __slots__ = ("group", "currency", "company", "margin_call", "margin_stopout", "margin_mode", "trade_flags", "currency_digits", "symbols")
+    GROUP_FIELD_NUMBER: _ClassVar[int]
+    CURRENCY_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_FIELD_NUMBER: _ClassVar[int]
+    MARGIN_CALL_FIELD_NUMBER: _ClassVar[int]
+    MARGIN_STOPOUT_FIELD_NUMBER: _ClassVar[int]
+    MARGIN_MODE_FIELD_NUMBER: _ClassVar[int]
+    TRADE_FLAGS_FIELD_NUMBER: _ClassVar[int]
+    CURRENCY_DIGITS_FIELD_NUMBER: _ClassVar[int]
+    SYMBOLS_FIELD_NUMBER: _ClassVar[int]
+    group: str
+    currency: str
+    company: str
+    margin_call: int
+    margin_stopout: int
+    margin_mode: int
+    trade_flags: int
+    currency_digits: int
+    symbols: _containers.RepeatedCompositeFieldContainer[MTConGroupSymbol]
+    def __init__(self, group: _Optional[str] = ..., currency: _Optional[str] = ..., company: _Optional[str] = ..., margin_call: _Optional[int] = ..., margin_stopout: _Optional[int] = ..., margin_mode: _Optional[int] = ..., trade_flags: _Optional[int] = ..., currency_digits: _Optional[int] = ..., symbols: _Optional[_Iterable[_Union[MTConGroupSymbol, _Mapping]]] = ...) -> None: ...
 
-class DealerResponse(_message.Message):
-    __slots__ = ("retcode", "retcode_external", "price", "volume", "deal", "order", "comment")
-    RETCODE_FIELD_NUMBER: _ClassVar[int]
-    RETCODE_EXTERNAL_FIELD_NUMBER: _ClassVar[int]
-    PRICE_FIELD_NUMBER: _ClassVar[int]
-    VOLUME_FIELD_NUMBER: _ClassVar[int]
-    DEAL_FIELD_NUMBER: _ClassVar[int]
-    ORDER_FIELD_NUMBER: _ClassVar[int]
-    COMMENT_FIELD_NUMBER: _ClassVar[int]
-    retcode: int
-    retcode_external: str
-    price: float
-    volume: float
-    deal: str
-    order: int
-    comment: str
-    def __init__(self, retcode: _Optional[int] = ..., retcode_external: _Optional[str] = ..., price: _Optional[float] = ..., volume: _Optional[float] = ..., deal: _Optional[str] = ..., order: _Optional[int] = ..., comment: _Optional[str] = ...) -> None: ...
+class MTConGroupSymbol(_message.Message):
+    __slots__ = ("path", "spread_diff", "spread_diff_balance")
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    SPREAD_DIFF_FIELD_NUMBER: _ClassVar[int]
+    SPREAD_DIFF_BALANCE_FIELD_NUMBER: _ClassVar[int]
+    path: str
+    spread_diff: int
+    spread_diff_balance: int
+    def __init__(self, path: _Optional[str] = ..., spread_diff: _Optional[int] = ..., spread_diff_balance: _Optional[int] = ...) -> None: ...
 
 class MTConSymbolSession(_message.Message):
     __slots__ = ("open", "open_hours", "open_minutes", "close", "close_hours", "close_minutes")
@@ -559,7 +457,7 @@ class MTConSymbolSessions(_message.Message):
     def __init__(self, sunday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ..., monday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ..., tuesday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ..., wednesday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ..., thursday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ..., friday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ..., saturday: _Optional[_Iterable[_Union[MTConSymbolSession, _Mapping]]] = ...) -> None: ...
 
 class MTConSymbol(_message.Message):
-    __slots__ = ("symbol", "description", "currency_base", "currency_profit", "currency_margin", "digits", "point", "contract_size", "volume_min", "volume_max", "volume_step", "margin_initial", "margin_maintenance", "spread", "trade_mode", "stops_level", "freeze_level", "multiply", "tick_size", "tick_value", "tick_book_depth", "margin_rate_initial_buy", "margin_rate_initial_sell", "calc_mode", "gtc_mode", "price_limit_max", "price_limit_min", "price_settle", "face_value", "accrued_interest", "time_start", "time_expiration", "swap_mode", "swap_long", "swap_short", "swap_3day", "sessions_trade", "sessions_quote", "path", "isin", "basis", "page", "color_background", "currency_base_digits")
+    __slots__ = ("symbol", "description", "currency_base", "currency_profit", "currency_margin", "digits", "point", "contract_size", "volume_min", "volume_max", "volume_step", "margin_initial", "margin_maintenance", "spread", "trade_mode", "stops_level", "freeze_level", "multiply", "tick_size", "tick_value", "tick_book_depth", "margin_rate_initial_buy", "margin_rate_initial_sell", "calc_mode", "gtc_mode", "price_limit_max", "price_limit_min", "price_settle", "face_value", "accrued_interest", "time_start", "time_expiration", "path", "isin", "basis", "page", "color_background", "currency_base_digits", "swap_mode", "swap_long", "swap_short", "swap_3day", "sessions_trade", "sessions_quote")
     SYMBOL_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     CURRENCY_BASE_FIELD_NUMBER: _ClassVar[int]
@@ -592,18 +490,18 @@ class MTConSymbol(_message.Message):
     ACCRUED_INTEREST_FIELD_NUMBER: _ClassVar[int]
     TIME_START_FIELD_NUMBER: _ClassVar[int]
     TIME_EXPIRATION_FIELD_NUMBER: _ClassVar[int]
-    SWAP_MODE_FIELD_NUMBER: _ClassVar[int]
-    SWAP_LONG_FIELD_NUMBER: _ClassVar[int]
-    SWAP_SHORT_FIELD_NUMBER: _ClassVar[int]
-    SWAP_3DAY_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_TRADE_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_QUOTE_FIELD_NUMBER: _ClassVar[int]
     PATH_FIELD_NUMBER: _ClassVar[int]
     ISIN_FIELD_NUMBER: _ClassVar[int]
     BASIS_FIELD_NUMBER: _ClassVar[int]
     PAGE_FIELD_NUMBER: _ClassVar[int]
     COLOR_BACKGROUND_FIELD_NUMBER: _ClassVar[int]
     CURRENCY_BASE_DIGITS_FIELD_NUMBER: _ClassVar[int]
+    SWAP_MODE_FIELD_NUMBER: _ClassVar[int]
+    SWAP_LONG_FIELD_NUMBER: _ClassVar[int]
+    SWAP_SHORT_FIELD_NUMBER: _ClassVar[int]
+    SWAP_3DAY_FIELD_NUMBER: _ClassVar[int]
+    SESSIONS_TRADE_FIELD_NUMBER: _ClassVar[int]
+    SESSIONS_QUOTE_FIELD_NUMBER: _ClassVar[int]
     symbol: str
     description: str
     currency_base: str
@@ -636,19 +534,19 @@ class MTConSymbol(_message.Message):
     accrued_interest: float
     time_start: int
     time_expiration: int
-    swap_mode: int
-    swap_long: float
-    swap_short: float
-    swap_3day: int
-    sessions_trade: MTConSymbolSessions
-    sessions_quote: MTConSymbolSessions
     path: str
     isin: str
     basis: str
     page: str
     color_background: int
     currency_base_digits: int
-    def __init__(self, symbol: _Optional[str] = ..., description: _Optional[str] = ..., currency_base: _Optional[str] = ..., currency_profit: _Optional[str] = ..., currency_margin: _Optional[str] = ..., digits: _Optional[int] = ..., point: _Optional[float] = ..., contract_size: _Optional[float] = ..., volume_min: _Optional[float] = ..., volume_max: _Optional[float] = ..., volume_step: _Optional[float] = ..., margin_initial: _Optional[float] = ..., margin_maintenance: _Optional[float] = ..., spread: _Optional[int] = ..., trade_mode: _Optional[int] = ..., stops_level: _Optional[int] = ..., freeze_level: _Optional[int] = ..., multiply: _Optional[float] = ..., tick_size: _Optional[float] = ..., tick_value: _Optional[float] = ..., tick_book_depth: _Optional[int] = ..., margin_rate_initial_buy: _Optional[float] = ..., margin_rate_initial_sell: _Optional[float] = ..., calc_mode: _Optional[int] = ..., gtc_mode: _Optional[int] = ..., price_limit_max: _Optional[float] = ..., price_limit_min: _Optional[float] = ..., price_settle: _Optional[float] = ..., face_value: _Optional[float] = ..., accrued_interest: _Optional[float] = ..., time_start: _Optional[int] = ..., time_expiration: _Optional[int] = ..., swap_mode: _Optional[int] = ..., swap_long: _Optional[float] = ..., swap_short: _Optional[float] = ..., swap_3day: _Optional[int] = ..., sessions_trade: _Optional[_Union[MTConSymbolSessions, _Mapping]] = ..., sessions_quote: _Optional[_Union[MTConSymbolSessions, _Mapping]] = ..., path: _Optional[str] = ..., isin: _Optional[str] = ..., basis: _Optional[str] = ..., page: _Optional[str] = ..., color_background: _Optional[int] = ..., currency_base_digits: _Optional[int] = ...) -> None: ...
+    swap_mode: int
+    swap_long: float
+    swap_short: float
+    swap_3day: int
+    sessions_trade: MTConSymbolSessions
+    sessions_quote: MTConSymbolSessions
+    def __init__(self, symbol: _Optional[str] = ..., description: _Optional[str] = ..., currency_base: _Optional[str] = ..., currency_profit: _Optional[str] = ..., currency_margin: _Optional[str] = ..., digits: _Optional[int] = ..., point: _Optional[float] = ..., contract_size: _Optional[float] = ..., volume_min: _Optional[float] = ..., volume_max: _Optional[float] = ..., volume_step: _Optional[float] = ..., margin_initial: _Optional[float] = ..., margin_maintenance: _Optional[float] = ..., spread: _Optional[int] = ..., trade_mode: _Optional[int] = ..., stops_level: _Optional[int] = ..., freeze_level: _Optional[int] = ..., multiply: _Optional[float] = ..., tick_size: _Optional[float] = ..., tick_value: _Optional[float] = ..., tick_book_depth: _Optional[int] = ..., margin_rate_initial_buy: _Optional[float] = ..., margin_rate_initial_sell: _Optional[float] = ..., calc_mode: _Optional[int] = ..., gtc_mode: _Optional[int] = ..., price_limit_max: _Optional[float] = ..., price_limit_min: _Optional[float] = ..., price_settle: _Optional[float] = ..., face_value: _Optional[float] = ..., accrued_interest: _Optional[float] = ..., time_start: _Optional[int] = ..., time_expiration: _Optional[int] = ..., path: _Optional[str] = ..., isin: _Optional[str] = ..., basis: _Optional[str] = ..., page: _Optional[str] = ..., color_background: _Optional[int] = ..., currency_base_digits: _Optional[int] = ..., swap_mode: _Optional[int] = ..., swap_long: _Optional[float] = ..., swap_short: _Optional[float] = ..., swap_3day: _Optional[int] = ..., sessions_trade: _Optional[_Union[MTConSymbolSessions, _Mapping]] = ..., sessions_quote: _Optional[_Union[MTConSymbolSessions, _Mapping]] = ...) -> None: ...
 
 class MTTickShort(_message.Message):
     __slots__ = ("time", "bid", "ask", "volume", "flags")

@@ -7,7 +7,8 @@ PROTO_FILES = \
 	$(PROTO_DIR)/common.proto \
 	$(PROTO_DIR)/admin.proto \
 	$(PROTO_DIR)/trade.proto \
-	$(PROTO_DIR)/async_trade.proto \
+	$(PROTO_DIR)/balance.proto \
+	$(PROTO_DIR)/batch_trade.proto \
 	$(PROTO_DIR)/query.proto \
 	$(PROTO_DIR)/quotes.proto \
 	$(PROTO_DIR)/notification.proto \
@@ -36,7 +37,8 @@ api:
 	@echo "from .common_pb2 import *" >> $(PB2_DIR)/__init__.py
 	@echo "from .admin_pb2 import *" >> $(PB2_DIR)/__init__.py
 	@echo "from .trade_pb2 import *" >> $(PB2_DIR)/__init__.py
-	@echo "from .async_trade_pb2 import *" >> $(PB2_DIR)/__init__.py
+	@echo "from .balance_pb2 import *" >> $(PB2_DIR)/__init__.py
+	@echo "from .batch_trade_pb2 import *" >> $(PB2_DIR)/__init__.py
 	@echo "from .query_pb2 import *" >> $(PB2_DIR)/__init__.py
 	@echo "from .quotes_pb2 import *" >> $(PB2_DIR)/__init__.py
 	@echo "from .notification_pb2 import *" >> $(PB2_DIR)/__init__.py

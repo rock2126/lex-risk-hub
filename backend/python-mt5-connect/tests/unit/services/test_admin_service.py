@@ -22,7 +22,7 @@ class TestAdminServiceInit:
                 assert len(service.METHODS) > 0
                 assert "AddUser" in service.METHODS
                 assert "UpdateUser" in service.METHODS
-                assert "CreateOrUpdateSymbol" in service.METHODS
+                assert "UpsertSymbol" in service.METHODS
                 assert "DeleteSymbol" in service.METHODS
                 assert "GetSpreadConfig" in service.METHODS
                 assert "UpdateSpread" in service.METHODS
@@ -305,9 +305,9 @@ class TestUpdateUser:
                 assert "Login" in response.ret_msg
 
 
-class TestCreateOrUpdateSymbol:
+class TestUpsertSymbol:
     
-    def test_create_symbol_invalid_name(self):
+    def test_upsert_symbol_invalid_name(self):
         with patch('services.admin_service.MT5ConnectionPool'):
             with patch('services.admin_service.get_current_timestamp', return_value=1704067200):
                 from services.admin_service import AdminService
@@ -323,7 +323,7 @@ class TestCreateOrUpdateSymbol:
                 request = Mock()
                 request.symbol = ""
                 
-                response = service.CreateOrUpdateSymbol(request, Mock())
+                response = service.UpsertSymbol(request, Mock())
                 
                 assert response.ret_code == 3
 

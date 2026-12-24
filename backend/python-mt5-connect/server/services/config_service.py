@@ -11,7 +11,13 @@ from cache import CacheKeys, CacheTTL
 from connection_pool import MT5ConnectionPool
 from mt5_singleflight import Singleflight
 from mt5_timeout import mt5_call_with_timeout
-from mt5_utils import get_current_timestamp
+from mt5_utils import (
+    SUCCESS,
+    ERROR_GENERIC,
+    ERROR_INVALID_PARAM,
+    ERROR_NOT_FOUND,
+    get_current_timestamp,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +32,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         "DeleteHoliday",
         "GetRoutes",
         "UpdateRoute",
-        "GetDataSources",
+        "GetFeeders",
     ]
 
     def __init__(self, pool: MT5ConnectionPool, admin_service=None, cache=None):
@@ -86,7 +92,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                     config[attr] = str(value)
 
             return pb.GetServerConfigResponse(
-                ret_code=0,
+                ret_code=SUCCESS,
                 ret_msg="Server configuration retrieved",
                 time_now=get_current_timestamp(),
                 result=pb.GetServerConfigResponse.Result(
@@ -97,7 +103,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         except Exception as e:
             logger.error("Get server config failed: %s", e, exc_info=True)
             return pb.GetServerConfigResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Get server config failed: {str(e)}",
                 time_now=get_current_timestamp(),
             )
@@ -107,7 +113,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
             cfg = json.loads(request.config_json or "{}")
             if not isinstance(cfg, dict) or not cfg:
                 return pb.UpdateServerConfigResponse(
-                    ret_code=-1,
+                    ret_code=ERROR_INVALID_PARAM,
                     ret_msg="config_json 必须是非空 JSON 对象",
                     time_now=get_current_timestamp(),
                 )
@@ -131,7 +137,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
 
                 if not applied:
                     return pb.UpdateServerConfigResponse(
-                        ret_code=-1,
+                        ret_code=ERROR_INVALID_PARAM,
                         ret_msg=f"无可更新字段，可写字段: {sorted(self.COMMON_WRITABLE)}",
                         time_now=get_current_timestamp(),
                     )
@@ -149,15 +155,21 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                 msg += f"; 忽略只读/未知字段: {rejected}"
             logger.info(msg)
             return pb.UpdateServerConfigResponse(
-                ret_code=0,
+                ret_code=SUCCESS,
                 ret_msg=msg,
                 time_now=get_current_timestamp(),
             )
 
+        except json.JSONDecodeError as e:
+            return pb.UpdateServerConfigResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg=f"Update server config failed: {str(e)}",
+                time_now=get_current_timestamp(),
+            )
         except Exception as e:
             logger.error("Update server config failed: %s", e, exc_info=True)
             return pb.UpdateServerConfigResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Update server config failed: {str(e)}",
                 time_now=get_current_timestamp(),
             )
@@ -200,7 +212,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                 ))
 
             response = pb.GetHolidaysResponse(
-                ret_code=0,
+                ret_code=SUCCESS,
                 ret_msg=f"Holidays retrieved: {len(pb_holidays)}",
                 time_now=get_current_timestamp(),
                 result=pb.GetHolidaysResponse.Result(holidays=pb_holidays)
@@ -212,7 +224,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         except Exception as e:
             logger.error("Get holidays failed: %s", e, exc_info=True)
             return pb.GetHolidaysResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Get holidays failed: {str(e)}",
                 time_now=get_current_timestamp(),
             )
@@ -220,7 +232,11 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
     def AddHoliday(self, request, context):
         name = request.name.strip()
         if not name or not request.start_date or name.isdigit():
-            return pb.AddHolidayResponse(ret_code=-1, ret_msg="必须提供非数字名称和日期")
+            return pb.AddHolidayResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg="必须提供非数字名称和日期",
+                time_now=get_current_timestamp(),
+            )
         try:
             day = datetime.strptime(request.start_date, "%Y-%m-%d").date()
             if (request.end_date and request.end_date != request.start_date) or not request.full_day:
@@ -243,10 +259,23 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                 if not any(row.Description == name and (row.Year, row.Month, row.Day) ==
                            (day.year, day.month, day.day) for _, row in self._list_holidays(api)):
                     raise RuntimeError("假期保存后未能回读")
-            return pb.AddHolidayResponse(ret_msg="OK", time_now=get_current_timestamp())
+            return pb.AddHolidayResponse(
+                ret_code=SUCCESS,
+                ret_msg="OK",
+                time_now=get_current_timestamp(),
+            )
+        except ValueError as e:
+            return pb.AddHolidayResponse(
+                ret_code=ERROR_INVALID_PARAM,
+                ret_msg=f"Add holiday failed: {e}",
+                time_now=get_current_timestamp(),
+            )
         except Exception as e:
-            return pb.AddHolidayResponse(ret_code=-1, ret_msg=f"Add holiday failed: {e}",
-                                         time_now=get_current_timestamp())
+            return pb.AddHolidayResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"Add holiday failed: {e}",
+                time_now=get_current_timestamp(),
+            )
 
     def DeleteHoliday(self, request, context):
         holiday_id = str(getattr(request, 'holiday_id', '')).strip()
@@ -254,7 +283,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         try:
             if not holiday_id:
                 return pb.DeleteHolidayResponse(
-                    ret_code=-1,
+                    ret_code=ERROR_INVALID_PARAM,
                     ret_msg="holiday_id 必须提供",
                     time_now=get_current_timestamp(),
                 )
@@ -268,7 +297,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                                  if str(getattr(h, 'Description', '')) == holiday_id]
                     if not positions:
                         return pb.DeleteHolidayResponse(
-                            ret_code=-1,
+                            ret_code=ERROR_NOT_FOUND,
                             ret_msg=f"未找到名为 '{holiday_id}' 的假期",
                             time_now=get_current_timestamp(),
                         )
@@ -287,14 +316,14 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
 
             if deleted == 0:
                 return pb.DeleteHolidayResponse(
-                    ret_code=-1,
+                    ret_code=ERROR_GENERIC,
                     ret_msg=f"Holiday 删除失败: {mt5manager.LastError()}",
                     time_now=get_current_timestamp(),
                 )
             if self._cache and self._cache.enabled:
                 self._cache.delete_pattern("holidays:*")
             return pb.DeleteHolidayResponse(
-                ret_code=0,
+                ret_code=SUCCESS,
                 ret_msg=f"Holiday deleted: {deleted} entry(ies)",
                 time_now=get_current_timestamp(),
             )
@@ -302,7 +331,7 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         except Exception as e:
             logger.error("Delete holiday failed: %s", e, exc_info=True)
             return pb.DeleteHolidayResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Delete holiday failed: {str(e)}",
                 time_now=get_current_timestamp(),
             )
@@ -328,13 +357,14 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                     mode = getattr(route, 'Mode', None)
                     enabled = mode == mt5manager.MTConRoute.EnRouteMode.MODE_ENABLED
                     pb_routes.append(pb.GetRoutesResponse.Route(
-                        symbol=str(getattr(route, 'Name', '')),
-                        gateway=f"action={getattr(route, 'Action', '')},type={getattr(route, 'Type', '')}",
+                        name=str(getattr(route, 'Name', '')),
+                        action=str(getattr(route, 'Action', '')),
+                        type=str(getattr(route, 'Type', '')),
                         enabled=enabled,
                     ))
 
             return pb.GetRoutesResponse(
-                ret_code=0,
+                ret_code=SUCCESS,
                 ret_msg=f"Routes retrieved: {len(pb_routes)}",
                 time_now=get_current_timestamp(),
                 result=pb.GetRoutesResponse.Result(routes=pb_routes)
@@ -343,38 +373,32 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         except Exception as e:
             logger.error("Get routes failed: %s", e, exc_info=True)
             return pb.GetRoutesResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Get routes failed: {str(e)}",
                 time_now=get_current_timestamp(),
             )
 
     def UpdateRoute(self, request, context):
-        route_id = str(getattr(request, 'route_id', '')).strip()
-        logger.info("Updating route: %s (enabled=%s)", route_id, request.enabled)
+        route_name = str(getattr(request, 'route_name', '')).strip()
+        logger.info("Updating route: %s (enabled=%s)", route_name, request.enabled)
         try:
-            if not route_id:
+            if not route_name:
                 return pb.UpdateRouteResponse(
-                    ret_code=-1,
-                    ret_msg="route_id（路由规则名）必须提供",
-                    time_now=get_current_timestamp(),
-                )
-            if getattr(request, 'symbol', '') or getattr(request, 'gateway', ''):
-                return pb.UpdateRouteResponse(
-                    ret_code=-1,
-                    ret_msg="symbol/gateway 修改暂不支持，仅支持 enabled 切换",
+                    ret_code=ERROR_INVALID_PARAM,
+                    ret_msg="route_name（路由规则名）必须提供",
                     time_now=get_current_timestamp(),
                 )
 
             with self._admin() as admin_api:
                 route = mt5_call_with_timeout(
-                    lambda: admin_api.RouteGet(route_id),
+                    lambda: admin_api.RouteGet(route_name),
                     timeout=10,
                     operation="RouteGet"
                 )
                 if not route:
                     return pb.UpdateRouteResponse(
-                        ret_code=-1,
-                        ret_msg=f"未找到路由: {route_id}",
+                        ret_code=ERROR_NOT_FOUND,
+                        ret_msg=f"未找到路由: {route_name}",
                         time_now=get_current_timestamp(),
                     )
 
@@ -389,36 +413,49 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
                     raise RuntimeError(f"RouteUpdate 失败: {mt5manager.LastError()}")
 
             return pb.UpdateRouteResponse(
-                ret_code=0,
-                ret_msg=f"Route '{route_id}' {'enabled' if request.enabled else 'disabled'}",
+                ret_code=SUCCESS,
+                ret_msg=f"Route '{route_name}' {'enabled' if request.enabled else 'disabled'}",
                 time_now=get_current_timestamp(),
             )
 
         except Exception as e:
             logger.error("Update route failed: %s", e, exc_info=True)
             return pb.UpdateRouteResponse(
-                ret_code=-1,
+                ret_code=ERROR_GENERIC,
                 ret_msg=f"Update route failed: {str(e)}",
                 time_now=get_current_timestamp(),
             )
     
-    def GetDataSources(self, request, context):
+    def GetFeeders(self, request, context):
         try:
-            sources = []
+            feeders = []
             with self._admin() as api:
                 total = mt5_call_with_timeout(api.FeederTotal, timeout=10, operation="FeederTotal")
                 if type(total) is not int or total < 0:
                     raise RuntimeError("FeederTotal failed")
                 for pos in range(total):
-                    feeder = mt5_call_with_timeout(lambda i=pos: api.FeederNext(i), timeout=10,
-                                                   operation="FeederNext")
+                    feeder = mt5_call_with_timeout(
+                        lambda i=pos: api.FeederNext(i),
+                        timeout=10,
+                        operation="FeederNext",
+                    )
                     if not feeder:
                         raise RuntimeError("FeederNext failed")
-                    sources.append(pb.GetDataSourcesResponse.DataSource(
-                        name=feeder.Name, type=feeder.Module, connected=bool(feeder.StateConnected),
-                        address=(feeder.FeedServer or "").split("?")[0].rsplit("@", 1)[-1]))
-            return pb.GetDataSourcesResponse(ret_msg="OK", time_now=get_current_timestamp(),
-                                              result=pb.GetDataSourcesResponse.Result(sources=sources))
+                    feeders.append(pb.GetFeedersResponse.Feeder(
+                        name=feeder.Name,
+                        module=feeder.Module,
+                        server=(feeder.FeedServer or "").split("?")[0].rsplit("@", 1)[-1],
+                        connected=bool(feeder.StateConnected),
+                    ))
+            return pb.GetFeedersResponse(
+                ret_code=SUCCESS,
+                ret_msg="OK",
+                time_now=get_current_timestamp(),
+                result=pb.GetFeedersResponse.Result(feeders=feeders),
+            )
         except Exception as e:
-            return pb.GetDataSourcesResponse(ret_code=-1, ret_msg=f"Get data sources failed: {e}",
-                                             time_now=get_current_timestamp())
+            return pb.GetFeedersResponse(
+                ret_code=ERROR_GENERIC,
+                ret_msg=f"Get feeders failed: {e}",
+                time_now=get_current_timestamp(),
+            )

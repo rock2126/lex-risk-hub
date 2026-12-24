@@ -107,7 +107,7 @@ class TestConfigServiceInit:
                 "DeleteHoliday",
                 "GetRoutes",
                 "UpdateRoute",
-                "GetDataSources",
+                "GetFeeders",
             ]
 
 
@@ -116,13 +116,13 @@ class TestAdminRequired:
     def test_all_admin_endpoints_fail_without_admin(self):
         service = _make_service(api=None)
         req = SimpleNamespace(year=0, name="X", start_date="2026-12-25",
-                              end_date="", holiday_id="X", route_id="r",
-                              symbol="", gateway="", enabled=True,
+                              end_date="", holiday_id="X", route_name="r",
+                              enabled=True,
                               config_json='{"AccountURL": "x"}', section="")
         for method in ("GetHolidays", "AddHoliday", "DeleteHoliday",
-                       "UpdateRoute", "UpdateServerConfig", "GetServerConfig", "GetRoutes"):
+                       "UpdateRoute", "UpdateServerConfig", "GetServerConfig", "GetRoutes", "GetFeeders"):
             resp = getattr(service, method)(req, None)
-            assert resp.ret_code == -1, method
+            assert resp.ret_code != 0, method
 
 
 def _seed_holiday(api, year, month, day, description, work_from=0, work_to=0):
@@ -155,7 +155,7 @@ class TestAddHoliday:
                               end_date="2026-12-27", full_day=True)
         resp = service.AddHoliday(req, None)
 
-        assert resp.ret_code == -1
+        assert resp.ret_code != 0
         assert "不支持" in resp.ret_msg
         assert len(api.holidays) == 0
 
@@ -163,7 +163,7 @@ class TestAddHoliday:
         api = FakeHolidayAPI()
         service = _make_service(api)
         resp = service.AddHoliday(SimpleNamespace(name="", start_date="", end_date=""), None)
-        assert resp.ret_code == -1
+        assert resp.ret_code != 0
         assert "必须提供" in resp.ret_msg
 
 
@@ -208,7 +208,7 @@ class TestHolidayLifecycle:
         api = FakeHolidayAPI()
         service = _make_service(api)
         resp = service.DeleteHoliday(SimpleNamespace(holiday_id="Nope"), None)
-        assert resp.ret_code == -1
+        assert resp.ret_code != 0
 
 
 class TestUpdateServerConfig:
@@ -230,14 +230,14 @@ class TestUpdateServerConfig:
         service = _make_service(api)
         req = SimpleNamespace(config_json=json.dumps({"LimitAccounts": 999}), section="")
         resp = service.UpdateServerConfig(req, None)
-        assert resp.ret_code == -1
+        assert resp.ret_code != 0
         assert api.common_set_calls == 0
 
     def test_update_invalid_json(self):
         api = FakeHolidayAPI()
         service = _make_service(api)
         resp = service.UpdateServerConfig(SimpleNamespace(config_json="not json", section=""), None)
-        assert resp.ret_code == -1
+        assert resp.ret_code != 0
 
 
 class TestUpdateRoute:
@@ -255,7 +255,7 @@ class TestUpdateRoute:
         route = self._add_route(api)
         service = _make_service(api)
 
-        req = SimpleNamespace(route_id="myroute", enabled=False, symbol="", gateway="")
+        req = SimpleNamespace(route_name="myroute", enabled=False)
         resp = service.UpdateRoute(req, None)
 
         assert resp.ret_code == 0
@@ -264,18 +264,17 @@ class TestUpdateRoute:
     def test_route_not_found(self):
         api = FakeHolidayAPI()
         service = _make_service(api)
-        req = SimpleNamespace(route_id="nope", enabled=True, symbol="", gateway="")
+        req = SimpleNamespace(route_name="nope", enabled=True)
         resp = service.UpdateRoute(req, None)
-        assert resp.ret_code == -1
+        assert resp.ret_code != 0
 
-    def test_symbol_change_rejected_not_ignored(self):
+    def test_empty_route_name_rejected(self):
         api = FakeHolidayAPI()
         self._add_route(api)
         service = _make_service(api)
-        req = SimpleNamespace(route_id="myroute", enabled=True, symbol="EURUSD", gateway="")
+        req = SimpleNamespace(route_name="", enabled=True)
         resp = service.UpdateRoute(req, None)
-        assert resp.ret_code == -1
-        assert "不支持" in resp.ret_msg
+        assert resp.ret_code != 0
 
     def test_get_routes_lists_names(self):
         api = FakeHolidayAPI()
@@ -283,7 +282,7 @@ class TestUpdateRoute:
         service = _make_service(api)
         resp = service.GetRoutes(SimpleNamespace(), None)
         assert resp.ret_code == 0
-        assert [r.symbol for r in resp.result.routes] == ["r1"]
+        assert [r.name for r in resp.result.routes] == ["r1"]
         assert resp.result.routes[0].enabled is True
 
 

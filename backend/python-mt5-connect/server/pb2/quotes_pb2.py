@@ -22,10 +22,10 @@ _runtime_version.ValidateProtobufRuntimeVersion(
 _sym_db = _symbol_database.Default()
 
 
-from . import common_pb2 as common__pb2
+from pb2 import common_pb2 as common__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0cquotes.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\"k\n\x0fGetTicksRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x16\n\x0e\x66rom_timestamp\x18\x02 \x01(\x03\x12\x14\n\x0cto_timestamp\x18\x03 \x01(\x03\x12\r\n\x05limit\x18\x04 \x01(\x05\x12\x0b\n\x03raw\x18\x05 \x01(\x08\"\x9f\x01\n\x10GetTicksResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12,\n\x06result\x18\x04 \x01(\x0b\x32\x1c.mt5.GetTicksResponse.Result\x1a(\n\x06Result\x12\x1e\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\x10.mt5.MTTickShort\"q\n\x10GetKlinesRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x10\n\x08interval\x18\x02 \x01(\t\x12\x16\n\x0e\x66rom_timestamp\x18\x03 \x01(\x03\x12\x14\n\x0cto_timestamp\x18\x04 \x01(\x03\x12\r\n\x05limit\x18\x05 \x01(\x05\"\x8e\x02\n\x11GetKlinesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12-\n\x06result\x18\x04 \x01(\x0b\x32\x1d.mt5.GetKlinesResponse.Result\x1a\x36\n\x06Result\x12,\n\x06klines\x18\x01 \x03(\x0b\x32\x1c.mt5.GetKlinesResponse.Kline\x1a]\n\x05Kline\x12\x0c\n\x04time\x18\x01 \x01(\x03\x12\x0c\n\x04open\x18\x02 \x01(\x01\x12\x0c\n\x04high\x18\x03 \x01(\x01\x12\x0b\n\x03low\x18\x04 \x01(\x01\x12\r\n\x05\x63lose\x18\x05 \x01(\x01\x12\x0e\n\x06volume\x18\x06 \x01(\x03\"i\n\x17GetHistoryKlinesRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x16\n\x0e\x66rom_timestamp\x18\x02 \x01(\x03\x12\x14\n\x0cto_timestamp\x18\x03 \x01(\x03\x12\x10\n\x08interval\x18\x04 \x01(\t\"\xc9\x02\n\x18GetHistoryKlinesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x34\n\x06result\x18\x04 \x01(\x0b\x32$.mt5.GetHistoryKlinesResponse.Result\x1a=\n\x06Result\x12\x33\n\x06klines\x18\x01 \x03(\x0b\x32#.mt5.GetHistoryKlinesResponse.Kline\x1a\x82\x01\n\x05Kline\x12\x0c\n\x04time\x18\x01 \x01(\x03\x12\x0c\n\x04open\x18\x02 \x01(\x01\x12\x0c\n\x04high\x18\x03 \x01(\x01\x12\x0b\n\x03low\x18\x04 \x01(\x01\x12\r\n\x05\x63lose\x18\x05 \x01(\x01\x12\x0e\n\x06volume\x18\x06 \x01(\x03\x12\x13\n\x0btick_volume\x18\x07 \x01(\x03\x12\x0e\n\x06spread\x18\x08 \x01(\x05\"\'\n\x15GetLatestQuoteRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"i\n\x16GetLatestQuoteResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1a\n\x06result\x18\x04 \x01(\x0b\x32\n.mt5.Quote\"$\n\x12GetTickStatRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"k\n\x13GetTickStatResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1f\n\x06result\x18\x04 \x01(\x0b\x32\x0f.mt5.MTTickStat\")\n\x16GetLatestQuotesRequest\x12\x0f\n\x07symbols\x18\x01 \x03(\t\"j\n\x17GetLatestQuotesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1a\n\x06quotes\x18\x04 \x03(\x0b\x32\n.mt5.Quote2\xb0\x03\n\rQuotesService\x12\x37\n\x08GetTicks\x12\x14.mt5.GetTicksRequest\x1a\x15.mt5.GetTicksResponse\x12:\n\tGetKlines\x12\x15.mt5.GetKlinesRequest\x1a\x16.mt5.GetKlinesResponse\x12O\n\x10GetHistoryKlines\x12\x1c.mt5.GetHistoryKlinesRequest\x1a\x1d.mt5.GetHistoryKlinesResponse\x12I\n\x0eGetLatestQuote\x12\x1a.mt5.GetLatestQuoteRequest\x1a\x1b.mt5.GetLatestQuoteResponse\x12L\n\x0fGetLatestQuotes\x12\x1b.mt5.GetLatestQuotesRequest\x1a\x1c.mt5.GetLatestQuotesResponse\x12@\n\x0bGetTickStat\x12\x17.mt5.GetTickStatRequest\x1a\x18.mt5.GetTickStatResponseB\x06Z\x04.;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0cquotes.proto\x12\x03mt5\x1a\x0c\x63ommon.proto\"a\n\x0fGetTicksRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x11\n\tfrom_time\x18\x02 \x01(\x03\x12\x0f\n\x07to_time\x18\x03 \x01(\x03\x12\r\n\x05limit\x18\x04 \x01(\x05\x12\x0b\n\x03raw\x18\x05 \x01(\x08\"\x9f\x01\n\x10GetTicksResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12,\n\x06result\x18\x04 \x01(\x0b\x32\x1c.mt5.GetTicksResponse.Result\x1a(\n\x06Result\x12\x1e\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\x10.mt5.MTTickShort\"k\n\x13GetChartBarsRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x11\n\ttimeframe\x18\x02 \x01(\t\x12\x11\n\tfrom_time\x18\x03 \x01(\x03\x12\x0f\n\x07to_time\x18\x04 \x01(\x03\x12\r\n\x05limit\x18\x05 \x01(\x05\"\x9b\x02\n\x14GetChartBarsResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x30\n\x06result\x18\x04 \x01(\x0b\x32 .mt5.GetChartBarsResponse.Result\x1a:\n\x06Result\x12\x30\n\x04\x62\x61rs\x18\x01 \x03(\x0b\x32\".mt5.GetChartBarsResponse.ChartBar\x1a`\n\x08\x43hartBar\x12\x0c\n\x04time\x18\x01 \x01(\x03\x12\x0c\n\x04open\x18\x02 \x01(\x01\x12\x0c\n\x04high\x18\x03 \x01(\x01\x12\x0b\n\x03low\x18\x04 \x01(\x01\x12\r\n\x05\x63lose\x18\x05 \x01(\x01\x12\x0e\n\x06volume\x18\x06 \x01(\x03\"^\n\x15GetHistoryBarsRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x11\n\ttimeframe\x18\x02 \x01(\t\x12\x11\n\tfrom_time\x18\x03 \x01(\x03\x12\x0f\n\x07to_time\x18\x04 \x01(\x03\"\xd5\x02\n\x16GetHistoryBarsResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x32\n\x06result\x18\x04 \x01(\x0b\x32\".mt5.GetHistoryBarsResponse.Result\x1a\x43\n\x06Result\x12\x39\n\x04\x62\x61rs\x18\x01 \x03(\x0b\x32+.mt5.GetHistoryBarsResponse.HistoryChartBar\x1a\x8c\x01\n\x0fHistoryChartBar\x12\x0c\n\x04time\x18\x01 \x01(\x03\x12\x0c\n\x04open\x18\x02 \x01(\x01\x12\x0c\n\x04high\x18\x03 \x01(\x01\x12\x0b\n\x03low\x18\x04 \x01(\x01\x12\r\n\x05\x63lose\x18\x05 \x01(\x01\x12\x0e\n\x06volume\x18\x06 \x01(\x03\x12\x13\n\x0btick_volume\x18\x07 \x01(\x03\x12\x0e\n\x06spread\x18\x08 \x01(\x05\"\'\n\x15GetLatestQuoteRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"i\n\x16GetLatestQuoteResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1a\n\x06result\x18\x04 \x01(\x0b\x32\n.mt5.Quote\")\n\x16GetLatestQuotesRequest\x12\x0f\n\x07symbols\x18\x01 \x03(\t\"\xa7\x01\n\x17GetLatestQuotesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x33\n\x06result\x18\x04 \x01(\x0b\x32#.mt5.GetLatestQuotesResponse.Result\x1a\"\n\x06Result\x12\x18\n\x04\x64\x61ta\x18\x01 \x03(\x0b\x32\n.mt5.Quote\"$\n\x12GetTickStatRequest\x12\x0e\n\x06symbol\x18\x01 \x01(\t\"k\n\x13GetTickStatResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1f\n\x06result\x18\x04 \x01(\x0b\x32\x0f.mt5.MTTickStat2\xb3\x03\n\rQuotesService\x12\x37\n\x08GetTicks\x12\x14.mt5.GetTicksRequest\x1a\x15.mt5.GetTicksResponse\x12\x43\n\x0cGetChartBars\x12\x18.mt5.GetChartBarsRequest\x1a\x19.mt5.GetChartBarsResponse\x12I\n\x0eGetHistoryBars\x12\x1a.mt5.GetHistoryBarsRequest\x1a\x1b.mt5.GetHistoryBarsResponse\x12I\n\x0eGetLatestQuote\x12\x1a.mt5.GetLatestQuoteRequest\x1a\x1b.mt5.GetLatestQuoteResponse\x12L\n\x0fGetLatestQuotes\x12\x1b.mt5.GetLatestQuotesRequest\x1a\x1c.mt5.GetLatestQuotesResponse\x12@\n\x0bGetTickStat\x12\x17.mt5.GetTickStatRequest\x1a\x18.mt5.GetTickStatResponseB\x06Z\x04.;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,39 +34,41 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z\004.;pb'
   _globals['_GETTICKSREQUEST']._serialized_start=35
-  _globals['_GETTICKSREQUEST']._serialized_end=142
-  _globals['_GETTICKSRESPONSE']._serialized_start=145
-  _globals['_GETTICKSRESPONSE']._serialized_end=304
-  _globals['_GETTICKSRESPONSE_RESULT']._serialized_start=264
-  _globals['_GETTICKSRESPONSE_RESULT']._serialized_end=304
-  _globals['_GETKLINESREQUEST']._serialized_start=306
-  _globals['_GETKLINESREQUEST']._serialized_end=419
-  _globals['_GETKLINESRESPONSE']._serialized_start=422
-  _globals['_GETKLINESRESPONSE']._serialized_end=692
-  _globals['_GETKLINESRESPONSE_RESULT']._serialized_start=543
-  _globals['_GETKLINESRESPONSE_RESULT']._serialized_end=597
-  _globals['_GETKLINESRESPONSE_KLINE']._serialized_start=599
-  _globals['_GETKLINESRESPONSE_KLINE']._serialized_end=692
-  _globals['_GETHISTORYKLINESREQUEST']._serialized_start=694
-  _globals['_GETHISTORYKLINESREQUEST']._serialized_end=799
-  _globals['_GETHISTORYKLINESRESPONSE']._serialized_start=802
-  _globals['_GETHISTORYKLINESRESPONSE']._serialized_end=1131
-  _globals['_GETHISTORYKLINESRESPONSE_RESULT']._serialized_start=937
-  _globals['_GETHISTORYKLINESRESPONSE_RESULT']._serialized_end=998
-  _globals['_GETHISTORYKLINESRESPONSE_KLINE']._serialized_start=1001
-  _globals['_GETHISTORYKLINESRESPONSE_KLINE']._serialized_end=1131
-  _globals['_GETLATESTQUOTEREQUEST']._serialized_start=1133
-  _globals['_GETLATESTQUOTEREQUEST']._serialized_end=1172
-  _globals['_GETLATESTQUOTERESPONSE']._serialized_start=1174
-  _globals['_GETLATESTQUOTERESPONSE']._serialized_end=1279
-  _globals['_GETTICKSTATREQUEST']._serialized_start=1281
-  _globals['_GETTICKSTATREQUEST']._serialized_end=1317
-  _globals['_GETTICKSTATRESPONSE']._serialized_start=1319
-  _globals['_GETTICKSTATRESPONSE']._serialized_end=1426
-  _globals['_GETLATESTQUOTESREQUEST']._serialized_start=1428
-  _globals['_GETLATESTQUOTESREQUEST']._serialized_end=1469
-  _globals['_GETLATESTQUOTESRESPONSE']._serialized_start=1471
-  _globals['_GETLATESTQUOTESRESPONSE']._serialized_end=1577
-  _globals['_QUOTESSERVICE']._serialized_start=1580
-  _globals['_QUOTESSERVICE']._serialized_end=2012
+  _globals['_GETTICKSREQUEST']._serialized_end=132
+  _globals['_GETTICKSRESPONSE']._serialized_start=135
+  _globals['_GETTICKSRESPONSE']._serialized_end=294
+  _globals['_GETTICKSRESPONSE_RESULT']._serialized_start=254
+  _globals['_GETTICKSRESPONSE_RESULT']._serialized_end=294
+  _globals['_GETCHARTBARSREQUEST']._serialized_start=296
+  _globals['_GETCHARTBARSREQUEST']._serialized_end=403
+  _globals['_GETCHARTBARSRESPONSE']._serialized_start=406
+  _globals['_GETCHARTBARSRESPONSE']._serialized_end=689
+  _globals['_GETCHARTBARSRESPONSE_RESULT']._serialized_start=533
+  _globals['_GETCHARTBARSRESPONSE_RESULT']._serialized_end=591
+  _globals['_GETCHARTBARSRESPONSE_CHARTBAR']._serialized_start=593
+  _globals['_GETCHARTBARSRESPONSE_CHARTBAR']._serialized_end=689
+  _globals['_GETHISTORYBARSREQUEST']._serialized_start=691
+  _globals['_GETHISTORYBARSREQUEST']._serialized_end=785
+  _globals['_GETHISTORYBARSRESPONSE']._serialized_start=788
+  _globals['_GETHISTORYBARSRESPONSE']._serialized_end=1129
+  _globals['_GETHISTORYBARSRESPONSE_RESULT']._serialized_start=919
+  _globals['_GETHISTORYBARSRESPONSE_RESULT']._serialized_end=986
+  _globals['_GETHISTORYBARSRESPONSE_HISTORYCHARTBAR']._serialized_start=989
+  _globals['_GETHISTORYBARSRESPONSE_HISTORYCHARTBAR']._serialized_end=1129
+  _globals['_GETLATESTQUOTEREQUEST']._serialized_start=1131
+  _globals['_GETLATESTQUOTEREQUEST']._serialized_end=1170
+  _globals['_GETLATESTQUOTERESPONSE']._serialized_start=1172
+  _globals['_GETLATESTQUOTERESPONSE']._serialized_end=1277
+  _globals['_GETLATESTQUOTESREQUEST']._serialized_start=1279
+  _globals['_GETLATESTQUOTESREQUEST']._serialized_end=1320
+  _globals['_GETLATESTQUOTESRESPONSE']._serialized_start=1323
+  _globals['_GETLATESTQUOTESRESPONSE']._serialized_end=1490
+  _globals['_GETLATESTQUOTESRESPONSE_RESULT']._serialized_start=1456
+  _globals['_GETLATESTQUOTESRESPONSE_RESULT']._serialized_end=1490
+  _globals['_GETTICKSTATREQUEST']._serialized_start=1492
+  _globals['_GETTICKSTATREQUEST']._serialized_end=1528
+  _globals['_GETTICKSTATRESPONSE']._serialized_start=1530
+  _globals['_GETTICKSTATRESPONSE']._serialized_end=1637
+  _globals['_QUOTESSERVICE']._serialized_start=1640
+  _globals['_QUOTESSERVICE']._serialized_end=2075
 # @@protoc_insertion_point(module_scope)

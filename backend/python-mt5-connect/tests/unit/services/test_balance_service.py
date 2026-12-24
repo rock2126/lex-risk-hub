@@ -30,7 +30,7 @@ def test_concurrent_replay_has_one_native_call(setup, method, amount, action):
     service, api, req = setup
     with ThreadPoolExecutor(4) as executor:
         responses = list(executor.map(lambda _: getattr(service, method)(req, None), range(8)))
-    assert all(r.ret_code == 0 and "41" in r.ret_msg for r in responses)
+    assert all(r.ret_code == 0 and r.result.deal_ticket == 41 and "41" in r.ret_msg for r in responses)
     api.DealerBalance.assert_called_once_with(7, amount, action, "invoice-1")
 
 

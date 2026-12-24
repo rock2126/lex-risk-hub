@@ -10,10 +10,7 @@ service ReportsService {
     rpc GetCurrencySummary (GetCurrencySummaryRequest) returns (GetCurrencySummaryResponse);
     rpc GetDailyReport (GetDailyReportRequest) returns (GetDailyReportResponse);
     rpc GenerateReport (GenerateReportRequest) returns (GenerateReportResponse);
-    rpc GetSpreadConfig (GetSpreadConfigRequest) returns (GetSpreadConfigResponse);
-    rpc UpdateSpread (UpdateSpreadRequest) returns (UpdateSpreadResponse);
     rpc GetJournalLogs (GetJournalLogsRequest) returns (GetJournalLogsResponse);
-    
     rpc GetMarketSummary (GetMarketSummaryRequest) returns (GetMarketSummaryResponse);
 }
 
@@ -34,12 +31,13 @@ message GetAccountSummaryResponse {
         double total_profit = 4;
         int64 active_positions = 5;
         double total_margin = 6;
-        double total_free_margin = 7;
+        double total_margin_free = 7;
     }
 }
 
 
 message GetCurrencySummaryRequest {
+    string group = 1;
 }
 
 message GetCurrencySummaryResponse {
@@ -76,17 +74,18 @@ message GetDailyReportResponse {
         int64 total_orders = 5;
         int64 total_deals = 6;
         int64 new_accounts = 7;
-        double total_volume = 8;
+        double total_volume_lots = 8;
     }
 }
 
 
 message GenerateReportRequest {
     string report_type = 1;
-    int64 from = 2;
-    int64 to = 3;
+    int64 from_time = 2;
+    int64 to_time = 3;
     string group = 4;
     string format = 5;
+    int64 login = 6;
 }
 
 message GenerateReportResponse {
@@ -101,41 +100,9 @@ message GenerateReportResponse {
 }
 
 
-message GetSpreadConfigRequest {
-    string symbol = 1;
-}
-
-message GetSpreadConfigResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        repeated SpreadConfig spreads = 1;
-    }
-    message SpreadConfig {
-        string symbol = 1;
-        int32 spread = 2;
-        int32 spread_balance = 3;
-    }
-}
-
-message UpdateSpreadRequest {
-    string symbol = 1;
-    int32 spread = 2;
-    int32 spread_balance = 3;
-}
-
-message UpdateSpreadResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-}
-
-
 message GetJournalLogsRequest {
-    int64 from = 1;
-    int64 to = 2;
+    int64 from_time = 1;
+    int64 to_time = 2;
     string level = 3;
     int32 limit = 4;
 }
@@ -157,90 +124,9 @@ message GetJournalLogsResponse {
 }
 
 
-message AccountSummary {
-    double total_balance = 1;
-    double total_equity = 2;
-    double total_margin = 3;
-    double total_free_margin = 4;
-    double total_profit = 5;
-    int64 account_count = 6;
-}
-
-message AccountSummaryResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    AccountSummary summary = 4;
-}
-
-message CurrencySummary {
-    string currency = 1;
-    double total_volume = 2;
-    double total_margin = 3;
-    double total_profit = 4;
-}
-
-message CurrencySummaryResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    repeated CurrencySummary summaries = 4;
-}
-
-message DailyReport {
-    int64 date = 1;
-    int64 new_accounts = 2;
-    int64 deals_count = 3;
-    double total_volume = 4;
-    double total_profit = 5;
-    double deposits = 6;
-    double withdrawals = 7;
-}
-
-message DailyReportResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    DailyReport report = 4;
-}
-
-message ReportResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    string report_data = 4;
-}
-
-message SpreadConfig {
-    string symbol = 1;
-    int32 spread = 2;
-    int32 spread_balance = 3;
-}
-
-message SpreadConfigResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    SpreadConfig spread = 4;
-}
-
-message JournalLog {
-    int64 time = 1;
-    string level = 2;
-    string source = 3;
-    string message = 4;
-}
-
-message JournalLogsResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    repeated JournalLog logs = 4;
-}
-
-
 message GetMarketSummaryRequest {
     string symbol = 1;
+    string group = 2;
 }
 
 message GetMarketSummaryResponse {

@@ -56,7 +56,7 @@ class TestNotificationServiceInit:
                     "SubscribeDealNotifications",
                     "SubscribePositionNotifications",
                     "SubscribeMarginCallNotifications",
-                    "SubscribeConfigNotifications",
+                    "SubscribeUserNotifications",
                     "StreamEvents",
                 ]
                 

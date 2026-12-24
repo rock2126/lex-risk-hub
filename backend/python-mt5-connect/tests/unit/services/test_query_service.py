@@ -9,17 +9,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../..', 'server')
 from unittest.mock import Mock, MagicMock, patch
 
 
-def test_cached_deal_projection_uses_one_volume_unit_conversion():
-    import pb2 as pb
+def test_get_open_orders_and_history_orders_are_native_mt5_methods():
     from services.query_service import QueryService
-    from mt5_utils import build_mt_deal
-    from types import SimpleNamespace
 
-    deal = build_mt_deal(SimpleNamespace(Volume=10000, VolumeExt=100000000))
-    order = QueryService._deal_to_order_from_pb(Mock(), deal)
-    assert order.volume_initial_lots == 1.0
-    fallback = QueryService._deal_to_order_from_pb(Mock(), pb.MTDeal(volume=0.57))
-    assert fallback.volume_initial_lots == 0.57
+    assert "GetOpenOrders" in QueryService.METHODS
+    assert "GetHistoryOrders" in QueryService.METHODS
+    assert "GetAllOrders" not in QueryService.METHODS
+    assert not hasattr(QueryService, "_position_to_order")
+    assert not hasattr(QueryService, "_deal_to_order")
 
 
 class TestQueryServiceInit:
@@ -151,7 +148,7 @@ class TestGetUser:
                 assert response.ret_code == ERROR_GENERIC
 
 
-class TestGetUsersFromGroup:
+class TestGetUsersByGroup:
 
     def setup_method(self):
         self.mock_pool = Mock()
@@ -183,7 +180,7 @@ class TestGetUsersFromGroup:
 
                 request = Mock()
                 request.group = "demo\\TEST"
-                response = service.GetUsersFromGroup(request, Mock())
+                response = service.GetUsersByGroup(request, Mock())
 
                 assert response is cached_response
                 mock_cache.get.assert_called_once_with("users_group:demo\\TEST")
@@ -209,7 +206,7 @@ class TestGetUsersFromGroup:
                            side_effect=lambda u: common_pb2.MTUser(login=1)):
                     request = Mock()
                     request.group = "demo\\TEST"
-                    response = service.GetUsersFromGroup(request, Mock())
+                    response = service.GetUsersByGroup(request, Mock())
 
                 assert response.ret_code == SUCCESS
                 mock_api.UserRequestByGroup.assert_called_once_with("demo\\TEST")
@@ -230,7 +227,7 @@ class TestGetUsersFromGroup:
                 service = self._make_service(mock_api, mock_cache)
                 request = Mock()
                 request.group = ""
-                response = service.GetUsersFromGroup(request, Mock())
+                response = service.GetUsersByGroup(request, Mock())
 
                 mock_api.UserRequestByGroup.assert_called_once_with("*")
                 assert len(response.result.data) == 0
@@ -377,7 +374,7 @@ class TestGetAccount:
 
                 request = Mock()
                 request.login = 1001
-                request.force_request = False
+                request.force_refresh = False
 
                 response = service.GetAccount(request, Mock())
 
@@ -410,7 +407,7 @@ class TestGetAccount:
 
                 request = Mock()
                 request.login = 1001
-                request.force_request = False
+                request.force_refresh = False
 
                 service.GetAccount(request, Mock())
 
@@ -465,11 +462,8 @@ class TestGetDeals:
                 
                 request = Mock()
                 request.login = 0
-                request.time_from = 1000
-                request.time_to = 2000
-                request.to = 2000
-                type(request).getattribute = Mock(return_value=1000)
-                setattr(request, 'from', 1000)
+                request.from_time = 1000
+                request.to_time = 2000
                 
                 response = service.GetDeals(request, Mock())
                 
@@ -494,7 +488,7 @@ class TestGetSymbol:
                 service.simulate_timeout = False
                 
                 request = Mock()
-                request.name = ""
+                request.symbol = ""
                 
                 response = service.GetSymbol(request, Mock())
                 
@@ -517,7 +511,9 @@ class TestGetSymbol:
                     mock_pool.get_connection.return_value.__exit__ = Mock(return_value=False)
                     
                     mock_symbol = Mock()
-                    mock_api.SymbolRequest.return_value = mock_symbol
+                    mock_api.symbol_request_full.return_value = SimpleNamespace(
+                        symbol=mock_symbol, sessions_trade=None, sessions_quote=None
+                    )
                     mock_build.return_value = pb.MTConSymbol(symbol="EURUSD")
                     
                     service = QueryService(mock_pool)
@@ -525,7 +521,7 @@ class TestGetSymbol:
                     service._thread_local.current_conn = mock_conn
                     
                     request = Mock()
-                    request.name = "EURUSD"
+                    request.symbol = "EURUSD"
                     
                     response = service.GetSymbol(request, Mock())
                     

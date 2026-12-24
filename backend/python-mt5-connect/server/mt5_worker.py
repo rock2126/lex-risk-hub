@@ -40,8 +40,85 @@ def register_compound_op(name: str):
 
 @register_compound_op("dealer_batch")
 def _dealer_batch(api, commands):
-    from dealer_batch import execute_batch
-    return execute_batch(api, commands)
+    from dealer_batch import execute_dealer_batch
+    return execute_dealer_batch(api, commands)
+
+
+@register_compound_op("request_close_deals")
+def _request_close_deals(api, deal_tickets):
+    if not deal_tickets:
+        return []
+    rows = api.DealRequestByTickets(list(deal_tickets))
+    if not isinstance(rows, (list, tuple)):
+        from mt5_constants import MT_RET_ERR_NOTFOUND
+        from mt5_utils import get_mt5_error_code
+
+        if get_mt5_error_code(mt5manager.LastError()) == MT_RET_ERR_NOTFOUND:
+            return []
+        raise RuntimeError(f"DealRequestByTickets failed: {mt5manager.LastError()}")
+    return [
+        (
+            int(d.Deal),
+            int(d.Login),
+            int(d.Order),
+            int(d.Entry),
+            int(d.VolumeExt),
+            float(d.Profit),
+            int(d.Time),
+        )
+        for d in rows
+    ]
+
+
+@register_compound_op("order_cancel_batch")
+def _order_cancel_batch(api, order_tickets):
+    if not order_tickets:
+        return []
+    res = api.OrderCancelBatch(list(order_tickets))
+    if not isinstance(res, (list, tuple)):
+        raise RuntimeError(f"OrderCancelBatch failed: {mt5manager.LastError()}")
+    return [int(code) for code in res]
+
+
+@register_compound_op("build_dealer_request")
+def _build_dealer_request(api, cmd):
+    from dealer_stream import _resolve_dealer_request_fields
+
+    try:
+        fields = _resolve_dealer_request_fields(api, cmd)
+        return list(fields.items())
+    except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+        return [("__invalid__", str(exc))]
+
+
+@register_compound_op("build_dealer_requests_batch")
+def _build_dealer_requests_batch(api, cmds):
+    from dealer_batch import _index_by_ticket, build_dealer_request_fields
+
+    if not cmds:
+        return []
+    order_tickets = {
+        c["order_ticket"]
+        for c in cmds
+        if c["op"] in ("ModifyOrder", "CancelOrder")
+    }
+    position_tickets = {
+        c["position_ticket"]
+        for c in cmds
+        if c["op"] in ("ModifyPosition", "ClosePosition")
+    }
+
+    orders = _index_by_ticket(api, "OrderRequestByTickets", order_tickets, "Order")
+    positions = _index_by_ticket(api, "PositionRequestByTickets", position_tickets, "Position")
+
+    out = []
+    for cmd in cmds:
+        try:
+            fields = build_dealer_request_fields(cmd, positions, orders)
+            out.append(("ok", list(fields.items())))
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            out.append(("invalid", str(exc)))
+    return out
 
 
 @register_compound_op("dealer_send")
@@ -91,17 +168,6 @@ def _op_user_update(api, login: int, changes: dict):
     if not ok:
         return {"ok": False}
     return {"ok": True, "user": user}
-
-
-@register_compound_op("order_update")
-def _op_order_update(api, order_id: int, changes: dict):
-    order = api.OrderRequest(order_id)
-    if not order:
-        return None
-    for k, v in changes.items():
-        setattr(order, k, v)
-    ok = api.OrderUpdate(order)
-    return {"ok": bool(ok)}
 
 
 @register_compound_op("group_request_array")
@@ -219,6 +285,13 @@ def _serialize_result(value: Any) -> Any:
             message=value.message,
         )
     if isinstance(value, (list, tuple)):
+        if not value:
+            return []
+        first = value[0]
+        if isinstance(first, (bool, int, float, str, bytes)):
+            return list(value)
+        if isinstance(first, tuple) and all(isinstance(x, (bool, int, float, str, bytes)) for x in first):
+            return list(value)
         return [_serialize_result(v) for v in value]
     if isinstance(value, dict):
         return SimpleNamespace(**{k: _serialize_result(v) for k, v in value.items()})

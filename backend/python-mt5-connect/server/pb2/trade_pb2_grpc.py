@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import trade_pb2 as trade__pb2
+from pb2 import trade_pb2 as trade__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class TradeServiceStub(object):
-    """==================== Trade Service ====================
-    Core trading operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -42,68 +39,45 @@ class TradeServiceStub(object):
                 request_serializer=trade__pb2.SendOrderRequest.SerializeToString,
                 response_deserializer=trade__pb2.SendOrderResponse.FromString,
                 _registered_method=True)
-        self.UpdateOrder = channel.unary_unary(
-                '/mt5.TradeService/UpdateOrder',
-                request_serializer=trade__pb2.UpdateOrderRequest.SerializeToString,
-                response_deserializer=trade__pb2.UpdateOrderResponse.FromString,
+        self.ModifyOrder = channel.unary_unary(
+                '/mt5.TradeService/ModifyOrder',
+                request_serializer=trade__pb2.ModifyOrderRequest.SerializeToString,
+                response_deserializer=trade__pb2.ModifyOrderResponse.FromString,
                 _registered_method=True)
-        self.DeleteOrder = channel.unary_unary(
-                '/mt5.TradeService/DeleteOrder',
-                request_serializer=trade__pb2.DeleteOrderRequest.SerializeToString,
-                response_deserializer=trade__pb2.DeleteOrderResponse.FromString,
+        self.ModifyPosition = channel.unary_unary(
+                '/mt5.TradeService/ModifyPosition',
+                request_serializer=trade__pb2.ModifyPositionRequest.SerializeToString,
+                response_deserializer=trade__pb2.ModifyPositionResponse.FromString,
+                _registered_method=True)
+        self.CancelOrder = channel.unary_unary(
+                '/mt5.TradeService/CancelOrder',
+                request_serializer=trade__pb2.CancelOrderRequest.SerializeToString,
+                response_deserializer=trade__pb2.CancelOrderResponse.FromString,
                 _registered_method=True)
         self.ClosePosition = channel.unary_unary(
                 '/mt5.TradeService/ClosePosition',
                 request_serializer=trade__pb2.ClosePositionRequest.SerializeToString,
                 response_deserializer=trade__pb2.ClosePositionResponse.FromString,
                 _registered_method=True)
-        self.Deposit = channel.unary_unary(
-                '/mt5.TradeService/Deposit',
-                request_serializer=trade__pb2.DepositRequest.SerializeToString,
-                response_deserializer=trade__pb2.DepositResponse.FromString,
+        self.DealerGetRequest = channel.unary_unary(
+                '/mt5.TradeService/DealerGetRequest',
+                request_serializer=trade__pb2.DealerGetRequestRequest.SerializeToString,
+                response_deserializer=trade__pb2.DealerGetRequestResponse.FromString,
                 _registered_method=True)
-        self.Withdraw = channel.unary_unary(
-                '/mt5.TradeService/Withdraw',
-                request_serializer=trade__pb2.WithdrawRequest.SerializeToString,
-                response_deserializer=trade__pb2.WithdrawResponse.FromString,
+        self.DealerLockRequest = channel.unary_unary(
+                '/mt5.TradeService/DealerLockRequest',
+                request_serializer=trade__pb2.DealerLockRequestRequest.SerializeToString,
+                response_deserializer=trade__pb2.DealerLockRequestResponse.FromString,
                 _registered_method=True)
-        self.CreditDeposit = channel.unary_unary(
-                '/mt5.TradeService/CreditDeposit',
-                request_serializer=trade__pb2.CreditDepositRequest.SerializeToString,
-                response_deserializer=trade__pb2.CreditDepositResponse.FromString,
-                _registered_method=True)
-        self.CreditWithdraw = channel.unary_unary(
-                '/mt5.TradeService/CreditWithdraw',
-                request_serializer=trade__pb2.CreditWithdrawRequest.SerializeToString,
-                response_deserializer=trade__pb2.CreditWithdrawResponse.FromString,
-                _registered_method=True)
-        self.RequestFirst = channel.unary_unary(
-                '/mt5.TradeService/RequestFirst',
-                request_serializer=trade__pb2.RequestFirstRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestFirstResponse.FromString,
-                _registered_method=True)
-        self.RequestLock = channel.unary_unary(
-                '/mt5.TradeService/RequestLock',
-                request_serializer=trade__pb2.RequestLockRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestLockResponse.FromString,
-                _registered_method=True)
-        self.RequestConfirm = channel.unary_unary(
-                '/mt5.TradeService/RequestConfirm',
-                request_serializer=trade__pb2.RequestConfirmRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestConfirmResponse.FromString,
-                _registered_method=True)
-        self.RequestSend = channel.unary_unary(
-                '/mt5.TradeService/RequestSend',
-                request_serializer=trade__pb2.RequestSendRequest.SerializeToString,
-                response_deserializer=trade__pb2.RequestSendResponse.FromString,
+        self.DealerAnswerRequest = channel.unary_unary(
+                '/mt5.TradeService/DealerAnswerRequest',
+                request_serializer=trade__pb2.DealerAnswerRequestRequest.SerializeToString,
+                response_deserializer=trade__pb2.DealerAnswerRequestResponse.FromString,
                 _registered_method=True)
 
 
 class TradeServiceServicer(object):
-    """==================== Trade Service ====================
-    Core trading operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def SendOrder(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -111,13 +85,19 @@ class TradeServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def UpdateOrder(self, request, context):
+    def ModifyOrder(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def DeleteOrder(self, request, context):
+    def ModifyPosition(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CancelOrder(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -129,51 +109,19 @@ class TradeServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def Deposit(self, request, context):
-        """Balance operations
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def Withdraw(self, request, context):
+    def DealerGetRequest(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def CreditDeposit(self, request, context):
+    def DealerLockRequest(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def CreditWithdraw(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestFirst(self, request, context):
-        """Request queue operations
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestLock(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestConfirm(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def RequestSend(self, request, context):
+    def DealerAnswerRequest(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -187,60 +135,40 @@ def add_TradeServiceServicer_to_server(servicer, server):
                     request_deserializer=trade__pb2.SendOrderRequest.FromString,
                     response_serializer=trade__pb2.SendOrderResponse.SerializeToString,
             ),
-            'UpdateOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.UpdateOrder,
-                    request_deserializer=trade__pb2.UpdateOrderRequest.FromString,
-                    response_serializer=trade__pb2.UpdateOrderResponse.SerializeToString,
+            'ModifyOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.ModifyOrder,
+                    request_deserializer=trade__pb2.ModifyOrderRequest.FromString,
+                    response_serializer=trade__pb2.ModifyOrderResponse.SerializeToString,
             ),
-            'DeleteOrder': grpc.unary_unary_rpc_method_handler(
-                    servicer.DeleteOrder,
-                    request_deserializer=trade__pb2.DeleteOrderRequest.FromString,
-                    response_serializer=trade__pb2.DeleteOrderResponse.SerializeToString,
+            'ModifyPosition': grpc.unary_unary_rpc_method_handler(
+                    servicer.ModifyPosition,
+                    request_deserializer=trade__pb2.ModifyPositionRequest.FromString,
+                    response_serializer=trade__pb2.ModifyPositionResponse.SerializeToString,
+            ),
+            'CancelOrder': grpc.unary_unary_rpc_method_handler(
+                    servicer.CancelOrder,
+                    request_deserializer=trade__pb2.CancelOrderRequest.FromString,
+                    response_serializer=trade__pb2.CancelOrderResponse.SerializeToString,
             ),
             'ClosePosition': grpc.unary_unary_rpc_method_handler(
                     servicer.ClosePosition,
                     request_deserializer=trade__pb2.ClosePositionRequest.FromString,
                     response_serializer=trade__pb2.ClosePositionResponse.SerializeToString,
             ),
-            'Deposit': grpc.unary_unary_rpc_method_handler(
-                    servicer.Deposit,
-                    request_deserializer=trade__pb2.DepositRequest.FromString,
-                    response_serializer=trade__pb2.DepositResponse.SerializeToString,
+            'DealerGetRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.DealerGetRequest,
+                    request_deserializer=trade__pb2.DealerGetRequestRequest.FromString,
+                    response_serializer=trade__pb2.DealerGetRequestResponse.SerializeToString,
             ),
-            'Withdraw': grpc.unary_unary_rpc_method_handler(
-                    servicer.Withdraw,
-                    request_deserializer=trade__pb2.WithdrawRequest.FromString,
-                    response_serializer=trade__pb2.WithdrawResponse.SerializeToString,
+            'DealerLockRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.DealerLockRequest,
+                    request_deserializer=trade__pb2.DealerLockRequestRequest.FromString,
+                    response_serializer=trade__pb2.DealerLockRequestResponse.SerializeToString,
             ),
-            'CreditDeposit': grpc.unary_unary_rpc_method_handler(
-                    servicer.CreditDeposit,
-                    request_deserializer=trade__pb2.CreditDepositRequest.FromString,
-                    response_serializer=trade__pb2.CreditDepositResponse.SerializeToString,
-            ),
-            'CreditWithdraw': grpc.unary_unary_rpc_method_handler(
-                    servicer.CreditWithdraw,
-                    request_deserializer=trade__pb2.CreditWithdrawRequest.FromString,
-                    response_serializer=trade__pb2.CreditWithdrawResponse.SerializeToString,
-            ),
-            'RequestFirst': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestFirst,
-                    request_deserializer=trade__pb2.RequestFirstRequest.FromString,
-                    response_serializer=trade__pb2.RequestFirstResponse.SerializeToString,
-            ),
-            'RequestLock': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestLock,
-                    request_deserializer=trade__pb2.RequestLockRequest.FromString,
-                    response_serializer=trade__pb2.RequestLockResponse.SerializeToString,
-            ),
-            'RequestConfirm': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestConfirm,
-                    request_deserializer=trade__pb2.RequestConfirmRequest.FromString,
-                    response_serializer=trade__pb2.RequestConfirmResponse.SerializeToString,
-            ),
-            'RequestSend': grpc.unary_unary_rpc_method_handler(
-                    servicer.RequestSend,
-                    request_deserializer=trade__pb2.RequestSendRequest.FromString,
-                    response_serializer=trade__pb2.RequestSendResponse.SerializeToString,
+            'DealerAnswerRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.DealerAnswerRequest,
+                    request_deserializer=trade__pb2.DealerAnswerRequestRequest.FromString,
+                    response_serializer=trade__pb2.DealerAnswerRequestResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -251,10 +179,7 @@ def add_TradeServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class TradeService(object):
-    """==================== Trade Service ====================
-    Core trading operations
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def SendOrder(request,
@@ -284,7 +209,7 @@ class TradeService(object):
             _registered_method=True)
 
     @staticmethod
-    def UpdateOrder(request,
+    def ModifyOrder(request,
             target,
             options=(),
             channel_credentials=None,
@@ -297,9 +222,9 @@ class TradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.TradeService/UpdateOrder',
-            trade__pb2.UpdateOrderRequest.SerializeToString,
-            trade__pb2.UpdateOrderResponse.FromString,
+            '/mt5.TradeService/ModifyOrder',
+            trade__pb2.ModifyOrderRequest.SerializeToString,
+            trade__pb2.ModifyOrderResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -311,7 +236,7 @@ class TradeService(object):
             _registered_method=True)
 
     @staticmethod
-    def DeleteOrder(request,
+    def ModifyPosition(request,
             target,
             options=(),
             channel_credentials=None,
@@ -324,9 +249,36 @@ class TradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.TradeService/DeleteOrder',
-            trade__pb2.DeleteOrderRequest.SerializeToString,
-            trade__pb2.DeleteOrderResponse.FromString,
+            '/mt5.TradeService/ModifyPosition',
+            trade__pb2.ModifyPositionRequest.SerializeToString,
+            trade__pb2.ModifyPositionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CancelOrder(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/mt5.TradeService/CancelOrder',
+            trade__pb2.CancelOrderRequest.SerializeToString,
+            trade__pb2.CancelOrderResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -365,7 +317,7 @@ class TradeService(object):
             _registered_method=True)
 
     @staticmethod
-    def Deposit(request,
+    def DealerGetRequest(request,
             target,
             options=(),
             channel_credentials=None,
@@ -378,9 +330,9 @@ class TradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.TradeService/Deposit',
-            trade__pb2.DepositRequest.SerializeToString,
-            trade__pb2.DepositResponse.FromString,
+            '/mt5.TradeService/DealerGetRequest',
+            trade__pb2.DealerGetRequestRequest.SerializeToString,
+            trade__pb2.DealerGetRequestResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -392,7 +344,7 @@ class TradeService(object):
             _registered_method=True)
 
     @staticmethod
-    def Withdraw(request,
+    def DealerLockRequest(request,
             target,
             options=(),
             channel_credentials=None,
@@ -405,9 +357,9 @@ class TradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.TradeService/Withdraw',
-            trade__pb2.WithdrawRequest.SerializeToString,
-            trade__pb2.WithdrawResponse.FromString,
+            '/mt5.TradeService/DealerLockRequest',
+            trade__pb2.DealerLockRequestRequest.SerializeToString,
+            trade__pb2.DealerLockRequestResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -419,7 +371,7 @@ class TradeService(object):
             _registered_method=True)
 
     @staticmethod
-    def CreditDeposit(request,
+    def DealerAnswerRequest(request,
             target,
             options=(),
             channel_credentials=None,
@@ -432,144 +384,9 @@ class TradeService(object):
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/mt5.TradeService/CreditDeposit',
-            trade__pb2.CreditDepositRequest.SerializeToString,
-            trade__pb2.CreditDepositResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def CreditWithdraw(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.TradeService/CreditWithdraw',
-            trade__pb2.CreditWithdrawRequest.SerializeToString,
-            trade__pb2.CreditWithdrawResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestFirst(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.TradeService/RequestFirst',
-            trade__pb2.RequestFirstRequest.SerializeToString,
-            trade__pb2.RequestFirstResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestLock(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.TradeService/RequestLock',
-            trade__pb2.RequestLockRequest.SerializeToString,
-            trade__pb2.RequestLockResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestConfirm(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.TradeService/RequestConfirm',
-            trade__pb2.RequestConfirmRequest.SerializeToString,
-            trade__pb2.RequestConfirmResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def RequestSend(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/mt5.TradeService/RequestSend',
-            trade__pb2.RequestSendRequest.SerializeToString,
-            trade__pb2.RequestSendResponse.FromString,
+            '/mt5.TradeService/DealerAnswerRequest',
+            trade__pb2.DealerAnswerRequestRequest.SerializeToString,
+            trade__pb2.DealerAnswerRequestResponse.FromString,
             options,
             channel_credentials,
             insecure,

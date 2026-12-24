@@ -133,14 +133,16 @@ class GetRoutesResponse(_message.Message):
         routes: _containers.RepeatedCompositeFieldContainer[GetRoutesResponse.Route]
         def __init__(self, routes: _Optional[_Iterable[_Union[GetRoutesResponse.Route, _Mapping]]] = ...) -> None: ...
     class Route(_message.Message):
-        __slots__ = ("symbol", "gateway", "enabled")
-        SYMBOL_FIELD_NUMBER: _ClassVar[int]
-        GATEWAY_FIELD_NUMBER: _ClassVar[int]
+        __slots__ = ("name", "action", "type", "enabled")
+        NAME_FIELD_NUMBER: _ClassVar[int]
+        ACTION_FIELD_NUMBER: _ClassVar[int]
+        TYPE_FIELD_NUMBER: _ClassVar[int]
         ENABLED_FIELD_NUMBER: _ClassVar[int]
-        symbol: str
-        gateway: str
+        name: str
+        action: str
+        type: str
         enabled: bool
-        def __init__(self, symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: bool = ...) -> None: ...
+        def __init__(self, name: _Optional[str] = ..., action: _Optional[str] = ..., type: _Optional[str] = ..., enabled: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -152,16 +154,12 @@ class GetRoutesResponse(_message.Message):
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetRoutesResponse.Result, _Mapping]] = ...) -> None: ...
 
 class UpdateRouteRequest(_message.Message):
-    __slots__ = ("route_id", "symbol", "gateway", "enabled")
-    ROUTE_ID_FIELD_NUMBER: _ClassVar[int]
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    GATEWAY_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("route_name", "enabled")
+    ROUTE_NAME_FIELD_NUMBER: _ClassVar[int]
     ENABLED_FIELD_NUMBER: _ClassVar[int]
-    route_id: str
-    symbol: str
-    gateway: str
+    route_name: str
     enabled: bool
-    def __init__(self, route_id: _Optional[str] = ..., symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: bool = ...) -> None: ...
+    def __init__(self, route_name: _Optional[str] = ..., enabled: bool = ...) -> None: ...
 
 class UpdateRouteResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now")
@@ -173,28 +171,28 @@ class UpdateRouteResponse(_message.Message):
     time_now: int
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ...) -> None: ...
 
-class GetDataSourcesRequest(_message.Message):
+class GetFeedersRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
-class GetDataSourcesResponse(_message.Message):
+class GetFeedersResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
     class Result(_message.Message):
-        __slots__ = ("sources",)
-        SOURCES_FIELD_NUMBER: _ClassVar[int]
-        sources: _containers.RepeatedCompositeFieldContainer[GetDataSourcesResponse.DataSource]
-        def __init__(self, sources: _Optional[_Iterable[_Union[GetDataSourcesResponse.DataSource, _Mapping]]] = ...) -> None: ...
-    class DataSource(_message.Message):
-        __slots__ = ("name", "type", "address", "connected")
+        __slots__ = ("feeders",)
+        FEEDERS_FIELD_NUMBER: _ClassVar[int]
+        feeders: _containers.RepeatedCompositeFieldContainer[GetFeedersResponse.Feeder]
+        def __init__(self, feeders: _Optional[_Iterable[_Union[GetFeedersResponse.Feeder, _Mapping]]] = ...) -> None: ...
+    class Feeder(_message.Message):
+        __slots__ = ("name", "module", "server", "connected")
         NAME_FIELD_NUMBER: _ClassVar[int]
-        TYPE_FIELD_NUMBER: _ClassVar[int]
-        ADDRESS_FIELD_NUMBER: _ClassVar[int]
+        MODULE_FIELD_NUMBER: _ClassVar[int]
+        SERVER_FIELD_NUMBER: _ClassVar[int]
         CONNECTED_FIELD_NUMBER: _ClassVar[int]
         name: str
-        type: str
-        address: str
+        module: str
+        server: str
         connected: bool
-        def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., address: _Optional[str] = ..., connected: bool = ...) -> None: ...
+        def __init__(self, name: _Optional[str] = ..., module: _Optional[str] = ..., server: _Optional[str] = ..., connected: bool = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -202,103 +200,5 @@ class GetDataSourcesResponse(_message.Message):
     ret_code: int
     ret_msg: str
     time_now: int
-    result: GetDataSourcesResponse.Result
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetDataSourcesResponse.Result, _Mapping]] = ...) -> None: ...
-
-class ServerConfig(_message.Message):
-    __slots__ = ("max_connections", "timeout_seconds", "enable_pumping", "enable_logging")
-    MAX_CONNECTIONS_FIELD_NUMBER: _ClassVar[int]
-    TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
-    ENABLE_PUMPING_FIELD_NUMBER: _ClassVar[int]
-    ENABLE_LOGGING_FIELD_NUMBER: _ClassVar[int]
-    max_connections: int
-    timeout_seconds: int
-    enable_pumping: bool
-    enable_logging: bool
-    def __init__(self, max_connections: _Optional[int] = ..., timeout_seconds: _Optional[int] = ..., enable_pumping: bool = ..., enable_logging: bool = ...) -> None: ...
-
-class ServerConfigResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "config")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    CONFIG_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    config: ServerConfig
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., config: _Optional[_Union[ServerConfig, _Mapping]] = ...) -> None: ...
-
-class Holiday(_message.Message):
-    __slots__ = ("holiday_id", "name", "start_date", "end_date", "enabled")
-    HOLIDAY_ID_FIELD_NUMBER: _ClassVar[int]
-    NAME_FIELD_NUMBER: _ClassVar[int]
-    START_DATE_FIELD_NUMBER: _ClassVar[int]
-    END_DATE_FIELD_NUMBER: _ClassVar[int]
-    ENABLED_FIELD_NUMBER: _ClassVar[int]
-    holiday_id: str
-    name: str
-    start_date: str
-    end_date: str
-    enabled: bool
-    def __init__(self, holiday_id: _Optional[str] = ..., name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., enabled: bool = ...) -> None: ...
-
-class HolidaysResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "holidays")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    HOLIDAYS_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    holidays: _containers.RepeatedCompositeFieldContainer[Holiday]
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., holidays: _Optional[_Iterable[_Union[Holiday, _Mapping]]] = ...) -> None: ...
-
-class Route(_message.Message):
-    __slots__ = ("route_id", "symbol", "gateway", "enabled")
-    ROUTE_ID_FIELD_NUMBER: _ClassVar[int]
-    SYMBOL_FIELD_NUMBER: _ClassVar[int]
-    GATEWAY_FIELD_NUMBER: _ClassVar[int]
-    ENABLED_FIELD_NUMBER: _ClassVar[int]
-    route_id: str
-    symbol: str
-    gateway: str
-    enabled: bool
-    def __init__(self, route_id: _Optional[str] = ..., symbol: _Optional[str] = ..., gateway: _Optional[str] = ..., enabled: bool = ...) -> None: ...
-
-class RoutesResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "routes")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    ROUTES_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    routes: _containers.RepeatedCompositeFieldContainer[Route]
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., routes: _Optional[_Iterable[_Union[Route, _Mapping]]] = ...) -> None: ...
-
-class DataSource(_message.Message):
-    __slots__ = ("name", "type", "address", "connected")
-    NAME_FIELD_NUMBER: _ClassVar[int]
-    TYPE_FIELD_NUMBER: _ClassVar[int]
-    ADDRESS_FIELD_NUMBER: _ClassVar[int]
-    CONNECTED_FIELD_NUMBER: _ClassVar[int]
-    name: str
-    type: str
-    address: str
-    connected: bool
-    def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., address: _Optional[str] = ..., connected: bool = ...) -> None: ...
-
-class DataSourcesResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now", "data_sources")
-    RET_CODE_FIELD_NUMBER: _ClassVar[int]
-    RET_MSG_FIELD_NUMBER: _ClassVar[int]
-    TIME_NOW_FIELD_NUMBER: _ClassVar[int]
-    DATA_SOURCES_FIELD_NUMBER: _ClassVar[int]
-    ret_code: int
-    ret_msg: str
-    time_now: int
-    data_sources: _containers.RepeatedCompositeFieldContainer[DataSource]
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., data_sources: _Optional[_Iterable[_Union[DataSource, _Mapping]]] = ...) -> None: ...
+    result: GetFeedersResponse.Result
+    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetFeedersResponse.Result, _Mapping]] = ...) -> None: ...

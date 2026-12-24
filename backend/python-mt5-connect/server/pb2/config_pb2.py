@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0c\x63onfig.proto\x12\x03mt5\")\n\x16GetServerConfigRequest\x12\x0f\n\x07section\x18\x01 \x01(\t\"\xa2\x01\n\x17GetServerConfigResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x33\n\x06result\x18\x04 \x01(\x0b\x32#.mt5.GetServerConfigResponse.Result\x1a\x1d\n\x06Result\x12\x13\n\x0b\x63onfig_json\x18\x01 \x01(\t\"A\n\x19UpdateServerConfigRequest\x12\x0f\n\x07section\x18\x01 \x01(\t\x12\x13\n\x0b\x63onfig_json\x18\x02 \x01(\t\"Q\n\x1aUpdateServerConfigResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\"\n\x12GetHolidaysRequest\x12\x0c\n\x04year\x18\x01 \x01(\x05\"\x98\x02\n\x13GetHolidaysResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12/\n\x06result\x18\x04 \x01(\x0b\x32\x1f.mt5.GetHolidaysResponse.Result\x1a<\n\x06Result\x12\x32\n\x08holidays\x18\x01 \x03(\x0b\x32 .mt5.GetHolidaysResponse.Holiday\x1a]\n\x07Holiday\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04\x64\x61te\x18\x02 \x01(\x03\x12\x10\n\x08\x66ull_day\x18\x03 \x01(\x08\x12\x12\n\nstart_time\x18\x04 \x01(\x03\x12\x10\n\x08\x65nd_time\x18\x05 \x01(\x03\"Y\n\x11\x41\x64\x64HolidayRequest\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\nstart_date\x18\x02 \x01(\t\x12\x10\n\x08\x65nd_date\x18\x03 \x01(\t\x12\x10\n\x08\x66ull_day\x18\x04 \x01(\x08\"I\n\x12\x41\x64\x64HolidayResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"*\n\x14\x44\x65leteHolidayRequest\x12\x12\n\nholiday_id\x18\x01 \x01(\t\"L\n\x15\x44\x65leteHolidayResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\x12\n\x10GetRoutesRequest\"\xea\x01\n\x11GetRoutesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12-\n\x06result\x18\x04 \x01(\x0b\x32\x1d.mt5.GetRoutesResponse.Result\x1a\x36\n\x06Result\x12,\n\x06routes\x18\x01 \x03(\x0b\x32\x1c.mt5.GetRoutesResponse.Route\x1a\x39\n\x05Route\x12\x0e\n\x06symbol\x18\x01 \x01(\t\x12\x0f\n\x07gateway\x18\x02 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x03 \x01(\x08\"X\n\x12UpdateRouteRequest\x12\x10\n\x08route_id\x18\x01 \x01(\t\x12\x0e\n\x06symbol\x18\x02 \x01(\t\x12\x0f\n\x07gateway\x18\x03 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x04 \x01(\x08\"J\n\x13UpdateRouteResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\x17\n\x15GetDataSourcesRequest\"\x92\x02\n\x16GetDataSourcesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x32\n\x06result\x18\x04 \x01(\x0b\x32\".mt5.GetDataSourcesResponse.Result\x1a\x41\n\x06Result\x12\x37\n\x07sources\x18\x01 \x03(\x0b\x32&.mt5.GetDataSourcesResponse.DataSource\x1aL\n\nDataSource\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04type\x18\x02 \x01(\t\x12\x0f\n\x07\x61\x64\x64ress\x18\x03 \x01(\t\x12\x11\n\tconnected\x18\x04 \x01(\x08\"p\n\x0cServerConfig\x12\x17\n\x0fmax_connections\x18\x01 \x01(\x05\x12\x17\n\x0ftimeout_seconds\x18\x02 \x01(\x05\x12\x16\n\x0e\x65nable_pumping\x18\x03 \x01(\x08\x12\x16\n\x0e\x65nable_logging\x18\x04 \x01(\x08\"n\n\x14ServerConfigResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12!\n\x06\x63onfig\x18\x04 \x01(\x0b\x32\x11.mt5.ServerConfig\"b\n\x07Holiday\x12\x12\n\nholiday_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x12\n\nstart_date\x18\x03 \x01(\t\x12\x10\n\x08\x65nd_date\x18\x04 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x05 \x01(\x08\"g\n\x10HolidaysResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1e\n\x08holidays\x18\x04 \x03(\x0b\x32\x0c.mt5.Holiday\"K\n\x05Route\x12\x10\n\x08route_id\x18\x01 \x01(\t\x12\x0e\n\x06symbol\x18\x02 \x01(\t\x12\x0f\n\x07gateway\x18\x03 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x04 \x01(\x08\"a\n\x0eRoutesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x1a\n\x06routes\x18\x04 \x03(\x0b\x32\n.mt5.Route\"L\n\nDataSource\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04type\x18\x02 \x01(\t\x12\x0f\n\x07\x61\x64\x64ress\x18\x03 \x01(\t\x12\x11\n\tconnected\x18\x04 \x01(\x08\"q\n\x13\x44\x61taSourcesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12%\n\x0c\x64\x61ta_sources\x18\x04 \x03(\x0b\x32\x0f.mt5.DataSource2\xc6\x04\n\rConfigService\x12L\n\x0fGetServerConfig\x12\x1b.mt5.GetServerConfigRequest\x1a\x1c.mt5.GetServerConfigResponse\x12U\n\x12UpdateServerConfig\x12\x1e.mt5.UpdateServerConfigRequest\x1a\x1f.mt5.UpdateServerConfigResponse\x12@\n\x0bGetHolidays\x12\x17.mt5.GetHolidaysRequest\x1a\x18.mt5.GetHolidaysResponse\x12=\n\nAddHoliday\x12\x16.mt5.AddHolidayRequest\x1a\x17.mt5.AddHolidayResponse\x12\x46\n\rDeleteHoliday\x12\x19.mt5.DeleteHolidayRequest\x1a\x1a.mt5.DeleteHolidayResponse\x12:\n\tGetRoutes\x12\x15.mt5.GetRoutesRequest\x1a\x16.mt5.GetRoutesResponse\x12@\n\x0bUpdateRoute\x12\x17.mt5.UpdateRouteRequest\x1a\x18.mt5.UpdateRouteResponse\x12I\n\x0eGetDataSources\x12\x1a.mt5.GetDataSourcesRequest\x1a\x1b.mt5.GetDataSourcesResponseB\x06Z\x04.;pbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0c\x63onfig.proto\x12\x03mt5\")\n\x16GetServerConfigRequest\x12\x0f\n\x07section\x18\x01 \x01(\t\"\xa2\x01\n\x17GetServerConfigResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12\x33\n\x06result\x18\x04 \x01(\x0b\x32#.mt5.GetServerConfigResponse.Result\x1a\x1d\n\x06Result\x12\x13\n\x0b\x63onfig_json\x18\x01 \x01(\t\"A\n\x19UpdateServerConfigRequest\x12\x0f\n\x07section\x18\x01 \x01(\t\x12\x13\n\x0b\x63onfig_json\x18\x02 \x01(\t\"Q\n\x1aUpdateServerConfigResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\"\n\x12GetHolidaysRequest\x12\x0c\n\x04year\x18\x01 \x01(\x05\"\x98\x02\n\x13GetHolidaysResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12/\n\x06result\x18\x04 \x01(\x0b\x32\x1f.mt5.GetHolidaysResponse.Result\x1a<\n\x06Result\x12\x32\n\x08holidays\x18\x01 \x03(\x0b\x32 .mt5.GetHolidaysResponse.Holiday\x1a]\n\x07Holiday\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04\x64\x61te\x18\x02 \x01(\x03\x12\x10\n\x08\x66ull_day\x18\x03 \x01(\x08\x12\x12\n\nstart_time\x18\x04 \x01(\x03\x12\x10\n\x08\x65nd_time\x18\x05 \x01(\x03\"Y\n\x11\x41\x64\x64HolidayRequest\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\nstart_date\x18\x02 \x01(\t\x12\x10\n\x08\x65nd_date\x18\x03 \x01(\t\x12\x10\n\x08\x66ull_day\x18\x04 \x01(\x08\"I\n\x12\x41\x64\x64HolidayResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"*\n\x14\x44\x65leteHolidayRequest\x12\x12\n\nholiday_id\x18\x01 \x01(\t\"L\n\x15\x44\x65leteHolidayResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\x12\n\x10GetRoutesRequest\"\xf5\x01\n\x11GetRoutesResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12-\n\x06result\x18\x04 \x01(\x0b\x32\x1d.mt5.GetRoutesResponse.Result\x1a\x36\n\x06Result\x12,\n\x06routes\x18\x01 \x03(\x0b\x32\x1c.mt5.GetRoutesResponse.Route\x1a\x44\n\x05Route\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0e\n\x06\x61\x63tion\x18\x02 \x01(\t\x12\x0c\n\x04type\x18\x03 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x04 \x01(\x08\"9\n\x12UpdateRouteRequest\x12\x12\n\nroute_name\x18\x01 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x02 \x01(\x08\"J\n\x13UpdateRouteResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\"\x13\n\x11GetFeedersRequest\"\xff\x01\n\x12GetFeedersResponse\x12\x10\n\x08ret_code\x18\x01 \x01(\x03\x12\x0f\n\x07ret_msg\x18\x02 \x01(\t\x12\x10\n\x08time_now\x18\x03 \x01(\x03\x12.\n\x06result\x18\x04 \x01(\x0b\x32\x1e.mt5.GetFeedersResponse.Result\x1a\x39\n\x06Result\x12/\n\x07\x66\x65\x65\x64\x65rs\x18\x01 \x03(\x0b\x32\x1e.mt5.GetFeedersResponse.Feeder\x1aI\n\x06\x46\x65\x65\x64\x65r\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0e\n\x06module\x18\x02 \x01(\t\x12\x0e\n\x06server\x18\x03 \x01(\t\x12\x11\n\tconnected\x18\x04 \x01(\x08\x32\xba\x04\n\rConfigService\x12L\n\x0fGetServerConfig\x12\x1b.mt5.GetServerConfigRequest\x1a\x1c.mt5.GetServerConfigResponse\x12U\n\x12UpdateServerConfig\x12\x1e.mt5.UpdateServerConfigRequest\x1a\x1f.mt5.UpdateServerConfigResponse\x12@\n\x0bGetHolidays\x12\x17.mt5.GetHolidaysRequest\x1a\x18.mt5.GetHolidaysResponse\x12=\n\nAddHoliday\x12\x16.mt5.AddHolidayRequest\x1a\x17.mt5.AddHolidayResponse\x12\x46\n\rDeleteHoliday\x12\x19.mt5.DeleteHolidayRequest\x1a\x1a.mt5.DeleteHolidayResponse\x12:\n\tGetRoutes\x12\x15.mt5.GetRoutesRequest\x1a\x16.mt5.GetRoutesResponse\x12@\n\x0bUpdateRoute\x12\x17.mt5.UpdateRouteRequest\x1a\x18.mt5.UpdateRouteResponse\x12=\n\nGetFeeders\x12\x16.mt5.GetFeedersRequest\x1a\x17.mt5.GetFeedersResponseB\x06Z\x04.;pbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -61,39 +61,23 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_GETROUTESREQUEST']._serialized_start=986
   _globals['_GETROUTESREQUEST']._serialized_end=1004
   _globals['_GETROUTESRESPONSE']._serialized_start=1007
-  _globals['_GETROUTESRESPONSE']._serialized_end=1241
+  _globals['_GETROUTESRESPONSE']._serialized_end=1252
   _globals['_GETROUTESRESPONSE_RESULT']._serialized_start=1128
   _globals['_GETROUTESRESPONSE_RESULT']._serialized_end=1182
   _globals['_GETROUTESRESPONSE_ROUTE']._serialized_start=1184
-  _globals['_GETROUTESRESPONSE_ROUTE']._serialized_end=1241
-  _globals['_UPDATEROUTEREQUEST']._serialized_start=1243
-  _globals['_UPDATEROUTEREQUEST']._serialized_end=1331
-  _globals['_UPDATEROUTERESPONSE']._serialized_start=1333
-  _globals['_UPDATEROUTERESPONSE']._serialized_end=1407
-  _globals['_GETDATASOURCESREQUEST']._serialized_start=1409
-  _globals['_GETDATASOURCESREQUEST']._serialized_end=1432
-  _globals['_GETDATASOURCESRESPONSE']._serialized_start=1435
-  _globals['_GETDATASOURCESRESPONSE']._serialized_end=1709
-  _globals['_GETDATASOURCESRESPONSE_RESULT']._serialized_start=1566
-  _globals['_GETDATASOURCESRESPONSE_RESULT']._serialized_end=1631
-  _globals['_GETDATASOURCESRESPONSE_DATASOURCE']._serialized_start=1633
-  _globals['_GETDATASOURCESRESPONSE_DATASOURCE']._serialized_end=1709
-  _globals['_SERVERCONFIG']._serialized_start=1711
-  _globals['_SERVERCONFIG']._serialized_end=1823
-  _globals['_SERVERCONFIGRESPONSE']._serialized_start=1825
-  _globals['_SERVERCONFIGRESPONSE']._serialized_end=1935
-  _globals['_HOLIDAY']._serialized_start=1937
-  _globals['_HOLIDAY']._serialized_end=2035
-  _globals['_HOLIDAYSRESPONSE']._serialized_start=2037
-  _globals['_HOLIDAYSRESPONSE']._serialized_end=2140
-  _globals['_ROUTE']._serialized_start=2142
-  _globals['_ROUTE']._serialized_end=2217
-  _globals['_ROUTESRESPONSE']._serialized_start=2219
-  _globals['_ROUTESRESPONSE']._serialized_end=2316
-  _globals['_DATASOURCE']._serialized_start=1633
-  _globals['_DATASOURCE']._serialized_end=1709
-  _globals['_DATASOURCESRESPONSE']._serialized_start=2396
-  _globals['_DATASOURCESRESPONSE']._serialized_end=2509
-  _globals['_CONFIGSERVICE']._serialized_start=2512
-  _globals['_CONFIGSERVICE']._serialized_end=3094
+  _globals['_GETROUTESRESPONSE_ROUTE']._serialized_end=1252
+  _globals['_UPDATEROUTEREQUEST']._serialized_start=1254
+  _globals['_UPDATEROUTEREQUEST']._serialized_end=1311
+  _globals['_UPDATEROUTERESPONSE']._serialized_start=1313
+  _globals['_UPDATEROUTERESPONSE']._serialized_end=1387
+  _globals['_GETFEEDERSREQUEST']._serialized_start=1389
+  _globals['_GETFEEDERSREQUEST']._serialized_end=1408
+  _globals['_GETFEEDERSRESPONSE']._serialized_start=1411
+  _globals['_GETFEEDERSRESPONSE']._serialized_end=1666
+  _globals['_GETFEEDERSRESPONSE_RESULT']._serialized_start=1534
+  _globals['_GETFEEDERSRESPONSE_RESULT']._serialized_end=1591
+  _globals['_GETFEEDERSRESPONSE_FEEDER']._serialized_start=1593
+  _globals['_GETFEEDERSRESPONSE_FEEDER']._serialized_end=1666
+  _globals['_CONFIGSERVICE']._serialized_start=1669
+  _globals['_CONFIGSERVICE']._serialized_end=2239
 # @@protoc_insertion_point(module_scope)

@@ -35,8 +35,6 @@ baseEnvironments:
   value: "3600"
 - name: MT5_POOL_MAX_IDLE
   value: "300"
-- name: MT5_POOL_MAX_LIFETIME
-  value: "1800"
 - name: MT5_POOL_HEALTH_CHECK_INTERVAL
   value: "30"
 - name: MT5_POOL_ACQUIRE_TIMEOUT

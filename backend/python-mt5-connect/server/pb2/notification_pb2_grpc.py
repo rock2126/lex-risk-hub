@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from . import notification_pb2 as notification__pb2
+from pb2 import notification_pb2 as notification__pb2
 
 GRPC_GENERATED_VERSION = '1.76.0'
 GRPC_VERSION = grpc.__version__
@@ -26,10 +26,7 @@ if _version_not_supported:
 
 
 class NotificationServiceStub(object):
-    """==================== Notification Service ====================
-    Real-time event streaming and notifications
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -62,10 +59,10 @@ class NotificationServiceStub(object):
                 request_serializer=notification__pb2.SubscribeMarginCallNotificationsRequest.SerializeToString,
                 response_deserializer=notification__pb2.MarginCallNotification.FromString,
                 _registered_method=True)
-        self.SubscribeConfigNotifications = channel.unary_stream(
-                '/mt5.NotificationService/SubscribeConfigNotifications',
-                request_serializer=notification__pb2.SubscribeConfigNotificationsRequest.SerializeToString,
-                response_deserializer=notification__pb2.ConfigNotification.FromString,
+        self.SubscribeUserNotifications = channel.unary_stream(
+                '/mt5.NotificationService/SubscribeUserNotifications',
+                request_serializer=notification__pb2.SubscribeUserNotificationsRequest.SerializeToString,
+                response_deserializer=notification__pb2.UserNotification.FromString,
                 _registered_method=True)
         self.SubscribeQuotes = channel.unary_stream(
                 '/mt5.NotificationService/SubscribeQuotes',
@@ -75,21 +72,16 @@ class NotificationServiceStub(object):
 
 
 class NotificationServiceServicer(object):
-    """==================== Notification Service ====================
-    Real-time event streaming and notifications
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def StreamEvents(self, request, context):
-        """Real-time event streaming (Pumping mode)
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def SubscribeOrderNotifications(self, request, context):
-        """Notification subscriptions
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -112,7 +104,7 @@ class NotificationServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def SubscribeConfigNotifications(self, request, context):
+    def SubscribeUserNotifications(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -152,10 +144,10 @@ def add_NotificationServiceServicer_to_server(servicer, server):
                     request_deserializer=notification__pb2.SubscribeMarginCallNotificationsRequest.FromString,
                     response_serializer=notification__pb2.MarginCallNotification.SerializeToString,
             ),
-            'SubscribeConfigNotifications': grpc.unary_stream_rpc_method_handler(
-                    servicer.SubscribeConfigNotifications,
-                    request_deserializer=notification__pb2.SubscribeConfigNotificationsRequest.FromString,
-                    response_serializer=notification__pb2.ConfigNotification.SerializeToString,
+            'SubscribeUserNotifications': grpc.unary_stream_rpc_method_handler(
+                    servicer.SubscribeUserNotifications,
+                    request_deserializer=notification__pb2.SubscribeUserNotificationsRequest.FromString,
+                    response_serializer=notification__pb2.UserNotification.SerializeToString,
             ),
             'SubscribeQuotes': grpc.unary_stream_rpc_method_handler(
                     servicer.SubscribeQuotes,
@@ -171,10 +163,7 @@ def add_NotificationServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class NotificationService(object):
-    """==================== Notification Service ====================
-    Real-time event streaming and notifications
-
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def StreamEvents(request,
@@ -312,7 +301,7 @@ class NotificationService(object):
             _registered_method=True)
 
     @staticmethod
-    def SubscribeConfigNotifications(request,
+    def SubscribeUserNotifications(request,
             target,
             options=(),
             channel_credentials=None,
@@ -325,9 +314,9 @@ class NotificationService(object):
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/mt5.NotificationService/SubscribeConfigNotifications',
-            notification__pb2.SubscribeConfigNotificationsRequest.SerializeToString,
-            notification__pb2.ConfigNotification.FromString,
+            '/mt5.NotificationService/SubscribeUserNotifications',
+            notification__pb2.SubscribeUserNotificationsRequest.SerializeToString,
+            notification__pb2.UserNotification.FromString,
             options,
             channel_credentials,
             insecure,

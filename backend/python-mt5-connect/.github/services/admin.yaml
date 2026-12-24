@@ -5,25 +5,7 @@ grpcRoute:
   methods:
   - AddUser
   - UpdateUser
-  - CreateOrUpdateSymbol
-  - DeleteSymbol
-  - GetSpreadConfig
-  - UpdateSpread
-
-httpRoute:
-  enabled: true
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /api/v1/admin
-
-grpcRoute:
-  enabled: true
-  methods:
-  - AddUser
-  - UpdateUser
-  - CreateOrUpdateSymbol
+  - UpsertSymbol
   - DeleteSymbol
   - GetSpreadConfig
   - UpdateSpread
@@ -52,4 +34,4 @@ environments:
 - name: LARK_SERVICE_NAME
   value: "mt5-admin"
 - name: MT5_METHODS_SUBSET
-  value: "AddUser,UpdateUser,CreateOrUpdateSymbol,DeleteSymbol,GetSpreadConfig,UpdateSpread"
+  value: "AddUser,UpdateUser,UpsertSymbol,DeleteSymbol,GetSpreadConfig,UpdateSpread"

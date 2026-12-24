@@ -8,30 +8,74 @@ import "common.proto";
 
 
 service QueryService {
+    rpc GetUser (GetUserRequest) returns (GetUserResponse);
+    rpc GetUsersByGroup (GetUsersByGroupRequest) returns (GetUsersByGroupResponse);
+    rpc GetUsersTotal (GetUsersTotalRequest) returns (GetUsersTotalResponse);
+
     rpc GetAccount (GetAccountRequest) returns (GetAccountResponse);
-    rpc GetAllAccounts (GetAllAccountsRequest) returns (GetAllAccountsResponse);
-    
-    rpc GetAllOrders (GetAllOrdersRequest) returns (GetAllOrdersResponse);
-    rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
-    
+    rpc GetAccounts (GetAccountsRequest) returns (GetAccountsResponse);
+
     rpc GetPositions (GetPositionsRequest) returns (GetPositionsResponse);
-    
+
+    rpc GetOpenOrders (GetOpenOrdersRequest) returns (GetOpenOrdersResponse);
+    rpc GetOrder (GetOrderRequest) returns (GetOrderResponse);
+    rpc GetHistoryOrders (GetHistoryOrdersRequest) returns (GetHistoryOrdersResponse);
+    rpc GetHistoryOrdersByTickets (GetHistoryOrdersByTicketsRequest) returns (GetHistoryOrdersByTicketsResponse);
+
     rpc GetDeals (GetDealsRequest) returns (GetDealsResponse);
 
-    rpc GetHistoryOrdersByTickets (GetHistoryOrdersByTicketsRequest) returns (GetHistoryOrdersByTicketsResponse);
-    
     rpc GetAllSymbols (GetAllSymbolsRequest) returns (GetAllSymbolsResponse);
     rpc GetSymbol (GetSymbolRequest) returns (GetSymbolResponse);
-    
-    rpc GetAllRequests (GetAllRequestsRequest) returns (GetAllRequestsResponse);
-    rpc GetRequest (GetRequestRequest) returns (GetRequestResponse);
-    rpc TotalRequest (TotalRequestRequest) returns (TotalRequestResponse);
+    rpc GetAllGroups (GetAllGroupsRequest) returns (GetAllGroupsResponse);
+
+    rpc GetDealerRequests (GetDealerRequestsRequest) returns (GetDealerRequestsResponse);
+    rpc GetDealerRequest (GetDealerRequestRequest) returns (GetDealerRequestResponse);
+    rpc GetDealerRequestsTotal (GetDealerRequestsTotalRequest) returns (GetDealerRequestsTotalResponse);
+}
+
+
+message GetUserRequest {
+    int64 login = 1;
+}
+
+message GetUserResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTUser result = 4;
+}
+
+message GetUsersByGroupRequest {
+    string group = 1;
+}
+
+message GetUsersByGroupResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTUser data = 1;
+    }
+}
+
+message GetUsersTotalRequest {
+}
+
+message GetUsersTotalResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 total = 1;
+    }
 }
 
 
 message GetAccountRequest {
     int64 login = 1;
-    bool force_request = 2;
+    bool force_refresh = 2;
 }
 
 message GetAccountResponse {
@@ -41,12 +85,12 @@ message GetAccountResponse {
     MTAccount result = 4;
 }
 
-message GetAllAccountsRequest {
+message GetAccountsRequest {
     string group = 1;
     string filter = 2;
 }
 
-message GetAllAccountsResponse {
+message GetAccountsResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
@@ -54,36 +98,6 @@ message GetAllAccountsResponse {
     message Result {
         repeated MTAccount data = 1;
     }
-}
-
-
-message GetAllOrdersRequest {
-    int64 login = 1;
-    int64 from = 2;
-    int64 to = 3;
-    string type = 4;
-    bool force_refresh = 5;
-}
-
-message GetAllOrdersResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        repeated MTOrder data = 1;
-    }
-}
-
-message GetOrderRequest {
-    int64 order_id = 1;
-}
-
-message GetOrderResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    MTOrder result = 4;
 }
 
 
@@ -103,25 +117,50 @@ message GetPositionsResponse {
 }
 
 
-message GetDealsRequest {
+message GetOpenOrdersRequest {
     int64 login = 1;
-    int64 from = 2;
-    int64 to = 3;
+    bool force_refresh = 2;
 }
 
-message GetDealsResponse {
+message GetOpenOrdersResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        repeated MTDeal data = 1;
+        repeated MTOrder data = 1;
     }
 }
 
+message GetOrderRequest {
+    int64 order_ticket = 1;
+}
+
+message GetOrderResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTOrder result = 4;
+}
+
+message GetHistoryOrdersRequest {
+    int64 login = 1;
+    int64 from_time = 2;
+    int64 to_time = 3;
+}
+
+message GetHistoryOrdersResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTOrder data = 1;
+    }
+}
 
 message GetHistoryOrdersByTicketsRequest {
-    repeated int64 tickets = 1;
+    repeated int64 order_tickets = 1;
 }
 
 message GetHistoryOrdersByTicketsResponse {
@@ -135,40 +174,19 @@ message GetHistoryOrdersByTicketsResponse {
 }
 
 
-message GetAllRequestsRequest {
+message GetDealsRequest {
+    int64 login = 1;
+    int64 from_time = 2;
+    int64 to_time = 3;
 }
 
-message GetAllRequestsResponse {
+message GetDealsResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
     Result result = 4;
     message Result {
-        repeated MTRequest data = 1;
-    }
-}
-
-message GetRequestRequest {
-    int64 id = 1;
-}
-
-message GetRequestResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    MTRequest result = 4;
-}
-
-message TotalRequestRequest {
-}
-
-message TotalRequestResponse {
-    int64 ret_code = 1;
-    string ret_msg = 2;
-    int64 time_now = 3;
-    Result result = 4;
-    message Result {
-        int64 total = 1;
+        repeated MTDeal data = 1;
     }
 }
 
@@ -188,7 +206,7 @@ message GetAllSymbolsResponse {
 }
 
 message GetSymbolRequest {
-    string name = 1;
+    string symbol = 1;
 }
 
 message GetSymbolResponse {
@@ -196,4 +214,55 @@ message GetSymbolResponse {
     string ret_msg = 2;
     int64 time_now = 3;
     MTConSymbol result = 4;
+}
+
+message GetAllGroupsRequest {
+}
+
+message GetAllGroupsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTConGroup data = 1;
+    }
+}
+
+
+message GetDealerRequestsRequest {
+}
+
+message GetDealerRequestsResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        repeated MTRequest data = 1;
+    }
+}
+
+message GetDealerRequestRequest {
+    int64 request_id = 1;
+}
+
+message GetDealerRequestResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    MTRequest result = 4;
+}
+
+message GetDealerRequestsTotalRequest {
+}
+
+message GetDealerRequestsTotalResponse {
+    int64 ret_code = 1;
+    string ret_msg = 2;
+    int64 time_now = 3;
+    Result result = 4;
+    message Result {
+        int64 total = 1;
+    }
 }
