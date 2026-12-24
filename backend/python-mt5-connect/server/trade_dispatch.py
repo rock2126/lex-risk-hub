@@ -48,6 +48,51 @@ class TradeWorkItem:
     bridge_cb: tuple[int, Callable[[int, dict], None]] | None = None
 
 
+class _CloseSettlementSlot:
+    """One-shot thread-safe racer between Pumping OnDealAdd push and DealRequestByTickets RPC."""
+
+    __slots__ = ("job", "row", "deal_ticket", "_dispatcher", "_pumping", "_lock", "done")
+
+    def __init__(self, job: TradeWorkItem, row: dict, deal_ticket: int, dispatcher: "TradeDispatcher"):
+        self.job = job
+        self.row = row
+        self.deal_ticket = deal_ticket
+        self._dispatcher = dispatcher
+        self._pumping = dispatcher.pumping
+        self._lock = threading.Lock()
+        self.done = False
+
+    def try_resolve(self, deal: dict | None) -> bool:
+        if not deal:
+            return False
+        with self._lock:
+            if self.done:
+                return True
+            if not apply_close_deal_settlement(self.row, deal):
+                return False
+            self.done = True
+        self._unwatch()
+        self._dispatcher._deliver_result(self.job, self.row)
+        return True
+
+    def on_push(self, deal: dict) -> None:
+        self.try_resolve(deal)
+
+    def finish_from_rpc(self, deal: dict | None) -> None:
+        with self._lock:
+            if self.done:
+                return
+            apply_close_deal_settlement(self.row, deal)
+            self.done = True
+        self._unwatch()
+        self._dispatcher._deliver_result(self.job, self.row)
+
+    def _unwatch(self) -> None:
+        pumping = self._pumping
+        if pumping is not None and hasattr(pumping, "unwatch_deal"):
+            pumping.unwatch_deal(self.deal_ticket, self.on_push)
+
+
 class _TradeRpcWorkerPool:
     """Dedicated lightweight pump_mode=0 subprocess workers isolated from snapshot/query traffic."""
 
@@ -373,7 +418,7 @@ class TradeDispatcher:
             if inprocess_env:
                 from dealer_stream import InProcessDealerPool
 
-                connections = int(os.getenv("MT5_DEALER_CONNECTIONS", "16"))
+                connections = int(os.getenv("MT5_DEALER_CONNECTIONS", "34"))
                 self._stream_pool = InProcessDealerPool(
                     host=pool.host,
                     port=pool.port,
@@ -416,11 +461,11 @@ class TradeDispatcher:
                     size=rpc_workers,
                     timeout_ms=getattr(pool, "timeout_ms", 120000),
                 )
-            self._close_deal_wait = float(os.getenv("MT5_CLOSE_DEAL_WAIT_MS", "15")) / 1000.0
+            self._close_deal_wait = float(os.getenv("MT5_CLOSE_DEAL_WAIT_MS", "10")) / 1000.0
             self._order_cancel_batch = os.getenv("MT5_ORDER_CANCEL_BATCH_ENABLED", "1").lower() in ("1", "true", "yes")
-            self._cancel_coalesce = float(os.getenv("MT5_ORDER_CANCEL_COALESCE_MS", "6")) / 1000.0
-            self._cancel_workers = max(1, int(os.getenv("MT5_ORDER_CANCEL_WORKERS", "6")))
-            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "4")))
+            self._cancel_coalesce = float(os.getenv("MT5_ORDER_CANCEL_COALESCE_MS", "4")) / 1000.0
+            self._cancel_workers = max(1, int(os.getenv("MT5_ORDER_CANCEL_WORKERS", "4")))
+            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "6")))
             self._resolve_workers = max(1, int(os.getenv("MT5_JOURNAL_RESOLVE_WORKERS", "1")))
             self._claim_q: queue.Queue = queue.Queue(maxsize=4096)
             self._lookup_q: queue.Queue = queue.Queue(maxsize=4096)
@@ -641,7 +686,7 @@ class TradeDispatcher:
         for job, item in zip(chunk, resolved):
             status, payload = item[0], item[1]
             if status != "ok":
-                self._resolve_q.put((job, dict(code=MT_RET_ERR_PARAMS, message=str(payload))))
+                self._deliver_result(job, dict(code=MT_RET_ERR_PARAMS, message=str(payload)))
                 continue
             job.pre_fields = dict(payload)
             if self._order_cancel_batch and job.command["op"] == "CancelOrder":
@@ -650,6 +695,22 @@ class TradeDispatcher:
             to_dealer.append(job)
         if not to_dealer:
             return
+        submit_many_cb = getattr(self._stream_pool, "submit_many_cb", None)
+        if submit_many_cb is not None:
+            try:
+                submit_many_cb(
+                    [
+                        (j.command, j.pre_fields, lambda row, job=j, lms=lookup_ms: self._on_dealer_row(job, row, lookup_ms=lms))
+                        for j in to_dealer
+                    ]
+                )
+            except Exception:
+                logger.exception("Streaming dealer direct batch submit after lookup failed; outcomes uncertain")
+                for job in to_dealer:
+                    self._deliver_result(
+                        job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
+                    )
+            return
         submit_many = getattr(self._stream_pool, "submit_many", None)
         if submit_many is not None and len(to_dealer) > 1:
             try:
@@ -657,8 +718,8 @@ class TradeDispatcher:
             except Exception:
                 logger.exception("Streaming dealer batch submit after lookup failed; outcomes uncertain")
                 for job in to_dealer:
-                    self._resolve_q.put(
-                        (job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True))
+                    self._deliver_result(
+                        job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
                     )
                 return
             for job, fut in zip(to_dealer, futs):
@@ -669,8 +730,8 @@ class TradeDispatcher:
                     dealer_future = self._stream_pool.submit(job.command, job.pre_fields)
                 except Exception:
                     logger.exception("Streaming dealer submit after lookup failed; outcome uncertain")
-                    self._resolve_q.put(
-                        (job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True))
+                    self._deliver_result(
+                        job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
                     )
                     continue
                 dealer_future.add_done_callback(
@@ -706,7 +767,7 @@ class TradeDispatcher:
             try:
                 job.pre_fields = build_local_dealer_request(job.command, self.pumping)
             except (ValueError, TypeError, OverflowError) as exc:
-                self._resolve_q.put((job, dict(code=MT_RET_ERR_PARAMS, message=str(exc))))
+                self._deliver_result(job, dict(code=MT_RET_ERR_PARAMS, message=str(exc)))
                 continue
             if self._order_cancel_batch and job.command["op"] == "CancelOrder" and job.pre_fields is not None:
                 self._cancel_q.put(job)
@@ -717,6 +778,17 @@ class TradeDispatcher:
             to_dealer.append(job)
         if not to_dealer:
             return
+        submit_many_cb = getattr(self._stream_pool, "submit_many_cb", None)
+        if submit_many_cb is not None:
+            try:
+                submit_many_cb([(j.command, j.pre_fields, lambda row, job=j: self._on_dealer_row(job, row)) for j in to_dealer])
+            except Exception:
+                logger.exception("Streaming dealer direct batch submit failed; outcomes uncertain")
+                for job in to_dealer:
+                    self._deliver_result(
+                        job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
+                    )
+            return
         submit_many = getattr(self._stream_pool, "submit_many", None)
         if submit_many is not None and len(to_dealer) > 1:
             try:
@@ -724,8 +796,8 @@ class TradeDispatcher:
             except Exception:
                 logger.exception("Streaming dealer batch submit failed; outcomes uncertain")
                 for job in to_dealer:
-                    self._resolve_q.put(
-                        (job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True))
+                    self._deliver_result(
+                        job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
                     )
                 return
             for job, fut in zip(to_dealer, futs):
@@ -736,8 +808,8 @@ class TradeDispatcher:
                     dealer_future = self._stream_pool.submit(job.command, job.pre_fields)
                 except Exception:
                     logger.exception("Streaming dealer submit failed; outcome uncertain")
-                    self._resolve_q.put(
-                        (job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True))
+                    self._deliver_result(
+                        job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
                     )
                     continue
                 dealer_future.add_done_callback(lambda fut, j=job: self._on_dealer_done(j, fut))
@@ -768,12 +840,12 @@ class TradeDispatcher:
                         unknown=False,
                         dealer_ms=dealer_ms,
                     )
-                self._resolve_q.put((job, row))
+                self._deliver_result(job, row)
         except Exception:
             logger.exception("OrderCancelBatch failed; outcomes uncertain")
             for job in chunk:
-                self._resolve_q.put(
-                    (job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True))
+                self._deliver_result(
+                    job, dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
                 )
 
     def _cancel_loop(self):
@@ -857,26 +929,52 @@ class TradeDispatcher:
         elif op in ("ModifyOrder", "ModifyPosition", "CancelOrder") and hasattr(pumping, "update_cached_trade_fields"):
             pumping.update_cached_trade_fields(cmd)
 
-    def _on_dealer_done(self, job: TradeWorkItem, fut: Future, *, lookup_ms: float = 0.0):
-        try:
-            row = fut.result()
-        except Exception:
-            logger.exception("Streaming dealer outcome uncertain")
-            row = dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
+    def _deliver_result(self, job: TradeWorkItem, row: dict) -> None:
+        if job.skip_journal:
+            login = job.command["login"]
+            self.invalidate(login)
+            if job.bridge_cb is not None:
+                seq, cb = job.bridge_cb
+                try:
+                    cb(seq, row)
+                except Exception:
+                    logger.exception("Bridge callback failed for seq=%s", seq)
+            elif job.future is not None and not job.future.done():
+                job.future.set_result(row)
+            self._release_login(login)
+            return
+        self._resolve_q.put((job, row))
+
+    def _on_dealer_row(self, job: TradeWorkItem, row: dict, *, lookup_ms: float = 0.0) -> None:
         if lookup_ms and isinstance(row, dict) and not row.get("lookup_ms"):
             row["lookup_ms"] = lookup_ms
 
         self._seed_local_state(job, row)
 
         if job.command["op"] == "ClosePosition" and row.get("code") == MT_RET_OK and row.get("deal_ticket"):
+            deal_ticket = int(row["deal_ticket"])
+            slot = _CloseSettlementSlot(job, row, deal_ticket, self)
             if self.pumping is not None:
-                deal = self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
-                if apply_close_deal_settlement(row, deal):
-                    self._resolve_q.put((job, row))
-                    return
-            self._settlement_q.put((job, row))
+                has_watch = callable(getattr(type(self.pumping), "watch_deal", None))
+                if has_watch:
+                    found = self.pumping.watch_deal(deal_ticket, slot.on_push)
+                    if isinstance(found, dict) and slot.try_resolve(found):
+                        return
+                else:
+                    deal = self.pumping.wait_deal(deal_ticket, timeout=0.0)
+                    if slot.try_resolve(deal):
+                        return
+            self._settlement_q.put(slot)
             return
-        self._resolve_q.put((job, row))
+        self._deliver_result(job, row)
+
+    def _on_dealer_done(self, job: TradeWorkItem, fut: Future, *, lookup_ms: float = 0.0):
+        try:
+            row = fut.result()
+        except Exception:
+            logger.exception("Streaming dealer outcome uncertain")
+            row = dict(code=MT_RET_ERR_TIMEOUT, message="Outcome unknown, reconcile before retry", unknown=True)
+        self._on_dealer_row(job, row, lookup_ms=lookup_ms)
 
     def _rpc_fetch_close_deals(self, deal_tickets: list[int]) -> dict[int, dict]:
         if self._rpc_worker_pool is not None:
@@ -928,9 +1026,12 @@ class TradeDispatcher:
                     }
         return {}
 
-    def _run_settlement_chunk(self, pending: list[tuple[TradeWorkItem, dict]]) -> None:
+    def _run_settlement_chunk(self, pending: list[_CloseSettlementSlot]) -> None:
+        unresolved = [slot for slot in pending if not slot.done]
+        if not unresolved:
+            return
         fast_fetch = getattr(self._stream_pool, "fetch_deals", None)
-        deal_tickets = [int(row["deal_ticket"]) for _, row in pending]
+        deal_tickets = [slot.deal_ticket for slot in unresolved]
         deals_by_ticket = {}
         try:
             if fast_fetch is not None:
@@ -939,43 +1040,39 @@ class TradeDispatcher:
                 deals_by_ticket = self._rpc_fetch_close_deals(deal_tickets)
         except Exception:
             logger.exception("Close deal settlement fallback lookup failed; realized profit needs reconciliation")
-        for job, row in pending:
-            apply_close_deal_settlement(row, deals_by_ticket.get(int(row["deal_ticket"])))
-            self._resolve_q.put((job, row))
+        for slot in unresolved:
+            slot.finish_from_rpc(deals_by_ticket.get(slot.deal_ticket))
 
     def _settlement_loop(self):
+        max_batch = max(1, int(os.getenv("MT5_CLOSE_DEAL_BATCH_SIZE", "64")))
         while True:
-            pending: list[tuple[TradeWorkItem, dict]] = []
+            pending: list[_CloseSettlementSlot] = []
             stopping = False
             with self._settlement_drain_lock:
-                items, stopping = self._drain(self._settlement_q, 125)
+                items, stopping = self._drain(self._settlement_q, max_batch)
                 if items is None:
                     return
-                for job, row in items:
-                    deal = (
-                        self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
-                        if self.pumping is not None
-                        else None
-                    )
-                    if apply_close_deal_settlement(row, deal):
-                        self._resolve_q.put((job, row))
-                    else:
-                        pending.append((job, row))
+                for slot in items:
+                    if slot.done:
+                        continue
+                    if self.pumping is not None and not callable(getattr(type(self.pumping), "watch_deal", None)):
+                        if slot.try_resolve(self.pumping.wait_deal(slot.deal_ticket, timeout=0.0)):
+                            continue
+                    pending.append(slot)
 
-                if pending and len(pending) < 125 and self._close_deal_wait > 0 and not stopping:
+                if pending and len(pending) < max_batch and self._close_deal_wait > 0 and not stopping:
                     deadline = time.monotonic() + self._close_deal_wait
-                    # Fast single-user wake if OnDealAdd lands right behind OnDealerAnswer.
                     if len(pending) == 1 and self._settlement_q.empty() and self.pumping is not None:
-                        job0, row0 = pending[0]
-                        deal0 = self.pumping.wait_deal(
-                            int(row0["deal_ticket"]),
-                            timeout=min(self._close_deal_wait, 0.003),
-                        )
-                        if apply_close_deal_settlement(row0, deal0):
-                            self._resolve_q.put((job0, row0))
-                            pending.clear()
+                        slot0 = pending[0]
+                        if not slot0.done:
+                            deal0 = self.pumping.wait_deal(
+                                slot0.deal_ticket,
+                                timeout=min(self._close_deal_wait, 0.003),
+                            )
+                            if slot0.try_resolve(deal0) or slot0.done:
+                                pending.clear()
 
-                    while pending and len(pending) < 125 and not stopping:
+                    while pending and len(pending) < max_batch and not stopping:
                         rem = deadline - time.monotonic()
                         if rem <= 0:
                             break
@@ -987,7 +1084,7 @@ class TradeDispatcher:
                             stopping = True
                             break
                         batch_extra = [extra]
-                        while len(pending) + len(batch_extra) < 125:
+                        while len(pending) + len(batch_extra) < max_batch:
                             try:
                                 nxt = self._settlement_q.get_nowait()
                             except queue.Empty:
@@ -996,26 +1093,16 @@ class TradeDispatcher:
                                 stopping = True
                                 break
                             batch_extra.append(nxt)
-                        for job, row in batch_extra:
-                            deal = (
-                                self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
-                                if self.pumping is not None
-                                else None
-                            )
-                            if apply_close_deal_settlement(row, deal):
-                                self._resolve_q.put((job, row))
-                            else:
-                                pending.append((job, row))
+                        for slot in batch_extra:
+                            if slot.done:
+                                continue
+                            if self.pumping is not None and not callable(getattr(type(self.pumping), "watch_deal", None)):
+                                if slot.try_resolve(self.pumping.wait_deal(slot.deal_ticket, timeout=0.0)):
+                                    continue
+                            pending.append(slot)
 
-                    if pending and self.pumping is not None:
-                        still = []
-                        for job, row in pending:
-                            deal = self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
-                            if apply_close_deal_settlement(row, deal):
-                                self._resolve_q.put((job, row))
-                            else:
-                                still.append((job, row))
-                        pending = still
+                    if pending:
+                        pending = [slot for slot in pending if not slot.done]
 
             if pending:
                 self._run_settlement_chunk(pending)

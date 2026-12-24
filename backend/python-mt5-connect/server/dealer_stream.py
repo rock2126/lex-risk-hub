@@ -586,7 +586,7 @@ class InProcessDealerPool:
         port: int,
         login: int,
         password: str,
-        connections: int = 16,
+        connections: int = 34,
         timeout_ms: int = 120000,
         wait_seconds: float = 12.0,
     ):
@@ -611,7 +611,7 @@ class InProcessDealerPool:
             self._apis[idx] = _connect_shard(mt5, self.server_address, login, password, timeout_ms)
 
         try:
-            with ThreadPoolExecutor(max_workers=min(connections, 32)) as ex:
+            with ThreadPoolExecutor(max_workers=min(connections, 64)) as ex:
                 list(ex.map(_init, range(connections)))
         except Exception:
             for api in self._apis:
@@ -644,8 +644,13 @@ class InProcessDealerPool:
         with self._active_lock:
             entry = self._active.pop(seq, None)
         if entry is not None:
-            fut = entry[2]
-            if not fut.done():
+            fut, cb = entry[2], entry[3]
+            if cb is not None:
+                try:
+                    cb(row)
+                except Exception:
+                    logger.exception("In-process dealer callback failed for seq=%s", seq)
+            elif fut is not None and not fut.done():
                 fut.set_result(row)
 
     def _watchdog_loop(self) -> None:
@@ -653,84 +658,117 @@ class InProcessDealerPool:
             now = time.perf_counter()
             expired = []
             with self._active_lock:
-                for seq, (api, sink, fut) in list(self._active.items()):
+                for seq, (api, sink, fut, cb) in list(self._active.items()):
                     if sink.done:
                         self._active.pop(seq, None)
                     elif now >= sink.deadline:
                         self._active.pop(seq, None)
-                        expired.append((api, sink, fut))
-            for api, sink, fut in expired:
-                if sink.finish(dict(code=MT_RET_ERR_TIMEOUT, message="Confirmation outstanding", unknown=True)):
-                    if not fut.done():
-                        fut.set_result(dict(code=MT_RET_ERR_TIMEOUT, message="Confirmation outstanding", unknown=True))
+                        expired.append((api, sink, fut, cb))
+            for api, sink, fut, cb in expired:
+                timeout_row = dict(code=MT_RET_ERR_TIMEOUT, message="Confirmation outstanding", unknown=True)
+                if sink.finish(timeout_row):
+                    if cb is not None:
+                        try:
+                            cb(timeout_row)
+                        except Exception:
+                            logger.exception("In-process dealer timeout callback failed")
+                    elif fut is not None and not fut.done():
+                        fut.set_result(timeout_row)
                     try:
                         api.DealerUnsubscribe(sink)
                     except Exception:
                         logger.warning("In-process dealer unsubscribe failed")
 
+    def _deliver_shard_error(self, fut, cb, row: dict) -> None:
+        if cb is not None:
+            try:
+                cb(row)
+            except Exception:
+                logger.exception("In-process dealer error callback failed")
+        elif fut is not None and not fut.done():
+            fut.set_result(row)
+
     def _shard_loop(self, shard_idx: int) -> None:
         q = self._queues[shard_idx]
         mt5 = self._mt5
         while True:
-            item = q.get()
-            if item is None:
+            first = q.get()
+            if first is None:
                 return
-            seq, cmd, pre_fields, fut = item
-            api = self._apis[shard_idx]
-            lookup_ms = 0.0
-            try:
-                if pre_fields is not None:
-                    fields = pre_fields
+            batch = list(first) if isinstance(first, list) else [first]
+            stopping = False
+            while len(batch) < 64:
+                try:
+                    nxt = q.get_nowait()
+                except queue.Empty:
+                    break
+                if nxt is None:
+                    stopping = True
+                    break
+                if isinstance(nxt, list):
+                    batch.extend(nxt)
                 else:
-                    t_l0 = time.perf_counter()
-                    fields = _resolve_dealer_request_fields(api, cmd)
-                    lookup_ms = (time.perf_counter() - t_l0) * 1000
-                request = mt5.MTRequest(api)
-                for key, value in fields.items():
-                    setattr(request, key, value)
-            except (ValueError, TypeError, AttributeError, OverflowError) as exc:
-                if not fut.done():
-                    fut.set_result(dict(code=MT_RET_ERR_PARAMS, message=str(exc)))
-                continue
-            except Exception as exc:
-                if not fut.done():
-                    fut.set_result(dict(code=MT_RET_ERR_TIMEOUT, message=f"Lookup failed: {exc}", unknown=True))
-                continue
+                    batch.append(nxt)
 
-            started = time.perf_counter()
-            sink = _StreamingSink(
-                seq=seq,
-                login=cmd["login"],
-                pending_order=int(fields["Action"]) == self._pending_action,
-                started=started,
-                deadline=started + self.wait_seconds,
-                lookup_ms=lookup_ms,
-                callback=self._complete,
-            )
-            with self._active_lock:
-                self._active[seq] = (api, sink, fut)
-            try:
-                sent = api.DealerSend(request, sink)
-            except Exception:
+            api = self._apis[shard_idx]
+            for seq, cmd, pre_fields, fut, cb in batch:
+                lookup_ms = 0.0
+                try:
+                    if pre_fields is not None:
+                        fields = pre_fields
+                    else:
+                        t_l0 = time.perf_counter()
+                        fields = _resolve_dealer_request_fields(api, cmd)
+                        lookup_ms = (time.perf_counter() - t_l0) * 1000
+                    request = mt5.MTRequest(api)
+                    for key, value in fields.items():
+                        setattr(request, key, value)
+                except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+                    self._deliver_shard_error(fut, cb, dict(code=MT_RET_ERR_PARAMS, message=str(exc)))
+                    continue
+                except Exception as exc:
+                    self._deliver_shard_error(
+                        fut, cb, dict(code=MT_RET_ERR_TIMEOUT, message=f"Lookup failed: {exc}", unknown=True)
+                    )
+                    continue
+
+                started = time.perf_counter()
+                sink = _StreamingSink(
+                    seq=seq,
+                    login=cmd["login"],
+                    pending_order=int(fields["Action"]) == self._pending_action,
+                    started=started,
+                    deadline=started + self.wait_seconds,
+                    lookup_ms=lookup_ms,
+                    callback=self._complete,
+                )
                 with self._active_lock:
-                    self._active.pop(seq, None)
-                if not fut.done():
-                    fut.set_result(dict(code=MT_RET_ERR_TIMEOUT, message="Dealer submission outcome unknown", unknown=True))
-                continue
-            if not sent:
-                err = self._get_mt5_error_code(mt5.LastError()) or MT_RET_ERROR
-                with self._active_lock:
-                    self._active.pop(seq, None)
-                if not fut.done():
-                    fut.set_result(dict(code=err, message="DealerSend failed", unknown=True))
-                if hasattr(api, "IsConnected") and not api.IsConnected():
-                    try:
-                        api.Disconnect()
-                        self._apis[shard_idx] = _connect_shard(
-                            mt5, self.server_address, self.login, self.password, self.timeout_ms
-                        )
-                    except Exception:
-                        logger.warning("Failed to reconnect in-process dealer shard %d", shard_idx)
+                    self._active[seq] = (api, sink, fut, cb)
+                try:
+                    sent = api.DealerSend(request, sink)
+                except Exception:
+                    with self._active_lock:
+                        self._active.pop(seq, None)
+                    self._deliver_shard_error(
+                        fut, cb, dict(code=MT_RET_ERR_TIMEOUT, message="Dealer submission outcome unknown", unknown=True)
+                    )
+                    continue
+                if not sent:
+                    err = self._get_mt5_error_code(mt5.LastError()) or MT_RET_ERROR
+                    with self._active_lock:
+                        self._active.pop(seq, None)
+                    self._deliver_shard_error(fut, cb, dict(code=err, message="DealerSend failed", unknown=True))
+                    if hasattr(api, "IsConnected") and not api.IsConnected():
+                        try:
+                            api.Disconnect()
+                            self._apis[shard_idx] = _connect_shard(
+                                mt5, self.server_address, self.login, self.password, self.timeout_ms
+                            )
+                            api = self._apis[shard_idx]
+                        except Exception:
+                            logger.warning("Failed to reconnect in-process dealer shard %d", shard_idx)
+            if stopping:
+                return
 
     def submit(self, cmd: dict, pre_fields: Optional[dict] = None) -> Future:
         fut: Future = Future()
@@ -740,7 +778,7 @@ class InProcessDealerPool:
                 return fut
             self._seq += 1
             seq = self._seq
-        self._queues[cmd["login"] % self.connections].put((seq, cmd, pre_fields, fut))
+        self._queues[cmd["login"] % self.connections].put((seq, cmd, pre_fields, fut, None))
         return fut
 
     def submit_many(self, items: list[tuple[dict, Optional[dict]]]) -> list[Future]:
@@ -754,11 +792,36 @@ class InProcessDealerPool:
                 return futs
             base = self._seq
             self._seq += len(items)
-        queues = self._queues
+        buckets: dict[int, list] = {}
         connections = self.connections
         for idx, ((cmd, pre_fields), fut) in enumerate(zip(items, futs), start=1):
-            queues[cmd["login"] % connections].put((base + idx, cmd, pre_fields, fut))
+            sh = cmd["login"] % connections
+            buckets.setdefault(sh, []).append((base + idx, cmd, pre_fields, fut, None))
+        queues = self._queues
+        for sh, chunk in buckets.items():
+            queues[sh].put(chunk)
         return futs
+
+    def submit_many_cb(self, items: list[tuple[dict, Optional[dict], Callable[[dict], None]]]) -> None:
+        """Zero-Future batched submission delivering each result directly to its callback."""
+        if not items:
+            return
+        with self._seq_lock:
+            if self._closing:
+                closed_row = dict(code=MT_RET_ERR_TIMEOUT, message="Dealer pool shut down", unknown=True)
+                for _, _, cb in items:
+                    cb(closed_row)
+                return
+            base = self._seq
+            self._seq += len(items)
+        buckets: dict[int, list] = {}
+        connections = self.connections
+        for idx, (cmd, pre_fields, cb) in enumerate(items, start=1):
+            sh = cmd["login"] % connections
+            buckets.setdefault(sh, []).append((base + idx, cmd, pre_fields, None, cb))
+        queues = self._queues
+        for sh, chunk in buckets.items():
+            queues[sh].put(chunk)
 
     def shutdown(self) -> None:
         with self._seq_lock:
@@ -774,9 +837,9 @@ class InProcessDealerPool:
         with self._active_lock:
             pending = list(self._active.values())
             self._active.clear()
-        for _, _, fut in pending:
-            if not fut.done():
-                fut.set_result(dict(code=MT_RET_ERR_TIMEOUT, message="Dealer pool shut down", unknown=True))
+        closed_row = dict(code=MT_RET_ERR_TIMEOUT, message="Dealer pool shut down", unknown=True)
+        for _, _, fut, cb in pending:
+            self._deliver_shard_error(fut, cb, closed_row)
         for api in self._apis:
             if api is not None:
                 try:

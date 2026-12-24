@@ -715,6 +715,7 @@ class PumpingManager:
 
         self._recent_deals: OrderedDict[int, dict] = OrderedDict()
         self._deal_waiters: Dict[int, List[threading.Event]] = {}
+        self._deal_callbacks: Dict[int, List[Callable[[dict], None]]] = {}
         self._deal_lock = threading.Lock()
         self._max_recent_deals = 20000
         self._trade_orders: Dict[int, dict] = {}
@@ -1376,9 +1377,41 @@ class PumpingManager:
             if len(self._recent_deals) > self._max_recent_deals:
                 self._recent_deals.popitem(last=False)
             waiters = self._deal_waiters.pop(deal_ticket, None)
+            callbacks = self._deal_callbacks.pop(deal_ticket, None)
         if waiters:
             for ev in waiters:
                 ev.set()
+        if callbacks:
+            for cb in callbacks:
+                try:
+                    cb(deal_data)
+                except Exception as e:
+                    logger.debug("Deal settlement callback error for deal=%s: %s", deal_ticket, e)
+
+    def watch_deal(self, deal_ticket: int, callback: Callable[[dict], None]) -> Optional[dict]:
+        """Return cached deal immediately, or register a one-shot callback for OnDealAdd arrival."""
+        if deal_ticket <= 0:
+            return None
+        with self._deal_lock:
+            found = self._recent_deals.get(deal_ticket)
+            if found is not None:
+                return found
+            if self._connected and self._deal_sink is not None:
+                self._deal_callbacks.setdefault(deal_ticket, []).append(callback)
+        return None
+
+    def unwatch_deal(self, deal_ticket: int, callback: Callable[[dict], None]) -> None:
+        if deal_ticket <= 0:
+            return
+        with self._deal_lock:
+            callbacks = self._deal_callbacks.get(deal_ticket)
+            if callbacks:
+                try:
+                    callbacks.remove(callback)
+                except ValueError:
+                    pass
+                if not callbacks:
+                    self._deal_callbacks.pop(deal_ticket, None)
 
     def wait_deal(self, deal_ticket: int, timeout: float = 0.05) -> Optional[dict]:
         if deal_ticket <= 0:

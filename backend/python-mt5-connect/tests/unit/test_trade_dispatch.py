@@ -742,3 +742,106 @@ def test_close_settlement_coalesces_burst_into_parallel_chunks(monkeypatch):
         assert len(chunk_sizes) <= 6
     finally:
         dispatcher.shutdown()
+
+
+def test_close_settlement_races_on_deal_add_against_slow_rpc(monkeypatch):
+    import time
+    from pumping import PumpingManager
+
+    monkeypatch.setenv("MT5_CLOSE_DEAL_WAIT_MS", "0")
+    monkeypatch.setenv("MT5_CLOSE_DEAL_WORKERS", "2")
+    journal = Mock()
+    monkeypatch.setattr("trade_dispatch.configured_journal", lambda: journal)
+    journal.key.side_effect = lambda *parts: ":".join(map(str, parts))
+    journal.reserve.side_effect = lambda recs: [None] * len(recs)
+
+    pm = PumpingManager(server="localhost:443", login=1000, password="t", pump_mode="orders")
+    pm._connected = True
+    pm._deal_sink = object()
+    pm.seed_position_fields(
+        501,
+        {
+            "Login": 7,
+            "Symbol": "EURUSD",
+            "Position": 501,
+            "Action": 0,
+            "Volume": 100,
+            "VolumeExt": 1000000,
+            "PriceOpen": 1.1,
+            "PriceSL": 0.0,
+            "PriceTP": 0.0,
+        },
+    )
+
+    rpc_entered = threading.Event()
+    rpc_release = threading.Event()
+    api = Mock()
+    api.has_real_method.side_effect = lambda m: m == "request_close_deals"
+
+    def _slow_fetch(tickets, _timeout=15):
+        rpc_entered.set()
+        rpc_release.wait(timeout=3.0)
+        return [(888, 7, 999, 1, 1000000, -3.75, 1700000100)]
+
+    api.request_close_deals.side_effect = _slow_fetch
+    pool = Mock(max_connections=4)
+    pool.get_connection.return_value = nullcontext(Row(api=api))
+
+    class FakeStreamPool:
+        def submit_many_cb(self, items):
+            for cmd, _pf, cb in items:
+                cb(
+                    dict(
+                        code=0,
+                        message="OK",
+                        login=cmd["login"],
+                        order_ticket=999,
+                        deal_ticket=888,
+                        volume_ext=1000000,
+                        price=1.105,
+                    )
+                )
+
+        def shutdown(self):
+            pass
+
+    delivered = []
+    done_ev = threading.Event()
+
+    def _bridge_cb(seq, row):
+        delivered.append((seq, row))
+        done_ev.set()
+
+    dispatcher = TradeDispatcher(pool, 4, Mock(), pumping=pm, stream_pool=FakeStreamPool())
+    try:
+        cmd = dict(kind="trade", op="ClosePosition", reference="race1", login=7, position_ticket=501, volume_lots=0.01)
+        dispatcher.submit_claimed_batch([(42, cmd)], _bridge_cb)
+        assert rpc_entered.wait(timeout=2.0)
+
+        # Push OnDealAdd while DealRequestByTickets RPC is still blocked -> must resolve immediately!
+        pm._record_deal_settlement(
+            {
+                "deal_ticket": 888,
+                "login": 7,
+                "order_ticket": 999,
+                "entry": 1,
+                "volume_ext": 1000000,
+                "profit": -3.75,
+                "time": 1700000100,
+            }
+        )
+        assert done_ev.wait(timeout=1.0)
+        assert len(delivered) == 1
+        assert delivered[0][0] == 42
+        assert delivered[0][1]["profit_confirmed"] is True
+        assert delivered[0][1]["profit"] == -3.75
+
+        # Release the slow RPC and confirm zero duplicate callback delivery
+        rpc_release.set()
+        time.sleep(0.05)
+        assert len(delivered) == 1
+        journal.resolve.assert_not_called()
+    finally:
+        rpc_release.set()
+        dispatcher.shutdown()
+        pm.dispatcher.stop()

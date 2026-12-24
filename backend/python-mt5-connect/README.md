@@ -433,14 +433,15 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 | `MT5_TRADE_LANES` | 启用异步交易调度器（需同时配置 `MT5_JOURNAL_URL`） | `0` |
 | `MT5_DEALER_STREAMING` | 启用全双工流式异步 Dealer 引擎（消除攒批等待与队头阻塞） | `1` |
 | `MT5_DEALER_INPROCESS` | 流式 Dealer 进程内多连接模式（仅非阻塞 `DealerSend`，零 Pipe/pickle 开销；`0` 为独立子进程模式） | `1` |
-| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数 | `16` |
+| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数（匹配 TCP IW10 窗口，500 并发下每连接 ≤ 15 单） | `34` |
 | `MT5_DEALER_CONNECTIONS_PER_WORKER` | 子进程模式下每个 Dealer 工作进程的并发连接数 | `4` |
 | `MT5_TRADE_RPC_WORKERS` | 交易专用轻量隔离工作进程数（`pump_mode=0`，用于批量撤单、平仓成交结算查询与缓存未命中批量补查，与快照池隔离） | `8` |
 | `MT5_ORDER_CANCEL_BATCH_ENABLED` | 对已在本地 Pumping 校验归属的撤单启用 `OrderCancelBatch` 并行微批通道 | `1` |
-| `MT5_ORDER_CANCEL_WORKERS` | 批量撤单单波并行分片数（每片上限 125 单） | `6` |
-| `MT5_ORDER_CANCEL_COALESCE_MS` | 批量撤单突发合并窗口(毫秒) | `6` |
-| `MT5_CLOSE_DEAL_WAIT_MS` | 平仓后等待 `OnDealAdd` 推送与小批合并窗口(毫秒)，超时走专用池 `request_close_deals` | `15` |
-| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数（空闲拉取自适应大包，每批上限 200 单） | `6` |
+| `MT5_ORDER_CANCEL_WORKERS` | 批量撤单单波并行分片数（每片上限 125 单） | `4` |
+| `MT5_ORDER_CANCEL_COALESCE_MS` | 批量撤单突发合并窗口(毫秒) | `4` |
+| `MT5_CLOSE_DEAL_WAIT_MS` | 平仓后 `OnDealAdd` 实时竞速与小批合并窗口(毫秒)，未命中则并发走专用池 `request_close_deals` 并持续与 `OnDealAdd` 竞速 | `10` |
+| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数 | `6` |
+| `MT5_CLOSE_DEAL_BATCH_SIZE` | 平仓成交结算单批查询上限（票数） | `64` |
 | `MT5_JOURNAL_RESOLVE_WORKERS` | 执行账本异步确认并发线程数（单线程合并成单次 Lua `EVALSHA` 批落盘） | `1` |
 | `MT5_DEALER_COALESCE_MS` | 批处理 Dealer 合并窗口(毫秒) | `0` |
 | `MT5_DEALER_BURST_IDLE_MS` | 批处理 Dealer 突发空闲窗口(毫秒) | `2` |
