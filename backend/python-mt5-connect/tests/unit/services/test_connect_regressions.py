@@ -511,3 +511,113 @@ def test_fast_proto_to_dict_matches_message_to_dict():
     ):
         expected = MessageToDict(msg, preserving_proto_field_name=True, always_print_fields_with_no_presence=False)
         assert fn(msg) == expected
+
+
+def test_ws_direct_callback_no_relay_thread_and_disconnects_slow_trade_consumer():
+    import asyncio
+    from http_routers.ws import _DirectSubscriptionHandle, _make_dispatcher_thread
+    from pumping import EventDispatcher, EventType, PumpingEvent
+
+    dispatcher = EventDispatcher(max_queue_size=16)
+    pumping = Row(dispatcher=dispatcher, get_login_snapshot=lambda login: ([], [], None))
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+
+        # 1. Coalescing: 50 burst events trigger only a single call_soon_threadsafe wakeup
+        q_ok = asyncio.Queue(maxsize=64)
+        orig_cs = loop.call_soon_threadsafe
+        wakeups = []
+
+        def spy_cs(*args, **kwargs):
+            wakeups.append(1)
+            return orig_cs(*args, **kwargs)
+
+        loop.call_soon_threadsafe = spy_cs
+        try:
+            h_ok, stop_ok = _make_dispatcher_thread(pumping, ["deal.add"], loop, q_ok, login=7)
+            assert isinstance(h_ok, _DirectSubscriptionHandle)
+            h_ok.start()
+            for i in range(50):
+                dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": i + 1, "login": 7}))
+            # Non-matching login must not wake or enqueue
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 999, "login": 8}))
+            assert len(wakeups) == 1
+            await asyncio.sleep(0.02)
+            assert q_ok.qsize() == 50
+            stop_ok.set()
+        finally:
+            loop.call_soon_threadsafe = orig_cs
+
+        # 2. Slow trade consumer overflow in pending -> close sentinel 4008 & auto-unsubscribe
+        q = asyncio.Queue(maxsize=2)
+        handle, stop = _make_dispatcher_thread(pumping, ["deal.add"], loop, q, login=0)
+        handle.start()
+        assert dispatcher.subscriber_count() == 1
+        try:
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 1, "login": 7}))
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 2, "login": 7}))
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 3, "login": 7}))
+            await asyncio.sleep(0.05)
+            msg = await asyncio.wait_for(q.get(), 1.0)
+            assert msg["type"] == "__close__"
+            assert msg["code"] == 4008
+            assert dispatcher.subscriber_count() == 0
+        finally:
+            stop.set()
+
+        # 3. Slow trade consumer overflow in asyncio.Queue after prior drain -> close sentinel 4008
+        q2 = asyncio.Queue(maxsize=2)
+        handle2, stop2 = _make_dispatcher_thread(pumping, ["deal.add"], loop, q2, login=0)
+        handle2.start()
+        try:
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 10, "login": 7}))
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 11, "login": 7}))
+            await asyncio.sleep(0.02)
+            assert q2.qsize() == 2
+            dispatcher.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"deal_ticket": 12, "login": 7}))
+            await asyncio.sleep(0.02)
+            msg2 = await asyncio.wait_for(q2.get(), 1.0)
+            assert msg2["type"] == "__close__"
+            assert msg2["code"] == 4008
+            assert dispatcher.subscriber_count() == 0
+        finally:
+            stop2.set()
+
+        # 4. Quote stream overflows by dropping oldest (never disconnects)
+        q_quote = asyncio.Queue(maxsize=2)
+        h_q, stop_q = _make_dispatcher_thread(pumping, ["tick"], loop, q_quote, symbols={"EURUSD"})
+        h_q.start()
+        try:
+            for bid in (1.01, 1.02, 1.03, 1.04):
+                dispatcher.dispatch(PumpingEvent.now(EventType.TICK, {"symbol": "EURUSD", "bid": bid}))
+            await asyncio.sleep(0.02)
+            assert dispatcher.subscriber_count() == 1
+            got = [q_quote.get_nowait()["data"]["bid"], q_quote.get_nowait()["data"]["bid"]]
+            assert got == [1.03, 1.04]
+        finally:
+            stop_q.set()
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        dispatcher.stop()
+
+
+def test_query_service_skips_cache_invalidator_when_redis_disabled():
+    from pumping import EventDispatcher
+    from services.query_service import QueryService
+
+    dispatcher = EventDispatcher()
+    pumping = Row(dispatcher=dispatcher)
+    try:
+        svc_off = QueryService(pool_for(Mock()), cache=Row(enabled=False), pumping_manager=pumping)
+        assert svc_off._cache_invalidation_thread is None
+        assert dispatcher.subscriber_count() == 0
+        svc_off.shutdown()
+
+        svc_on = QueryService(pool_for(Mock()), cache=Row(enabled=True, delete_many=Mock()), pumping_manager=pumping)
+        assert svc_on._cache_invalidation_thread is not None
+        svc_on.shutdown()
+    finally:
+        dispatcher.stop()

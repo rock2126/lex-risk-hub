@@ -1,4 +1,5 @@
 import asyncio
+from collections import deque
 import hmac
 import json
 import logging
@@ -53,19 +54,33 @@ def _enqueue_control(queue: asyncio.Queue, item: dict) -> None:
 
 async def _run_ws_loop(ws: WebSocket, queue: asyncio.Queue) -> None:
     async def _sender() -> None:
-        last_hb = time.time()
+        last_hb = time.monotonic()
         while True:
-            timeout = _HEARTBEAT_INTERVAL - (time.time() - last_hb)
-            try:
-                if timeout <= 0:
-                    raise asyncio.TimeoutError
-                item = await asyncio.wait_for(queue.get(), timeout=timeout)
-                if not await _send_json(ws, item):
-                    return
-            except asyncio.TimeoutError:
+            timeout = _HEARTBEAT_INTERVAL - (time.monotonic() - last_hb)
+            if timeout <= 0:
                 if not await _send_json(ws, {"type": "heartbeat", "timestamp": _ts()}):
                     return
-                last_hb = time.time()
+                last_hb = time.monotonic()
+                continue
+            try:
+                item = queue.get_nowait()
+            except asyncio.QueueEmpty:
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=timeout)
+                except asyncio.TimeoutError:
+                    if not await _send_json(ws, {"type": "heartbeat", "timestamp": _ts()}):
+                        return
+                    last_hb = time.monotonic()
+                    continue
+            if isinstance(item, dict) and item.get("type") == "__close__":
+                await _send_json(ws, {"type": "error", "message": item.get("reason", "Slow consumer")})
+                try:
+                    await ws.close(code=int(item.get("code", 4008)), reason=item.get("reason", "Slow consumer"))
+                except Exception:
+                    pass
+                return
+            if not await _send_json(ws, item):
+                return
 
     async def _receiver() -> None:
         while True:
@@ -94,35 +109,27 @@ _ET_UNSUBSCRIBED = "system.unsubscribed"
 _ET_HEARTBEAT    = "system.heartbeat"
 
 
-def _enqueue_threadsafe(loop, queue: asyncio.Queue, payload) -> None:
+_QUOTE_ONLY_TYPES = frozenset({"tick", "tick.stat"})
+_WS_SLOW_CLOSE = {
+    "type": "__close__",
+    "code": 4008,
+    "reason": "Slow consumer queue overflow; reconnect to resync",
+}
+
+
+def _enqueue_threadsafe(
+    loop,
+    queue: asyncio.Queue,
+    payload,
+    *,
+    drop_oldest: bool = True,
+    on_overflow=None,
+) -> None:
     def _put():
         try:
             queue.put_nowait(payload)
         except asyncio.QueueFull:
-            try:
-                queue.get_nowait()
-            except asyncio.QueueEmpty:
-                pass
-            try:
-                queue.put_nowait(payload)
-            except asyncio.QueueFull:
-                pass
-
-    try:
-        loop.call_soon_threadsafe(_put)
-    except RuntimeError:
-        pass
-
-
-def _enqueue_batch_threadsafe(loop, queue: asyncio.Queue, payloads: list) -> None:
-    if not payloads:
-        return
-
-    def _put_batch():
-        for payload in payloads:
-            try:
-                queue.put_nowait(payload)
-            except asyncio.QueueFull:
+            if drop_oldest:
                 try:
                     queue.get_nowait()
                 except asyncio.QueueEmpty:
@@ -131,18 +138,61 @@ def _enqueue_batch_threadsafe(loop, queue: asyncio.Queue, payloads: list) -> Non
                     queue.put_nowait(payload)
                 except asyncio.QueueFull:
                     pass
+            else:
+                while not queue.empty():
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                try:
+                    queue.put_nowait(_WS_SLOW_CLOSE)
+                except asyncio.QueueFull:
+                    pass
+                if on_overflow is not None:
+                    on_overflow()
 
     try:
-        loop.call_soon_threadsafe(_put_batch)
+        loop.call_soon_threadsafe(_put)
     except RuntimeError:
         pass
+
+
+class _DirectStopHandle:
+    """Stop handle matching threading.Event interface for zero-thread callback WS streams."""
+
+    def __init__(self, on_stop):
+        import threading
+
+        self._ev = threading.Event()
+        self._on_stop = on_stop
+
+    def set(self) -> None:
+        if not self._ev.is_set():
+            self._ev.set()
+            self._on_stop()
+
+    def is_set(self) -> bool:
+        return self._ev.is_set()
+
+
+class _DirectSubscriptionHandle:
+    """Thread-compatible lifecycle handle (start/join) for direct callback WS delivery."""
+
+    def __init__(self, on_start):
+        self._on_start = on_start
+
+    def start(self) -> None:
+        self._on_start()
+
+    def join(self, timeout: Optional[float] = None) -> None:
+        return None
 
 
 def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=None,
                             *, invalidations_only=False):
     import threading
 
-    stop = threading.Event()
+    drop_oldest = bool(event_types) and all(et in _QUOTE_ONLY_TYPES for et in event_types)
 
     def _build_payload(event):
         et = getattr(event, "event_type", "")
@@ -209,49 +259,200 @@ def _make_dispatcher_thread(pumping, event_types, loop, queue, login=0, symbols=
             "timestamp": getattr(event, "timestamp", _ts()),
         }, False
 
+    # Fast zero-thread, coalesced direct-push path for real EventDispatcher instances.
+    # Producer (MT5 Pumping thread) only appends matched events and triggers at most ONE
+    # loop.call_soon_threadsafe(_drain) per burst, avoiding Wine socketpair syscall storms
+    # and keeping snapshot/payload assembly off the MT5 callback thread.
+    if callable(getattr(type(pumping.dispatcher), "subscribe_callback", None)):
+        max_pending = queue.maxsize if queue.maxsize > 0 else _WS_QUEUE_SIZE
+        pending = deque()
+        pending_lock = threading.Lock()
+        state = {
+            "sub_id": None,
+            "dropped": 0,
+            "delivered": 0,
+            "closed": False,
+            "scheduled": False,
+            "overflow": False,
+        }
+
+        def _unsubscribe():
+            sub_id = state["sub_id"]
+            if sub_id is not None:
+                state["sub_id"] = None
+                try:
+                    pumping.dispatcher.unsubscribe(sub_id)
+                except Exception:
+                    pass
+
+        stop_handle = _DirectStopHandle(_unsubscribe)
+
+        def _signal_slow_close():
+            while not queue.empty():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+            try:
+                queue.put_nowait(_WS_SLOW_CLOSE)
+            except asyncio.QueueFull:
+                pass
+
+        def _on_overflow():
+            if not state["closed"]:
+                state["closed"] = True
+                state["dropped"] += 1
+                logger.warning(
+                    "WS trade consumer overflow (login=%d, events=%s), closing stream for resync",
+                    login, event_types or "all",
+                )
+                stop_handle.set()
+
+        def _drain():
+            with pending_lock:
+                if state["overflow"]:
+                    pending.clear()
+                    state["scheduled"] = False
+                    overflowed = True
+                    batch = ()
+                elif not pending:
+                    state["scheduled"] = False
+                    return
+                else:
+                    overflowed = False
+                    batch = list(pending)
+                    pending.clear()
+                    state["scheduled"] = False
+
+            if overflowed:
+                _signal_slow_close()
+                _on_overflow()
+                return
+
+            if stop_handle.is_set() or state["closed"]:
+                return
+
+            try:
+                for event in batch:
+                    payload, unsub = _build_payload(event)
+                    if unsub:
+                        stop_handle.set()
+                        return
+                    if payload is None:
+                        continue
+                    try:
+                        queue.put_nowait(payload)
+                        state["delivered"] += 1
+                    except asyncio.QueueFull:
+                        if drop_oldest:
+                            try:
+                                queue.get_nowait()
+                                state["dropped"] += 1
+                            except asyncio.QueueEmpty:
+                                pass
+                            try:
+                                queue.put_nowait(payload)
+                                state["delivered"] += 1
+                            except asyncio.QueueFull:
+                                state["dropped"] += 1
+                        else:
+                            _signal_slow_close()
+                            _on_overflow()
+                            return
+            except Exception as e:
+                reason = "Event stream unavailable" if invalidations_only else str(e)
+                _enqueue_control(queue, {"type": "error", "message": reason})
+
+        def _on_events(events):
+            if stop_handle.is_set() or state["closed"]:
+                return
+            matched = []
+            for event in events:
+                et = getattr(event, "event_type", "")
+                if not et or et == _ET_HEARTBEAT:
+                    continue
+                if not invalidations_only and et != _ET_UNSUBSCRIBED and (login or symbols):
+                    ed = event.data if isinstance(event.data, dict) else None
+                    if ed is not None:
+                        if login and ed.get("login") and ed["login"] != login:
+                            continue
+                        if symbols and ed.get("symbol") and ed["symbol"] not in symbols:
+                            continue
+                matched.append(event)
+            if not matched:
+                return
+
+            need_schedule = False
+            overflow_now = False
+            with pending_lock:
+                if state["closed"] or state["overflow"]:
+                    return
+                if drop_oldest:
+                    for ev in matched:
+                        if len(pending) >= max_pending:
+                            pending.popleft()
+                            state["dropped"] += 1
+                        pending.append(ev)
+                else:
+                    if len(pending) + len(matched) > max_pending:
+                        pending.clear()
+                        state["overflow"] = True
+                        overflow_now = True
+                    else:
+                        pending.extend(matched)
+                if not state["scheduled"]:
+                    state["scheduled"] = True
+                    need_schedule = True
+
+            if overflow_now:
+                _on_overflow()
+            if need_schedule:
+                try:
+                    loop.call_soon_threadsafe(_drain)
+                except RuntimeError:
+                    with pending_lock:
+                        state["scheduled"] = False
+
+        def _stats():
+            return {
+                "queue_size": queue.qsize() + len(pending),
+                "dropped_count": state["dropped"],
+                "idle_time": 0.0,
+                "get_count": state["delivered"],
+            }
+
+        def _start():
+            state["sub_id"] = pumping.dispatcher.subscribe_callback(
+                _on_events, event_types=event_types, stats_fn=_stats
+            )
+
+        return _DirectSubscriptionHandle(_start), stop_handle
+
+    # Fallback thread path for test doubles / mock dispatchers without subscribe_callback.
+    stop = threading.Event()
+
     def _run():
         subscriber_id = None
         try:
             subscriber_id = pumping.dispatcher.subscribe(event_types=event_types)
-            has_batches = callable(getattr(type(pumping.dispatcher), "get_event_batches", None))
             while not stop.is_set():
                 _should_exit = False
-                if has_batches:
-                    for batch in pumping.dispatcher.get_event_batches(
-                        subscriber_id, timeout=5.0, max_batch=64, max_batches=32
-                    ):
-                        if stop.is_set():
-                            _should_exit = True
-                            break
-                        out = []
-                        for event in batch:
-                            payload, unsub = _build_payload(event)
-                            if unsub:
-                                _should_exit = True
-                                break
-                            if payload is not None:
-                                out.append(payload)
-                        if out:
-                            _enqueue_batch_threadsafe(loop, queue, out)
-                        if _should_exit:
-                            break
-                else:
-                    for event in pumping.dispatcher.get_events(subscriber_id, timeout=5.0, max_events=500):
-                        if stop.is_set():
-                            _should_exit = True
-                            break
-                        payload, unsub = _build_payload(event)
-                        if unsub:
-                            _should_exit = True
-                            break
-                        if payload is not None:
-                            _enqueue_threadsafe(loop, queue, payload)
+                for event in pumping.dispatcher.get_events(subscriber_id, timeout=5.0):
+                    if stop.is_set():
+                        _should_exit = True
+                        break
+                    payload, unsub = _build_payload(event)
+                    if unsub:
+                        _should_exit = True
+                        break
+                    if payload is not None:
+                        _enqueue_threadsafe(loop, queue, payload, drop_oldest=drop_oldest)
 
                 if _should_exit:
                     break
         except Exception as e:
             reason = "Event stream unavailable" if invalidations_only else str(e)
-            _enqueue_threadsafe(loop, queue, {"type": "error", "message": reason})
+            _enqueue_threadsafe(loop, queue, {"type": "error", "message": reason}, drop_oldest=True)
         finally:
             if subscriber_id is not None:
                 try:

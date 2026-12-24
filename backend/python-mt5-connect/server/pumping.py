@@ -8,10 +8,10 @@ import secrets
 import threading
 import time
 import uuid
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, Iterator, List, Optional, Set
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set
 
 from mt5_constants import (
     MARKET_ORDER_TYPES,
@@ -147,112 +147,142 @@ class PumpingEvent:
         )
 
 
-class RingQueue:
-    
-    def __init__(self, maxsize: int = 1000):
-        self._queue = deque(maxlen=maxsize)
-        self._maxsize = maxsize
-        self._condition = threading.Condition()
-        self._waiters = 0
-        
+_QUOTE_ONLY_EVENTS = frozenset({
+    EventType.TICK,
+    EventType.TICK_STAT,
+    EventType.TICK.value,
+    EventType.TICK_STAT.value,
+})
+
+
+def _default_overflow_policy(event_types: Optional[List[str]]) -> str:
+    if event_types and all(et in _QUOTE_ONLY_EVENTS for et in event_types):
+        return "drop_oldest"
+    return "disconnect"
+
+
+class _SubscriberQueue:
+    """Bounded stdlib queue.Queue wrapper with stats and explicit overflow policy.
+
+    - overflow_policy="disconnect" (default for trade/state streams): never silently drops
+      events; marks the slow subscriber evicted so the stream closes and the client resyncs.
+    - overflow_policy="drop_oldest" (for tick/quote streams): drops oldest frame to keep latest.
+    """
+
+    def __init__(self, maxsize: int = DEFAULT_QUEUE_SIZE, overflow_policy: str = "disconnect"):
+        self._queue: queue.Queue = queue.Queue(maxsize=max(1, maxsize))
+        self._maxsize = max(1, maxsize)
+        self.overflow_policy = overflow_policy
+        self.evicted = False
+        self.evict_reason = ""
         self._dropped_count = 0
         self._last_get_time = time.time()
         self._last_put_time = time.time()
         self._get_count = 0
-    
-    def put(self, item):
-        with self._condition:
-            if len(self._queue) >= self._maxsize:
-                self._dropped_count += 1
-            self._queue.append(item)
-            self._last_put_time = time.time()
-            if self._waiters > 0:
-                self._condition.notify()
 
-    def put_batch(self, items: List):
-        if not items:
-            return
-        with self._condition:
-            overflow = len(self._queue) + len(items) - self._maxsize
-            if overflow > 0:
-                self._dropped_count += overflow
-            self._queue.extend(items)
+    def put(self, item) -> bool:
+        """Returns False if this subscriber was evicted due to overflow."""
+        if self.evicted:
+            return False
+        try:
+            self._queue.put_nowait(item)
             self._last_put_time = time.time()
-            if self._waiters > 0:
-                self._condition.notify()
+            return True
+        except queue.Full:
+            if self.overflow_policy == "drop_oldest":
+                try:
+                    self._queue.get_nowait()
+                    self._dropped_count += 1
+                except queue.Empty:
+                    pass
+                try:
+                    self._queue.put_nowait(item)
+                except queue.Full:
+                    self._dropped_count += 1
+                self._last_put_time = time.time()
+                return True
+            self.evicted = True
+            self.evict_reason = "slow_consumer_overflow"
+            self._dropped_count += 1
+            return False
+
+    def put_batch(self, items: List) -> bool:
+        for item in items:
+            if not self.put(item):
+                return False
+        return True
 
     def get(self, timeout: float = None):
-        deadline = time.monotonic() + timeout if timeout is not None else None
-        with self._condition:
-            while not self._queue:
-                if deadline is not None:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise queue.Empty()
-                else:
-                    remaining = None
-                self._waiters += 1
-                try:
-                    self._condition.wait(timeout=remaining)
-                finally:
-                    self._waiters -= 1
-            item = self._queue.popleft()
-            self._last_get_time = time.time()
-            self._get_count += 1
-            return item
+        item = self._queue.get(timeout=timeout)
+        self._last_get_time = time.time()
+        self._get_count += 1
+        return item
 
     def get_batch(self, timeout: float = None, max_items: int = 64) -> List:
-        deadline = time.monotonic() + timeout if timeout is not None else None
-        with self._condition:
-            while not self._queue:
-                if deadline is not None:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise queue.Empty()
-                else:
-                    remaining = None
-                self._waiters += 1
-                try:
-                    self._condition.wait(timeout=remaining)
-                finally:
-                    self._waiters -= 1
-            batch = []
-            limit = max(1, max_items)
-            while self._queue and len(batch) < limit:
-                batch.append(self._queue.popleft())
-            self._last_get_time = time.time()
-            self._get_count += len(batch)
-            return batch
+        first = self._queue.get(timeout=timeout)
+        batch = [first]
+        limit = max(1, max_items)
+        while len(batch) < limit:
+            try:
+                batch.append(self._queue.get_nowait())
+            except queue.Empty:
+                break
+        self._last_get_time = time.time()
+        self._get_count += len(batch)
+        return batch
 
     def qsize(self) -> int:
-        return len(self._queue)
+        return self._queue.qsize()
 
     def empty(self) -> bool:
-        return len(self._queue) == 0
+        return self._queue.empty()
 
     def get_nowait(self):
-        with self._condition:
-            if not self._queue:
-                raise queue.Empty()
-            item = self._queue.popleft()
-            self._last_get_time = time.time()
-            self._get_count += 1
-            return item
-    
+        item = self._queue.get_nowait()
+        self._last_get_time = time.time()
+        self._get_count += 1
+        return item
+
     @property
     def dropped_count(self) -> int:
         return self._dropped_count
-    
+
     @property
     def idle_time(self) -> float:
         return time.time() - self._last_get_time
-    
+
     def touch(self):
         self._last_get_time = time.time()
-    
+
     @property
     def get_count(self) -> int:
         return self._get_count
+
+
+class _CallbackSubscriber:
+    """Zero-queue, zero-thread direct callback subscriber (e.g., WebSocket direct push)."""
+
+    def __init__(self, callback: Callable[[List[PumpingEvent]], None], stats_fn: Optional[Callable[[], dict]] = None):
+        self.callback = callback
+        self.stats_fn = stats_fn
+        self.created_at = time.time()
+        self.last_dispatch_time = self.created_at
+        self.dispatch_count = 0
+
+    def stats(self) -> dict:
+        if self.stats_fn is not None:
+            try:
+                s = self.stats_fn()
+                if isinstance(s, dict):
+                    return s
+            except Exception:
+                pass
+        return {
+            "queue_size": 0,
+            "dropped_count": 0,
+            "idle_time": 0.0,
+            "get_count": self.dispatch_count,
+        }
 
 
 class EventDispatcher:
@@ -261,9 +291,11 @@ class EventDispatcher:
     ZOMBIE_CLEANUP_INTERVAL = 30
     
     def __init__(self, max_queue_size: int = None):
-        self._subscribers: Dict[str, RingQueue] = {}
+        self._subscribers: Dict[str, _SubscriberQueue] = {}
+        self._callbacks: Dict[str, _CallbackSubscriber] = {}
         self._filters: Dict[str, Set[str]] = {}
         self._dispatch_snapshot: tuple = ()
+        self._callback_snapshot: tuple = ()
         self._lock = threading.Lock()
         self._max_queue_size = max_queue_size or DEFAULT_QUEUE_SIZE
         
@@ -271,14 +303,19 @@ class EventDispatcher:
         self._cleanup_stop_event = threading.Event()
         self._start_cleanup_thread()
         
-        logger.info("EventDispatcher initialized, max_queue_size=%d (ring buffer), zombie_threshold=%ds", 
+        logger.info("EventDispatcher initialized, max_queue_size=%d (bounded queue), zombie_threshold=%ds",
                     self._max_queue_size, self.ZOMBIE_IDLE_THRESHOLD)
 
     def _rebuild_dispatch_snapshot(self):
-        # Called under self._lock; immutable tuple allows lock-free reads on MT5 C++ callback threads.
+        # Called under self._lock; immutable tuples allow lock-free reads on MT5 C++ callback threads.
         self._dispatch_snapshot = tuple(
             (sub_id, q, frozenset(self._filters.get(sub_id, ())))
             for sub_id, q in self._subscribers.items()
+            if not q.evicted
+        )
+        self._callback_snapshot = tuple(
+            (sub_id, cb, frozenset(self._filters.get(sub_id, ())))
+            for sub_id, cb in self._callbacks.items()
         )
     
     def _start_cleanup_thread(self):
@@ -317,7 +354,7 @@ class EventDispatcher:
             self.unsubscribe(sub_id)
         
         logger.info("Zombie cleanup completed: removed %d subscribers, remaining=%d", 
-                    len(zombies), len(self._subscribers))
+                    len(zombies), self.subscriber_count())
     
     def stop(self):
         self._cleanup_stop_event.set()
@@ -329,28 +366,45 @@ class EventDispatcher:
         self, 
         event_types: Optional[List[str]] = None,
         subscriber_id: Optional[str] = None,
+        overflow_policy: Optional[str] = None,
     ) -> str:
         import traceback
         raw_stack = ''.join(traceback.format_stack()[-4:-1])
         caller_info = ' | '.join(part.strip() for part in raw_stack.replace('\n', ' | ').split(' | ') if part.strip())
+        policy = overflow_policy or _default_overflow_policy(event_types)
         
         with self._lock:
             sub_id = subscriber_id or str(uuid.uuid4())[:8]
             
-            if sub_id in self._subscribers:
+            if sub_id in self._subscribers or sub_id in self._callbacks:
                 logger.warning("[!] Subscriber ID conflict: %s already exists, generating new ID", sub_id)
                 sub_id = str(uuid.uuid4())
             
-            self._subscribers[sub_id] = RingQueue(maxsize=self._max_queue_size)
-            if event_types:
-                self._filters[sub_id] = set(event_types)
-            else:
-                self._filters[sub_id] = set()
+            self._subscribers[sub_id] = _SubscriberQueue(maxsize=self._max_queue_size, overflow_policy=policy)
+            self._filters[sub_id] = set(event_types) if event_types else set()
             self._rebuild_dispatch_snapshot()
             
-            logger.info("[+] New subscriber: %s, filters=%s, queue_size=%d, total=%d, caller=%s", 
-                        sub_id, event_types or "all", self._max_queue_size, 
-                        len(self._subscribers), caller_info)
+            logger.info("[+] New subscriber: %s, filters=%s, policy=%s, queue_size=%d, total=%d, caller=%s",
+                        sub_id, event_types or "all", policy, self._max_queue_size,
+                        len(self._subscribers) + len(self._callbacks), caller_info)
+            return sub_id
+
+    def subscribe_callback(
+        self,
+        callback: Callable[[List[PumpingEvent]], None],
+        event_types: Optional[List[str]] = None,
+        subscriber_id: Optional[str] = None,
+        stats_fn: Optional[Callable[[], dict]] = None,
+    ) -> str:
+        with self._lock:
+            sub_id = subscriber_id or str(uuid.uuid4())[:8]
+            if sub_id in self._subscribers or sub_id in self._callbacks:
+                sub_id = str(uuid.uuid4())
+            self._callbacks[sub_id] = _CallbackSubscriber(callback, stats_fn=stats_fn)
+            self._filters[sub_id] = set(event_types) if event_types else set()
+            self._rebuild_dispatch_snapshot()
+            logger.info("[+] New callback subscriber: %s, filters=%s, total=%d",
+                        sub_id, event_types or "all", len(self._subscribers) + len(self._callbacks))
             return sub_id
     
     def unsubscribe(self, subscriber_id: str):
@@ -360,36 +414,64 @@ class EventDispatcher:
         
         with self._lock:
             q = self._subscribers.pop(subscriber_id, None)
+            cb = self._callbacks.pop(subscriber_id, None)
             self._filters.pop(subscriber_id, None)
             self._rebuild_dispatch_snapshot()
+            remaining = len(self._subscribers) + len(self._callbacks)
             
-            if q:
-                logger.info("[-] Unsubscribed: %s (get_count=%d, dropped=%d, idle=%.1fs), remaining=%d, caller=%s", 
-                            subscriber_id, q.get_count, q.dropped_count, q.idle_time,
-                            len(self._subscribers), caller_info)
+            if q is not None:
+                logger.info("[-] Unsubscribed: %s (get_count=%d, dropped=%d, idle=%.1fs), remaining=%d, caller=%s",
+                            subscriber_id, q.get_count, q.dropped_count, q.idle_time, remaining, caller_info)
+            elif cb is not None:
+                logger.info("[-] Unsubscribed callback: %s (dispatched=%d), remaining=%d",
+                            subscriber_id, cb.dispatch_count, remaining)
             else:
-                logger.warning("[!] Unsubscribe called for non-existent subscriber: %s, caller=%s", 
+                logger.warning("[!] Unsubscribe called for non-existent subscriber: %s, caller=%s",
                               subscriber_id, caller_info)
     
     def dispatch(self, event: PumpingEvent):
-        snapshot = self._dispatch_snapshot
-        if not snapshot:
+        q_snap = self._dispatch_snapshot
+        cb_snap = self._callback_snapshot
+        if not q_snap and not cb_snap:
             return
 
-        log_messages = None
         et = event.event_type
+        evicted_any = False
+        log_messages = None
 
-        for sub_id, q, filters in snapshot:
+        for sub_id, q, filters in q_snap:
             if not filters or et in filters:
                 old_dropped = q.dropped_count
-                q.put(event)
-                if q.dropped_count > old_dropped and q.dropped_count % 1000 == 0:
+                if not q.put(event):
+                    evicted_any = True
                     if log_messages is None:
                         log_messages = []
                     log_messages.append((
-                        "RingQueue for subscriber %s dropped %d oldest events (keeping newest), idle=%.0fs",
+                        "Evicting slow subscriber %s (queue full at maxsize=%d, policy=%s, idle=%.0fs)",
+                        sub_id, self._max_queue_size, q.overflow_policy, q.idle_time,
+                    ))
+                elif q.dropped_count > old_dropped and q.dropped_count % 1000 == 0:
+                    if log_messages is None:
+                        log_messages = []
+                    log_messages.append((
+                        "Quote subscriber %s dropped %d oldest ticks (keeping newest), idle=%.0fs",
                         sub_id, q.dropped_count, q.idle_time,
                     ))
+
+        if evicted_any:
+            with self._lock:
+                self._rebuild_dispatch_snapshot()
+
+        if cb_snap:
+            single = [event]
+            for sub_id, cb, filters in cb_snap:
+                if not filters or et in filters:
+                    try:
+                        cb.dispatch_count += 1
+                        cb.last_dispatch_time = time.time()
+                        cb.callback(single)
+                    except Exception as e:
+                        logger.warning("Callback subscriber %s error: %s", sub_id, e)
 
         if log_messages:
             for fmt, *args in log_messages:
@@ -399,24 +481,47 @@ class EventDispatcher:
         if not events:
             return
 
-        snapshot = self._dispatch_snapshot
-        if not snapshot:
+        q_snap = self._dispatch_snapshot
+        cb_snap = self._callback_snapshot
+        if not q_snap and not cb_snap:
             return
 
+        evicted_any = False
         log_messages = None
 
-        for sub_id, q, filters in snapshot:
-            matched_events = [e for e in events if not filters or e.event_type in filters]
+        for sub_id, q, filters in q_snap:
+            matched_events = events if not filters else [e for e in events if e.event_type in filters]
             if matched_events:
                 old_dropped = q.dropped_count
-                q.put_batch(matched_events)
-                if q.dropped_count > old_dropped and q.dropped_count % 1000 == 0:
+                if not q.put_batch(matched_events):
+                    evicted_any = True
                     if log_messages is None:
                         log_messages = []
                     log_messages.append((
-                        "RingQueue for subscriber %s dropped %d oldest events (keeping newest), idle=%.0fs",
+                        "Evicting slow subscriber %s (queue full at maxsize=%d, policy=%s, idle=%.0fs)",
+                        sub_id, self._max_queue_size, q.overflow_policy, q.idle_time,
+                    ))
+                elif q.dropped_count > old_dropped and q.dropped_count % 1000 == 0:
+                    if log_messages is None:
+                        log_messages = []
+                    log_messages.append((
+                        "Quote subscriber %s dropped %d oldest ticks (keeping newest), idle=%.0fs",
                         sub_id, q.dropped_count, q.idle_time,
                     ))
+
+        if evicted_any:
+            with self._lock:
+                self._rebuild_dispatch_snapshot()
+
+        for sub_id, cb, filters in cb_snap:
+            matched_events = events if not filters else [e for e in events if e.event_type in filters]
+            if matched_events:
+                try:
+                    cb.dispatch_count += len(matched_events)
+                    cb.last_dispatch_time = time.time()
+                    cb.callback(matched_events)
+                except Exception as e:
+                    logger.warning("Callback subscriber %s batch error: %s", sub_id, e)
 
         if log_messages:
             for fmt, *args in log_messages:
@@ -437,6 +542,9 @@ class EventDispatcher:
         while event_count < max_events:
             if subscriber_id not in self._subscribers:
                 yield PumpingEvent.now(EventType.UNSUBSCRIBED, {"reason": "zombie_cleanup"})
+                return
+            if q.evicted:
+                yield PumpingEvent.now(EventType.UNSUBSCRIBED, {"reason": q.evict_reason or "slow_consumer_overflow"})
                 return
             
             try:
@@ -465,6 +573,9 @@ class EventDispatcher:
             if subscriber_id not in self._subscribers:
                 yield [PumpingEvent.now(EventType.UNSUBSCRIBED, {"reason": "zombie_cleanup"})]
                 return
+            if q.evicted:
+                yield [PumpingEvent.now(EventType.UNSUBSCRIBED, {"reason": q.evict_reason or "slow_consumer_overflow"})]
+                return
 
             try:
                 batch = q.get_batch(timeout=timeout, max_items=max_batch)
@@ -476,12 +587,12 @@ class EventDispatcher:
                 return
     
     def subscriber_count(self) -> int:
-        return len(self._subscribers)
+        return len(self._subscribers) + len(self._callbacks)
     
     def get_stats(self) -> Dict[str, Any]:
         with self._lock:
             stats = {
-                "subscriber_count": len(self._subscribers),
+                "subscriber_count": len(self._subscribers) + len(self._callbacks),
                 "max_queue_size": self._max_queue_size,
                 "subscribers": {}
             }
@@ -492,6 +603,8 @@ class EventDispatcher:
                     "idle_time": round(q.idle_time, 1),
                     "get_count": q.get_count,
                 }
+            for sub_id, cb in self._callbacks.items():
+                stats["subscribers"][sub_id] = cb.stats()
             return stats
 
 

@@ -55,7 +55,7 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
 
         self._cache_invalidation_stop = threading.Event()
         self._cache_invalidation_thread = None
-        if self._pumping and _PUMPING_AVAILABLE:
+        if self._pumping and _PUMPING_AVAILABLE and self._cache and getattr(self._cache, "enabled", False):
             self._start_cache_invalidation_listener()
 
         cache_status = "enabled" if cache and cache.enabled else "disabled"

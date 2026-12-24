@@ -631,11 +631,11 @@ class TestFallbackPollThrottle(unittest.TestCase):
 
 class TestHighConcurrencyCallbackOptimizations(unittest.TestCase):
 
-    def test_ring_queue_concurrent_wakeup_no_loss(self):
+    def test_bounded_queue_concurrent_wakeup_no_loss(self):
         import threading
-        from pumping import RingQueue
+        from pumping import _SubscriberQueue
 
-        q = RingQueue(maxsize=4096)
+        q = _SubscriberQueue(maxsize=4096, overflow_policy="disconnect")
         received = []
         done = threading.Event()
 
@@ -648,10 +648,59 @@ class TestHighConcurrencyCallbackOptimizations(unittest.TestCase):
         t = threading.Thread(target=consumer, daemon=True)
         t.start()
         for i in range(1000):
-            q.put(i)
+            self.assertTrue(q.put(i))
         self.assertTrue(done.wait(3.0))
         self.assertEqual(received, list(range(1000)))
         self.assertEqual(q.dropped_count, 0)
+        self.assertFalse(q.evicted)
+
+    def test_overflow_policy_disconnects_trade_and_drops_oldest_for_quotes(self):
+        from pumping import EventDispatcher, EventType, PumpingEvent
+
+        d = EventDispatcher(max_queue_size=3)
+        trade_sub = d.subscribe(event_types=[EventType.ORDER_ADD])
+        quote_sub = d.subscribe(event_types=[EventType.TICK])
+        try:
+            for i in range(5):
+                d.dispatch(PumpingEvent.now(EventType.ORDER_ADD, {"i": i}))
+                d.dispatch(PumpingEvent.now(EventType.TICK, {"i": i}))
+
+            # Trade subscriber must be evicted (UNSUBSCRIBED), never silently drop trades
+            trade_ev = next(d.get_events(trade_sub, timeout=0.1))
+            self.assertEqual(trade_ev.event_type, EventType.UNSUBSCRIBED)
+            self.assertEqual(trade_ev.data.get("reason"), "slow_consumer_overflow")
+
+            # Quote subscriber keeps newest 3 ticks
+            quote_evs = [e.data["i"] for e in d.get_events(quote_sub, timeout=0.05) if e.event_type == EventType.TICK]
+            self.assertEqual(quote_evs, [2, 3, 4])
+        finally:
+            d.unsubscribe(trade_sub)
+            d.unsubscribe(quote_sub)
+            d.stop()
+
+    def test_callback_subscriber_direct_delivery_and_stats(self):
+        from pumping import EventDispatcher, EventType, PumpingEvent
+
+        d = EventDispatcher(max_queue_size=16)
+        got = []
+        sub_id = d.subscribe_callback(
+            lambda evs: got.extend(e.data["i"] for e in evs),
+            event_types=[EventType.DEAL_ADD],
+            stats_fn=lambda: {"queue_size": 0, "dropped_count": 0, "idle_time": 0.0, "get_count": len(got)},
+        )
+        try:
+            self.assertEqual(d.subscriber_count(), 1)
+            d.dispatch(PumpingEvent.now(EventType.ORDER_ADD, {"i": 99}))
+            d.dispatch(PumpingEvent.now(EventType.DEAL_ADD, {"i": 1}))
+            d.dispatch_batch([PumpingEvent.now(EventType.DEAL_ADD, {"i": 2}), PumpingEvent.now(EventType.DEAL_ADD, {"i": 3})])
+            self.assertEqual(got, [1, 2, 3])
+            stats = d.get_stats()
+            self.assertEqual(stats["subscriber_count"], 1)
+            self.assertEqual(stats["subscribers"][sub_id]["get_count"], 3)
+        finally:
+            d.unsubscribe(sub_id)
+            self.assertEqual(d.subscriber_count(), 0)
+            d.stop()
 
     def test_dispatcher_event_batches_and_snapshot(self):
         from pumping import EventDispatcher, PumpingEvent
