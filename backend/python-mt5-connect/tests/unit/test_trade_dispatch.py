@@ -678,3 +678,67 @@ def test_batch_miss_lookup_batches_all_misses_in_one_call(monkeypatch):
         assert len(batch_calls) <= 3
     finally:
         dispatcher.shutdown()
+
+
+def test_close_settlement_coalesces_burst_into_parallel_chunks(monkeypatch):
+    monkeypatch.setenv("MT5_CLOSE_DEAL_WAIT_MS", "8")
+    monkeypatch.setenv("MT5_CLOSE_DEAL_WORKERS", "4")
+    journal = Mock()
+    monkeypatch.setattr("trade_dispatch.configured_journal", lambda: journal)
+    journal.key.side_effect = lambda *parts: ":".join(map(str, parts))
+    journal.reserve.side_effect = lambda recs: [None] * len(recs)
+
+    pumping = Mock()
+    pumping.get_position_fields.side_effect = lambda t: {
+        "Login": t,
+        "Symbol": "EURUSD",
+        "Position": t,
+        "Action": 0,
+        "Volume": 100,
+        "VolumeExt": 1000000,
+        "PriceOpen": 1.1,
+        "PriceSL": 0.0,
+        "PriceTP": 0.0,
+    }
+    pumping.wait_deal.return_value = None
+
+    chunk_sizes = []
+    lock = threading.Lock()
+    api = Mock()
+    api.has_real_method.side_effect = lambda m: m == "request_close_deals"
+
+    def _fetch_deals(tickets, _timeout=15):
+        with lock:
+            chunk_sizes.append(len(tickets))
+        return [(t, t, t, 1, 1000000, -1.25, 1700000000) for t in tickets]
+
+    api.request_close_deals.side_effect = _fetch_deals
+    pool = Mock(max_connections=4)
+    pool.get_connection.return_value = nullcontext(Row(api=api))
+
+    class FakeStreamPool:
+        def submit(self, cmd, pre_fields=None):
+            f = Future()
+            t = cmd["login"]
+            f.set_result(dict(code=0, message="OK", login=t, order_ticket=t, deal_ticket=t, volume_ext=1000000, price=1.1))
+            return f
+
+        def submit_many(self, items):
+            return [self.submit(c, pf) for c, pf in items]
+
+        def shutdown(self):
+            pass
+
+    dispatcher = TradeDispatcher(pool, 4, Mock(), pumping=pumping, stream_pool=FakeStreamPool())
+    try:
+        futs = [
+            dispatcher.submit("ClosePosition", Row(login=i, position_ticket=i, volume_lots=0.01), f"cls{i}")
+            for i in range(1, 201)
+        ]
+        results = [f.result(timeout=3) for f in futs]
+        assert all(r["code"] == 0 and r["profit_confirmed"] is True and r["profit"] == -1.25 for r in results)
+        assert sum(chunk_sizes) == 200
+        assert max(chunk_sizes) <= 125
+        assert len(chunk_sizes) <= 6
+    finally:
+        dispatcher.shutdown()

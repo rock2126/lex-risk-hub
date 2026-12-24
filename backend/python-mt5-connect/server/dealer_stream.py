@@ -17,6 +17,11 @@ from mt5_constants import (
     UNCERTAIN_TRADE_RETCODES,
 )
 
+try:
+    from dealer import DealerAnswer as _DealerAnswer
+except ImportError:
+    _DealerAnswer = None
+
 logger = logging.getLogger(__name__)
 
 
@@ -56,11 +61,13 @@ class _StreamingSink:
         pass
 
     def OnDealerAnswer(self, request):
-        from dealer import DealerAnswer
+        answer_cls = _DealerAnswer
+        if answer_cls is None:
+            from dealer import DealerAnswer as answer_cls
 
         received = time.perf_counter()
         try:
-            answer = DealerAnswer.from_request(request)
+            answer = answer_cls.from_request(request)
         except (AttributeError, TypeError, ValueError, OverflowError):
             logger.exception("Invalid streaming dealer response; execution status is unknown")
             self.finish(

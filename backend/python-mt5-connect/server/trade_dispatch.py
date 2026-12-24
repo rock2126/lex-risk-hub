@@ -420,12 +420,13 @@ class TradeDispatcher:
             self._order_cancel_batch = os.getenv("MT5_ORDER_CANCEL_BATCH_ENABLED", "1").lower() in ("1", "true", "yes")
             self._cancel_coalesce = float(os.getenv("MT5_ORDER_CANCEL_COALESCE_MS", "6")) / 1000.0
             self._cancel_workers = max(1, int(os.getenv("MT5_ORDER_CANCEL_WORKERS", "6")))
-            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "6")))
+            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "4")))
             self._resolve_workers = max(1, int(os.getenv("MT5_JOURNAL_RESOLVE_WORKERS", "1")))
             self._claim_q: queue.Queue = queue.Queue(maxsize=4096)
             self._lookup_q: queue.Queue = queue.Queue(maxsize=4096)
             self._cancel_q: queue.Queue = queue.Queue(maxsize=4096)
             self._settlement_q: queue.Queue = queue.Queue(maxsize=4096)
+            self._settlement_drain_lock = threading.Lock()
             self._resolve_q: queue.Queue = queue.Queue(maxsize=4096)
             self._login_lock = threading.Lock()
             self._login_queues: dict[int, deque[TradeWorkItem]] = {}
@@ -944,33 +945,13 @@ class TradeDispatcher:
 
     def _settlement_loop(self):
         while True:
-            items, stopping = self._drain(self._settlement_q, 200)
-            if items is None:
-                return
-            pending = []
-            if self._close_deal_wait > 0:
-                deadline = time.monotonic() + self._close_deal_wait
-                for idx, (job, row) in enumerate(items):
-                    deal = None
-                    if self.pumping is not None:
-                        rem = max(0.0, deadline - time.monotonic()) if idx == 0 else 0.0
-                        deal = self.pumping.wait_deal(int(row["deal_ticket"]), timeout=rem)
-                    if apply_close_deal_settlement(row, deal):
-                        self._resolve_q.put((job, row))
-                    else:
-                        pending.append((job, row))
-                while len(pending) < 200 and not stopping:
-                    rem = deadline - time.monotonic()
-                    if rem <= 0:
-                        break
-                    try:
-                        extra = self._settlement_q.get(timeout=rem)
-                    except queue.Empty:
-                        break
-                    if extra is None:
-                        stopping = True
-                        break
-                    job, row = extra
+            pending: list[tuple[TradeWorkItem, dict]] = []
+            stopping = False
+            with self._settlement_drain_lock:
+                items, stopping = self._drain(self._settlement_q, 125)
+                if items is None:
+                    return
+                for job, row in items:
                     deal = (
                         self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
                         if self.pumping is not None
@@ -980,17 +961,61 @@ class TradeDispatcher:
                         self._resolve_q.put((job, row))
                     else:
                         pending.append((job, row))
-                if pending and self.pumping is not None:
-                    still = []
-                    for job, row in pending:
-                        deal = self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
-                        if apply_close_deal_settlement(row, deal):
-                            self._resolve_q.put((job, row))
-                        else:
-                            still.append((job, row))
-                    pending = still
-            else:
-                pending = items
+
+                if pending and len(pending) < 125 and self._close_deal_wait > 0 and not stopping:
+                    deadline = time.monotonic() + self._close_deal_wait
+                    # Fast single-user wake if OnDealAdd lands right behind OnDealerAnswer.
+                    if len(pending) == 1 and self._settlement_q.empty() and self.pumping is not None:
+                        job0, row0 = pending[0]
+                        deal0 = self.pumping.wait_deal(
+                            int(row0["deal_ticket"]),
+                            timeout=min(self._close_deal_wait, 0.003),
+                        )
+                        if apply_close_deal_settlement(row0, deal0):
+                            self._resolve_q.put((job0, row0))
+                            pending.clear()
+
+                    while pending and len(pending) < 125 and not stopping:
+                        rem = deadline - time.monotonic()
+                        if rem <= 0:
+                            break
+                        try:
+                            extra = self._settlement_q.get(timeout=rem)
+                        except queue.Empty:
+                            break
+                        if extra is None:
+                            stopping = True
+                            break
+                        batch_extra = [extra]
+                        while len(pending) + len(batch_extra) < 125:
+                            try:
+                                nxt = self._settlement_q.get_nowait()
+                            except queue.Empty:
+                                break
+                            if nxt is None:
+                                stopping = True
+                                break
+                            batch_extra.append(nxt)
+                        for job, row in batch_extra:
+                            deal = (
+                                self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
+                                if self.pumping is not None
+                                else None
+                            )
+                            if apply_close_deal_settlement(row, deal):
+                                self._resolve_q.put((job, row))
+                            else:
+                                pending.append((job, row))
+
+                    if pending and self.pumping is not None:
+                        still = []
+                        for job, row in pending:
+                            deal = self.pumping.wait_deal(int(row["deal_ticket"]), timeout=0.0)
+                            if apply_close_deal_settlement(row, deal):
+                                self._resolve_q.put((job, row))
+                            else:
+                                still.append((job, row))
+                        pending = still
 
             if pending:
                 self._run_settlement_chunk(pending)
