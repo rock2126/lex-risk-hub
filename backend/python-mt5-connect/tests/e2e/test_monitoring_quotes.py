@@ -30,8 +30,8 @@ class pb:
     GetTicksResponse = quotes_pb2.GetTicksResponse
     GetLatestQuoteRequest = quotes_pb2.GetLatestQuoteRequest
     GetLatestQuoteResponse = quotes_pb2.GetLatestQuoteResponse
-    GetKlinesRequest = quotes_pb2.GetKlinesRequest
-    GetKlinesResponse = quotes_pb2.GetKlinesResponse
+    GetChartBarsRequest = quotes_pb2.GetChartBarsRequest
+    GetChartBarsResponse = quotes_pb2.GetChartBarsResponse
 
 def test_monitoring_service(grpc_stub):
     print("\n" + "="*60)
@@ -118,16 +118,16 @@ def test_quotes_service(grpc_stub):
     try:
         request = pb.GetTicksRequest(
             symbol="EURUSD",
-            from_timestamp=int(time.time()) - 3600,
-            to_timestamp=int(time.time()),
+            from_time=int(time.time()) - 3600,
+            to_time=int(time.time()),
             limit=10
         )
         response = grpc_stub.GetTicks(request)
         print(f"   返回码: {response.ret_code}")
-        if response.ret_code == 0:
-            print(f"   Tick数量: {len(response.ticks)}")
-            for tick in response.ticks[:3]:
-                dt = datetime.fromtimestamp(tick.timestamp)
+        if response.ret_code == 0 and response.result:
+            print(f"   Tick数量: {len(response.result.data)}")
+            for tick in response.result.data[:3]:
+                dt = datetime.fromtimestamp(tick.datetime)
                 print(f"     - {dt}: bid={tick.bid}, ask={tick.ask}, volume={tick.volume}")
         else:
             print(f"   错误: {response.ret_msg}")
@@ -141,12 +141,12 @@ def test_quotes_service(grpc_stub):
         request = pb.GetLatestQuoteRequest(symbol="EURUSD")
         response = grpc_stub.GetLatestQuote(request)
         print(f"   返回码: {response.ret_code}")
-        if response.ret_code == 0 and response.quote:
-            dt = datetime.fromtimestamp(response.quote.timestamp)
+        if response.ret_code == 0 and response.result:
+            dt = datetime.fromtimestamp(response.result.timestamp)
             print(f"   时间: {dt}")
-            print(f"   买价: {response.quote.bid}")
-            print(f"   卖价: {response.quote.ask}")
-            print(f"   成交量: {response.quote.volume}")
+            print(f"   买价: {response.result.bid}")
+            print(f"   卖价: {response.result.ask}")
+            print(f"   成交量: {response.result.volume}")
         else:
             print(f"   错误: {response.ret_msg}")
     except grpc.RpcError as e:
@@ -154,22 +154,22 @@ def test_quotes_service(grpc_stub):
     except Exception as e:
         print(f"   异常: {e}")
     
-    print("\n3. GetKlines - K线数据（已持久化到Redis）")
+    print("\n3. GetChartBars - K线数据（已持久化到Redis）")
     try:
-        request = pb.GetKlinesRequest(
+        request = pb.GetChartBarsRequest(
             symbol="EURUSD",
-            interval="1m",
-            from_timestamp=int(time.time()) - 3600,
-            to_timestamp=int(time.time()),
+            timeframe="1m",
+            from_time=int(time.time()) - 3600,
+            to_time=int(time.time()),
             limit=5
         )
-        response = grpc_stub.GetKlines(request)
+        response = grpc_stub.GetChartBars(request)
         print(f"   返回码: {response.ret_code}")
-        if response.ret_code == 0:
-            print(f"   K线数量: {len(response.klines)}")
-            for kline in response.klines[:3]:
-                dt = datetime.fromtimestamp(kline.timestamp)
-                print(f"     - {dt}: O={kline.open:.5f} H={kline.high:.5f} L={kline.low:.5f} C={kline.close:.5f} V={kline.volume}")
+        if response.ret_code == 0 and response.result:
+            print(f"   K线数量: {len(response.result.bars)}")
+            for bar in response.result.bars[:3]:
+                dt = datetime.fromtimestamp(bar.time)
+                print(f"     - {dt}: O={bar.open:.5f} H={bar.high:.5f} L={bar.low:.5f} C={bar.close:.5f} V={bar.volume}")
         else:
             print(f"   错误: {response.ret_msg}")
     except grpc.RpcError as e:
@@ -178,20 +178,20 @@ def test_quotes_service(grpc_stub):
         print(f"   异常: {e}")
 
 
-def test_kline_aggregation_accuracy(grpc_stub):
+def test_chart_bar_aggregation_accuracy(grpc_stub):
     print("\n" + "="*60)
     print("测试 K 线聚合准确性")
     print("="*60)
     
-    intervals = ["1m", "5m", "15m", "1h", "1d"]
+    timeframes = ["1m", "5m", "15m", "1h", "1d"]
     symbol = "EURUSD"
     
     print(f"\n🔢 测试交易品种: {symbol}")
-    print(f"📈 测试周期: {', '.join(intervals)}")
+    print(f"📈 测试周期: {', '.join(timeframes)}")
     
     results = {}
     
-    for interval in intervals:
+    for tf in timeframes:
         try:
             time_ranges = {
                 "1m": 86400,
@@ -200,47 +200,47 @@ def test_kline_aggregation_accuracy(grpc_stub):
                 "1h": 86400 * 30,
                 "1d": 86400 * 180
             }
-            time_range = time_ranges.get(interval, 86400)
+            time_range = time_ranges.get(tf, 86400)
             
-            request = pb.GetKlinesRequest(
+            request = pb.GetChartBarsRequest(
                 symbol=symbol,
-                interval=interval,
-                from_timestamp=int(time.time()) - time_range,
-                to_timestamp=int(time.time()),
+                timeframe=tf,
+                from_time=int(time.time()) - time_range,
+                to_time=int(time.time()),
                 limit=10
             )
             
-            response = grpc_stub.GetKlines(request)
+            response = grpc_stub.GetChartBars(request)
             
-            if response.ret_code == 0 and hasattr(response, 'result') and hasattr(response.result, 'klines') and len(response.result.klines) > 0:
-                klines = response.result.klines
+            if response.ret_code == 0 and hasattr(response, 'result') and hasattr(response.result, 'bars') and len(response.result.bars) > 0:
+                bars = response.result.bars
                 
                 valid = True
-                for kline in klines:
-                    if kline.high < max(kline.open, kline.close):
-                        print(f"   ❌ {interval}: 最高价 {kline.high} < max(开盘 {kline.open}, 收盘 {kline.close})")
+                for bar in bars:
+                    if bar.high < max(bar.open, bar.close):
+                        print(f"   ❌ {tf}: 最高价 {bar.high} < max(开盘 {bar.open}, 收盘 {bar.close})")
                         valid = False
-                    if kline.low > min(kline.open, kline.close):
-                        print(f"   ❌ {interval}: 最低价 {kline.low} > min(开盘 {kline.open}, 收盘 {kline.close})")
+                    if bar.low > min(bar.open, bar.close):
+                        print(f"   ❌ {tf}: 最低价 {bar.low} > min(开盘 {bar.open}, 收盘 {bar.close})")
                         valid = False
                 
-                results[interval] = {
+                results[tf] = {
                     'success': True,
-                    'count': len(klines),
+                    'count': len(bars),
                     'valid': valid
                 }
                 
                 status = "✅" if valid else "⚠️"
-                print(f"   {status} {interval}: {len(klines)} 根K线, 数据{'有效' if valid else '异常'}")
+                print(f"   {status} {tf}: {len(bars)} 根K线, 数据{'有效' if valid else '异常'}")
             else:
-                results[interval] = {'success': False, 'count': 0}
-                print(f"   ❌ {interval}: 获取失败 - {response.ret_msg}")
+                results[tf] = {'success': False, 'count': 0}
+                print(f"   ❌ {tf}: 获取失败 - {response.ret_msg}")
                 
         except Exception as e:
-            results[interval] = {'success': False, 'error': str(e)}
-            print(f"   ❌ {interval}: 异常 - {e}")
+            results[tf] = {'success': False, 'error': str(e)}
+            print(f"   ❌ {tf}: 异常 - {e}")
     
-    total = len(intervals)
+    total = len(timeframes)
     success = sum(1 for r in results.values() if r.get('success', False) and r.get('valid', False))
     
     print(f"\n🔢 聚合准确性测试结果:")
@@ -296,7 +296,7 @@ def test_multi_symbol_concurrent_query(grpc_stub):
             except:
                 pass
             
-            request = pb.GetTicksRequest(symbol=symbol, from_timestamp=from_time, to_timestamp=now)
+            request = pb.GetTicksRequest(symbol=symbol, from_time=from_time, to_time=now)
             response = grpc_stub.GetTicks(request, timeout=30)
             elapsed = time.time() - start
             
@@ -382,7 +382,7 @@ def test_notification_service(grpc_stub):
     print("\n1. SubscribeOrderNotifications - 订单通知流")
     print("   ✅ 测试文件已创建: test_notification_service.py")
     
-    print("\n2. SubscribeConfigNotifications - 配置通知流")
+    print("\n2. SubscribeUserNotifications - 用户变更通知流")
     print("   ✅ 测试文件已创建: test_notification_service.py")
     
     print("\n3. SubscribeQuotes - 行情通知流")
@@ -404,7 +404,7 @@ def main():
     try:
         test_monitoring_service(stub)
         test_quotes_service(stub)
-        test_kline_aggregation_accuracy(stub)
+        test_chart_bar_aggregation_accuracy(stub)
         test_multi_symbol_concurrent_query(stub)
         test_notification_service(stub)
         

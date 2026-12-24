@@ -61,15 +61,15 @@ class TestMessageFlowIntegration:
         
         mq_manager.publish('orders', {
             'type': 'order.add',
-            'order_id': 12345,
+            'order_ticket': 12345,
             'symbol': 'EURUSD',
-            'volume': 0.1,
+            'volume_lots': 0.1,
             'price': 1.1000,
         }, user_id=1000)
         
         mq_manager.publish('orders', {
             'type': 'order.update',
-            'order_id': 12345,
+            'order_ticket': 12345,
             'status': 'filled',
         }, user_id=1000)
         
@@ -80,7 +80,7 @@ class TestMessageFlowIntegration:
         msg1 = received_messages.get()
         assert msg1['topic'] == 'orders'
         assert msg1['data']['type'] == 'order.add'
-        assert msg1['data']['order_id'] == 12345
+        assert msg1['data']['order_ticket'] == 12345
         assert msg1['user_id'] == 1000
         assert 'timestamp' in msg1
     
@@ -205,7 +205,7 @@ class TestEventDispatcherMQIntegration:
         sub_id = dispatcher.subscribe(event_types=[EventType.ORDER_ADD])
         
         event = PumpingEvent.now(EventType.ORDER_ADD, {
-            'order_id': 99999,
+            'order_ticket': 99999,
             'symbol': 'GBPUSD',
             'action': 'buy',
         })
@@ -224,4 +224,4 @@ class TestEventDispatcherMQIntegration:
         assert received_in_mq.qsize() == 1
         msg = received_in_mq.get()
         assert msg['data']['type'] == 'order.add'
-        assert msg['data']['order_id'] == 99999
+        assert msg['data']['order_ticket'] == 99999

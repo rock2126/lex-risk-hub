@@ -45,9 +45,8 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
                     order_request = trade_pb2.SendOrderRequest(
                         login=login,
                         symbol="EURUSD",
-                        action=2,
-                        order_type=0,
-                        volume=0.01
+                        order_type="buy",
+                        volume_lots=0.01
                     )
                     grpc_stub.SendOrder(order_request)
                     print(f"   测试订单已发送")
@@ -66,8 +65,8 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
             print(f"\n[{notification_count}] 通知类型: {notification.notification_type}")
             if hasattr(notification, 'timestamp'):
                 print(f"    时间戳: {notification.timestamp}")
-            if hasattr(notification, 'order_id'):
-                print(f"    订单ID: {notification.order_id}")
+            if hasattr(notification, 'order_ticket'):
+                print(f"    订单票据: {notification.order_ticket}")
             if hasattr(notification, 'login'):
                 print(f"    登录ID: {notification.login}")
             if hasattr(notification, 'symbol'):
@@ -102,17 +101,16 @@ def test_subscribe_order_notifications(grpc_stub: rpc.MT5ManagerStub,
         assert False, "测试失败"
 
 
-def test_subscribe_config_notifications(grpc_stub: rpc.MT5ManagerStub, duration: int = 10):
+def test_subscribe_user_notifications(grpc_stub: rpc.MT5ManagerStub, duration: int = 10):
     print("\n" + "="*60)
-    print("测试 SubscribeConfigNotifications - 配置通知流")
+    print("测试 SubscribeUserNotifications - 用户变更通知流")
     print("="*60)
     
     try:
-        request = notification_pb2.SubscribeConfigNotificationsRequest()
+        request = notification_pb2.SubscribeUserNotificationsRequest()
         
-        print(f"\n📡 订阅配置变更通知:")
+        print(f"\n📡 订阅用户变更通知:")
         print(f"   监听时长: {duration}s")
-        print(f"   监听范围: 账户、组、产品配置")
         
         notification_count = 0
         start_time = time.time()
@@ -120,17 +118,15 @@ def test_subscribe_config_notifications(grpc_stub: rpc.MT5ManagerStub, duration:
         print(f"\n📥 接收通知 (最多 {duration}s):")
         print("-" * 60)
         
-        for notification in grpc_stub.SubscribeConfigNotifications(request):
+        for notification in grpc_stub.SubscribeUserNotifications(request):
             notification_count += 1
             elapsed = time.time() - start_time
             
-            print(f"\n[{notification_count}] 配置变更通知:")
-            if hasattr(notification, 'config_type'):
-                print(f"    配置类型: {notification.config_type}")
+            print(f"\n[{notification_count}] 用户变更通知:")
+            if hasattr(notification, 'event_type'):
+                print(f"    事件类型: {notification.event_type}")
             if hasattr(notification, 'timestamp'):
                 print(f"    时间戳: {notification.timestamp}")
-            if hasattr(notification, 'change_type'):
-                print(f"    变更类型: {notification.change_type}")
             if hasattr(notification, 'message'):
                 print(f"    消息: {notification.message}")
             
@@ -335,7 +331,7 @@ def main():
             trigger_order=False
         )
         
-        results['config_notifications'] = test_subscribe_config_notifications(stub, duration=10)
+        results['user_notifications'] = test_subscribe_user_notifications(stub, duration=10)
         
         results['quote_notifications'] = test_subscribe_quotes(
             stub, 

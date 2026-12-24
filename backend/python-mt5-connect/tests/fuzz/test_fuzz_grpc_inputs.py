@@ -88,19 +88,19 @@ def create_mock_request(**kwargs):
     defaults = {
         'login': 0,
         'symbol': '',
-        'name': '',
-        'volume': 0.0,
+        'volume_lots': 0.0,
         'order_type': '',
-        'price': 0.0,
-        'sl': 0.0,
-        'tp': 0.0,
+        'price_order': 0.0,
+        'price_trigger': 0.0,
+        'price_sl': 0.0,
+        'price_tp': 0.0,
+        'type_time': '',
+        'expiration': '',
         'comment': '',
-        'position': 0,
-        'ticket': 0,
-        'from': 0,
-        'to': 0,
-        'time_from': 0,
-        'time_to': 0,
+        'position_ticket': 0,
+        'order_ticket': 0,
+        'from_time': 0,
+        'to_time': 0,
         'group': '',
         'password': '',
         'master_password': '',
@@ -108,6 +108,7 @@ def create_mock_request(**kwargs):
         'first_name': '',
         'last_name': '',
         'middle_name': '',
+        'name': '',
         'leverage': 0,
         'balance': 0.0,
         'amount': 0.0,
@@ -119,7 +120,6 @@ def create_mock_request(**kwargs):
         'phone_password': '',
         'agent': 0,
         'limit_orders': 0,
-        'type': '',
     }
     
     merged = {**defaults, **kwargs}
@@ -156,38 +156,37 @@ class TestSendOrderFuzz:
         
         with patch('services.trade_service.MT5ConnectionPool'):
             with patch('services.trade_service.get_current_timestamp', return_value=1704067200):
-                with patch('services.trade_service.mt5manager'):
-                    try:
-                        from services.trade_service import TradeService
-                        
-                        mock_pool = Mock()
-                        mock_pool.stats.return_value = {}
-                        
-                        service = TradeService(mock_pool)
-                        service._thread_local.current_conn = Mock()
-                        service.simulate_timeout = False
-                        
-                        request = create_mock_request(
-                            login=login,
-                            symbol=symbol,
-                            volume=volume,
-                            type=order_type,
-                            price=price,
-                            sl=sl,
-                            tp=tp,
-                            comment=comment,
-                        )
-                        
-                        response = service.SendOrder.__wrapped__(service, request, Mock())
-                        
-                        assert response is not None
-                        assert hasattr(response, 'ret_code')
-                        
-                    except (ImportError, ModuleNotFoundError):
-                        pytest.skip("Module not available")
-                    except Exception as e:
-                        if "Segmentation fault" in str(e) or "core dumped" in str(e):
-                            pytest.fail(f"Crash detected: {e}")
+                try:
+                    from services.trade_service import TradeService
+                    
+                    mock_pool = Mock()
+                    mock_pool.stats.return_value = {}
+                    
+                    service = TradeService(mock_pool)
+                    service._thread_local.current_conn = Mock()
+                    service.simulate_timeout = False
+                    
+                    request = create_mock_request(
+                        login=login,
+                        symbol=symbol,
+                        volume_lots=volume,
+                        order_type=order_type,
+                        price_order=price,
+                        price_sl=sl,
+                        price_tp=tp,
+                        comment=comment,
+                    )
+                    
+                    response = service.SendOrder.__wrapped__(service, request, Mock())
+                    
+                    assert response is not None
+                    assert hasattr(response, 'ret_code')
+                    
+                except (ImportError, ModuleNotFoundError):
+                    pytest.skip("Module not available")
+                except Exception as e:
+                    if "Segmentation fault" in str(e) or "core dumped" in str(e):
+                        pytest.fail(f"Crash detected: {e}")
 
 
 class TestClosePositionFuzz:
@@ -221,8 +220,8 @@ class TestClosePositionFuzz:
                     
                     request = create_mock_request(
                         login=login,
-                        position=position,
-                        volume=volume,
+                        position_ticket=position,
+                        volume_lots=volume,
                     )
                     
                     response = service.ClosePosition.__wrapped__(service, request, Mock())
@@ -286,8 +285,7 @@ class TestGetDealsFuzz:
                     service._thread_local.current_conn.api.DealRequest.return_value = []
                     service.simulate_timeout = False
                     
-                    request = create_mock_request(login=login, to=time_to)
-                    setattr(request, 'from', time_from)
+                    request = create_mock_request(login=login, from_time=time_from, to_time=time_to)
                     
                     response = service.GetDeals.__wrapped__(service, request, Mock())
                     
@@ -318,7 +316,7 @@ class TestGetSymbolFuzz:
                     service.simulate_timeout = False
                     service._cache = None
                     
-                    request = create_mock_request(name=symbol)
+                    request = create_mock_request(symbol=symbol)
                     
                     response = service.GetSymbol(request, Mock())
                     
@@ -473,7 +471,7 @@ class TestBoundaryValues:
                     service.simulate_timeout = False
                     service._cache = None
                     
-                    request = create_mock_request(name="")
+                    request = create_mock_request(symbol="")
                     
                     response = service.GetSymbol(request, Mock())
                     

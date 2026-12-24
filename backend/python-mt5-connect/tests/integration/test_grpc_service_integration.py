@@ -71,11 +71,7 @@ class TestGrpcServiceIntegration:
     def test_get_deals(self, mt5_stub):
         import pb2 as pb
         
-        request = pb.GetDealsRequest(**{
-            "login": 1000,
-            "from": 0,
-            "to": 9999999999,
-        })
+        request = pb.GetDealsRequest(login=1000, from_time=0, to_time=9999999999)
         response = mt5_stub.GetDeals(request, timeout=10)
         
         assert response.ret_code == 0, f"GetDeals failed: {response.ret_msg}"
@@ -95,7 +91,7 @@ class TestGrpcServiceIntegration:
     def test_get_symbol(self, mt5_stub):
         import pb2 as pb
         
-        request = pb.GetSymbolRequest(name="EURUSD")
+        request = pb.GetSymbolRequest(symbol="EURUSD")
         response = mt5_stub.GetSymbol(request, timeout=10)
         
         assert response.ret_code == 0, f"GetSymbol failed: {response.ret_msg}"
@@ -136,18 +132,18 @@ class TestGrpcQuotesIntegration:
         
         assert response.ret_code == 0, f"GetTicks failed: {response.ret_msg}"
     
-    def test_get_klines(self, mt5_stub):
+    def test_get_chart_bars(self, mt5_stub):
         import pb2 as pb
         import time
         
         now = int(time.time())
-        request = pb.GetKlinesRequest(
+        request = pb.GetChartBarsRequest(
             symbol="EURUSD",
-            interval="1m",
-            from_timestamp=now - 3600,
-            to_timestamp=now,
+            timeframe="1m",
+            from_time=now - 3600,
+            to_time=now,
             limit=100
         )
-        response = mt5_stub.GetKlines(request, timeout=10)
+        response = mt5_stub.GetChartBars(request, timeout=10)
         
-        assert response.ret_code == 0, f"GetKlines failed: {response.ret_msg}"
+        assert response.ret_code == 0, f"GetChartBars failed: {response.ret_msg}"
