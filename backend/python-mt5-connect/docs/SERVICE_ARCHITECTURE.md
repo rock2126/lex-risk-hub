@@ -82,7 +82,7 @@
 
 缓存架构:
 
-- `GetPositions`: Redis Cache → **Pump 本地 PositionGet（微秒级，无超时）** → Singleflight(PositionRequest) fallback
+- `GetPositions`: Redis Cache → **Pump 本地 PositionGet（微秒级，无超时）** → PositionRequest fallback
 - `GetAllOrders` Opened/PendingOnly: Redis Cache → 并行执行 OrderRequestOpen + **Pump 本地 PositionGet**
 - 其他方法: Redis Cache → Pool 直连 (UserRequest/UserAccountRequest 等)
 

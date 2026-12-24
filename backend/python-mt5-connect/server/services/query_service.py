@@ -1,6 +1,5 @@
 import datetime
 import logging
-import os
 import threading
 import time as time_module
 from typing import Optional, TYPE_CHECKING
@@ -20,7 +19,6 @@ from mt5_utils import (
     build_mt_con_symbol,
 )
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
-from mt5_singleflight import Singleflight, TooManyWaitersError
 
 if TYPE_CHECKING:
     from pumping import PumpingManager
@@ -54,13 +52,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
 
         self._cache = cache
         self._pumping = pumping_manager
-        self._singleflight = Singleflight()
-
-        max_concurrent = int(os.environ.get(
-            "MT5_MAX_CONCURRENT_OPEN_ORDER_QUERIES",
-            str(max(pool.max_connections // 2, 5))
-        ))
-        self._open_orders_semaphore = threading.Semaphore(max_concurrent)
 
         self._cache_invalidation_stop = threading.Event()
         self._cache_invalidation_thread = None
@@ -68,8 +59,8 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
             self._start_cache_invalidation_listener()
 
         cache_status = "enabled" if cache and cache.enabled else "disabled"
-        logger.info("QueryService initialized with %d methods, cache=%s, max_concurrent_open_orders=%d",
-                    len(self.METHODS), cache_status, max_concurrent)
+        logger.info("QueryService initialized with %d methods, cache=%s",
+                    len(self.METHODS), cache_status)
 
     def shutdown(self):
         logger.info("QueryService shutting down...")
@@ -214,20 +205,12 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                     )
 
             try:
-                user = self._singleflight.do(f"user:{request.login}", _fetch, timeout=15)
+                user = _fetch()
             except MT5TimeoutError as e:
                 logger.error("GetUser timeout: %s", e)
                 return pb.GetUserResponse(
                     ret_code=ERROR_TIMEOUT,
                     ret_msg=f"MT5 API 超时: {e}",
-                    time_now=get_current_timestamp(),
-                    result=pb.MTUser()
-                )
-            except TooManyWaitersError as e:
-                logger.warning("GetUser overloaded: login=%s error=%s", request.login, e)
-                return pb.GetUserResponse(
-                    ret_code=ERROR_TIMEOUT,
-                    ret_msg=f"服务繁忙，请稍后重试: {e}",
                     time_now=get_current_timestamp(),
                     result=pb.MTUser()
                 )
@@ -280,7 +263,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 lambda: api.UserRequestByGroup(group_name),
                 timeout=10,
                 operation="UserRequestByGroup",
-                singleflight_key=f"users_group:{group_name}"
             )
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
@@ -324,14 +306,12 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                     lambda: api.UserLogins("*"),
                     timeout=10,
                     operation="UserLogins",
-                    singleflight_key="users:total"
                 )
             else:
                 entries = mt5_call_with_timeout(
                     lambda: api.UserRequestByGroup("*"),
                     timeout=10,
                     operation="UserRequestByGroup",
-                    singleflight_key="users:total"
                 )
             total = len(entries) if entries else 0
         except MT5TimeoutError as e:
@@ -400,9 +380,7 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 )
 
         try:
-            account = self._singleflight.do(
-                f"account:{request.login}", _fetch, timeout=35
-            )
+            account = _fetch()
         except MT5TimeoutError as e:
             logger.error("GetAccount timeout: %s", e)
             return pb.GetAccountResponse(
@@ -520,22 +498,12 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                     )
 
             try:
-                positions = self._singleflight.do(
-                    f"position:{request.login}", _fetch, timeout=35
-                )
+                positions = _fetch()
             except MT5TimeoutError as e:
                 logger.error("GetPositions timeout: login=%s error=%s", request.login, e)
                 return pb.GetPositionsResponse(
                     ret_code=ERROR_TIMEOUT,
                     ret_msg=f"MT5 API 超时: {e}",
-                    time_now=get_current_timestamp(),
-                    result=pb.GetPositionsResponse.Result(data=[])
-                )
-            except TooManyWaitersError as e:
-                logger.warning("GetPositions overloaded: login=%s error=%s", request.login, e)
-                return pb.GetPositionsResponse(
-                    ret_code=ERROR_TIMEOUT,
-                    ret_msg=f"服务繁忙，请稍后重试: {e}",
                     time_now=get_current_timestamp(),
                     result=pb.GetPositionsResponse.Result(data=[])
                 )
@@ -589,28 +557,13 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 logger.debug("GetOpenOrders cache hit: login=%s", request.login)
                 return cached
 
-        acquired = self._open_orders_semaphore.acquire(timeout=5)
-        if not acquired:
-            logger.warning("GetOpenOrders rejected: too many concurrent requests, login=%s", request.login)
-            return pb.GetOpenOrdersResponse(
-                ret_code=ERROR_TIMEOUT,
-                ret_msg="请求过多，请稍后重试",
-                time_now=get_current_timestamp(),
-                result=pb.GetOpenOrdersResponse.Result(data=[])
-            )
-
         try:
-            def _do_fetch_orders():
-                with self._pool.get_connection() as conn:
-                    return mt5_call_with_timeout(
-                        lambda: conn.api.OrderRequestOpen(request.login),
-                        timeout=30,
-                        operation="OrderRequestOpen",
-                    )
-
-            orders = self._singleflight.do(
-                f"order_open:{request.login}", _do_fetch_orders, timeout=35
-            )
+            with self._pool.get_connection() as conn:
+                orders = mt5_call_with_timeout(
+                    lambda: conn.api.OrderRequestOpen(request.login),
+                    timeout=30,
+                    operation="OrderRequestOpen",
+                )
             order_list = [build_mt_order(order) for order in orders] if orders else []
 
             logger.debug("GetOpenOrders success: login=%s count=%d", request.login, len(order_list))
@@ -631,8 +584,8 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 time_now=get_current_timestamp(),
                 result=pb.GetOpenOrdersResponse.Result(data=[])
             )
-        except (TimeoutError, TooManyWaitersError) as e:
-            logger.error("GetOpenOrders timeout/overloaded: login=%s error=%s", request.login, e)
+        except TimeoutError as e:
+            logger.error("GetOpenOrders timeout: login=%s error=%s", request.login, e)
             return pb.GetOpenOrdersResponse(
                 ret_code=ERROR_TIMEOUT,
                 ret_msg=f"请求超时: {e}",
@@ -647,8 +600,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 time_now=get_current_timestamp(),
                 result=pb.GetOpenOrdersResponse.Result(data=[])
             )
-        finally:
-            self._open_orders_semaphore.release()
 
     @with_pool_connection
     def GetHistoryOrders(self, request, context):
@@ -715,7 +666,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 lambda: api.HistoryRequest(login, from_time, to_time),
                 timeout=30,
                 operation="HistoryRequest",
-                singleflight_key=f"history_orders_today:{login}:{today_str}",
             )
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
@@ -769,7 +719,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                     lambda: api.HistoryRequest(login, range_start, range_end),
                     timeout=30,
                     operation="HistoryRequest",
-                    singleflight_key=f"history_orders:{login}:{range_start}:{range_end}",
                 )
             except MT5TimeoutError as e:
                 self._mark_conn_poisoned(e.operation)
@@ -859,7 +808,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 lambda: api.DealRequest(login, from_time, to_time),
                 timeout=30,
                 operation="DealRequest",
-                singleflight_key=f"deal_today:{login}:{today_str}",
             )
         except MT5TimeoutError as e:
             self._mark_conn_poisoned(e.operation)
@@ -917,7 +865,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                     lambda: api.DealRequest(login, range_start, range_end),
                     timeout=30,
                     operation="DealRequest",
-                    singleflight_key=f"deal_hist:{login}:{range_start}:{range_end}",
                 )
             except MT5TimeoutError as e:
                 self._mark_conn_poisoned(e.operation)
@@ -1178,7 +1125,6 @@ class QueryService(BaseService, rpc.MT5ManagerServicer):
                 lambda: api.group_request_array("*"),
                 timeout=30,
                 operation="GroupRequestArray",
-                singleflight_key="groups:all"
             )
 
             last_error = mt5manager.LastError() if hasattr(mt5manager, 'LastError') else "N/A"

@@ -23,7 +23,6 @@ from mt5_constants import (
     MT_RET_ERR_NOTFOUND,
     POSITION_ACTION_BUY,
 )
-from mt5_singleflight import Singleflight
 from mt5_timeout import mt5_call_with_timeout, MT5TimeoutError
 from mt5_utils import (
     SUCCESS,
@@ -57,7 +56,6 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
 
     def __init__(self, pool: MT5ConnectionPool):
         super().__init__(pool)
-        self._flight = Singleflight()
         self._report_cache = {}
         self._report_cache_lock = threading.Lock()
 
@@ -68,14 +66,11 @@ class ReportsService(BaseService, rpc.MT5ManagerServicer):
             if hit and now < hit[0]:
                 return hit[1]
 
-        def _do():
-            resp = compute()
-            if getattr(resp, 'ret_code', ERROR_GENERIC) == SUCCESS:
-                with self._report_cache_lock:
-                    self._report_cache[key] = (time.time() + REPORT_CACHE_TTL, resp)
-            return resp
-
-        return self._flight.do(f"report:{key}", _do)
+        resp = compute()
+        if getattr(resp, 'ret_code', ERROR_GENERIC) == SUCCESS:
+            with self._report_cache_lock:
+                self._report_cache[key] = (time.time() + REPORT_CACHE_TTL, resp)
+        return resp
 
     def _fetch_users(self, conn, group_mask: str = "*"):
         if conn.api.has_real_method('UserRequestByGroup'):

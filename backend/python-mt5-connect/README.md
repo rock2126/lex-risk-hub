@@ -253,7 +253,6 @@ push → GitHub Actions → Build Docker → Deploy to K8s
 │   ├── connection_pool.py        # MT5 连接池
 │   ├── mt5_worker.py             # MT5 调用子进程隔离（每连接一个 worker 进程）
 │   ├── mt5_timeout.py            # API 调用超时封装
-│   ├── mt5_singleflight.py       # 并发去重（相同 key 只发一次 MT5 调用）
 │   ├── cache.py                  # Redis 缓存
 │   ├── auth.py                   # 认证拦截器
 │   ├── telemetry.py              # OpenTelemetry
@@ -441,7 +440,7 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 | `MT5_ORDER_CANCEL_WORKERS` | 批量撤单单波并行分片数（每片上限 125 单） | `6` |
 | `MT5_ORDER_CANCEL_COALESCE_MS` | 批量撤单突发合并窗口(毫秒) | `6` |
 | `MT5_CLOSE_DEAL_WAIT_MS` | 平仓后等待 `OnDealAdd` 推送与小批合并窗口(毫秒)，超时走专用池 `request_close_deals` | `15` |
-| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数 | `8` |
+| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数（空闲拉取自适应大包，每批上限 200 单） | `6` |
 | `MT5_JOURNAL_RESOLVE_WORKERS` | 执行账本异步确认并发线程数（单线程合并成单次 Lua `EVALSHA` 批落盘） | `1` |
 | `MT5_DEALER_COALESCE_MS` | 批处理 Dealer 合并窗口(毫秒) | `0` |
 | `MT5_DEALER_BURST_IDLE_MS` | 批处理 Dealer 突发空闲窗口(毫秒) | `2` |

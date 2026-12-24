@@ -420,7 +420,7 @@ class TradeDispatcher:
             self._order_cancel_batch = os.getenv("MT5_ORDER_CANCEL_BATCH_ENABLED", "1").lower() in ("1", "true", "yes")
             self._cancel_coalesce = float(os.getenv("MT5_ORDER_CANCEL_COALESCE_MS", "6")) / 1000.0
             self._cancel_workers = max(1, int(os.getenv("MT5_ORDER_CANCEL_WORKERS", "6")))
-            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "8")))
+            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "6")))
             self._resolve_workers = max(1, int(os.getenv("MT5_JOURNAL_RESOLVE_WORKERS", "1")))
             self._claim_q: queue.Queue = queue.Queue(maxsize=4096)
             self._lookup_q: queue.Queue = queue.Queue(maxsize=4096)
@@ -927,10 +927,24 @@ class TradeDispatcher:
                     }
         return {}
 
-    def _settlement_loop(self):
+    def _run_settlement_chunk(self, pending: list[tuple[TradeWorkItem, dict]]) -> None:
         fast_fetch = getattr(self._stream_pool, "fetch_deals", None)
+        deal_tickets = [int(row["deal_ticket"]) for _, row in pending]
+        deals_by_ticket = {}
+        try:
+            if fast_fetch is not None:
+                deals_by_ticket = fast_fetch(deal_tickets)
+            else:
+                deals_by_ticket = self._rpc_fetch_close_deals(deal_tickets)
+        except Exception:
+            logger.exception("Close deal settlement fallback lookup failed; realized profit needs reconciliation")
+        for job, row in pending:
+            apply_close_deal_settlement(row, deals_by_ticket.get(int(row["deal_ticket"])))
+            self._resolve_q.put((job, row))
+
+    def _settlement_loop(self):
         while True:
-            items, stopping = self._drain(self._settlement_q, 128)
+            items, stopping = self._drain(self._settlement_q, 200)
             if items is None:
                 return
             pending = []
@@ -945,7 +959,7 @@ class TradeDispatcher:
                         self._resolve_q.put((job, row))
                     else:
                         pending.append((job, row))
-                while len(pending) < 64 and not stopping:
+                while len(pending) < 200 and not stopping:
                     rem = deadline - time.monotonic()
                     if rem <= 0:
                         break
@@ -979,18 +993,7 @@ class TradeDispatcher:
                 pending = items
 
             if pending:
-                deal_tickets = [int(row["deal_ticket"]) for _, row in pending]
-                deals_by_ticket = {}
-                try:
-                    if fast_fetch is not None:
-                        deals_by_ticket = fast_fetch(deal_tickets)
-                    else:
-                        deals_by_ticket = self._rpc_fetch_close_deals(deal_tickets)
-                except Exception:
-                    logger.exception("Close deal settlement fallback lookup failed; realized profit needs reconciliation")
-                for job, row in pending:
-                    apply_close_deal_settlement(row, deals_by_ticket.get(int(row["deal_ticket"])))
-                    self._resolve_q.put((job, row))
+                self._run_settlement_chunk(pending)
             if stopping:
                 return
 

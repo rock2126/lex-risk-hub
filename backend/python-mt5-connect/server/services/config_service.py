@@ -9,7 +9,6 @@ from pb2 import mt5_service_pb2_grpc as rpc
 from .base_service import BaseService
 from cache import CacheKeys, CacheTTL
 from connection_pool import MT5ConnectionPool
-from mt5_singleflight import Singleflight
 from mt5_timeout import mt5_call_with_timeout
 from mt5_utils import (
     SUCCESS,
@@ -39,8 +38,6 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         super().__init__(pool)
         self._admin_service = admin_service
         self._cache = cache
-        # Admin 会话只支持单并发，假期枚举需合并并发请求。
-        self._singleflight = Singleflight()
 
     def _admin(self):
         if self._admin_service is None:
@@ -185,11 +182,8 @@ class ConfigService(BaseService, rpc.MT5ManagerServicer):
         try:
             logger.info("Getting holidays list (year=%s)", year_filter or "all")
 
-            def _fetch():
-                with self._admin() as admin_api:
-                    return self._list_holidays(admin_api)
-
-            entries = self._singleflight.do("holidays:list", _fetch, timeout=60)
+            with self._admin() as admin_api:
+                entries = self._list_holidays(admin_api)
             pb_holidays = []
             for _pos, h in entries:
                 year = int(getattr(h, 'Year', 0))

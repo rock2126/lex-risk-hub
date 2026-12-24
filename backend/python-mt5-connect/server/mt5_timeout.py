@@ -36,24 +36,10 @@ def mt5_call_with_timeout(
     func: Callable[[], T],
     timeout: float = None,
     operation: str = "MT5 API call",
-    singleflight_key: str = None,
     **kwargs,
 ) -> T:
-    global _stuck_thread_count
-    
     if timeout is None:
         timeout = DEFAULT_MT5_API_TIMEOUT
-    
-    if singleflight_key:
-        global _singleflight
-        if _singleflight is not None:
-            result = _singleflight.do(
-                singleflight_key,
-                lambda: _mt5_call_raw(func, timeout, operation),
-                timeout=timeout + 5
-            )
-            return result
-    
     return _mt5_call_raw(func, timeout, operation)
 
 
@@ -186,12 +172,3 @@ def shutdown_executor():
                        "they will be killed on process exit", stuck)
     else:
         logger.info("Shutdown: no stuck MT5 API threads, clean exit")
-
-
-try:
-    from mt5_singleflight import Singleflight
-    _singleflight = Singleflight()
-    logger.info("Singleflight initialized for MT5 API call deduplication")
-except ImportError:
-    _singleflight = None
-    logger.info("mt5_singleflight not available, singleflight disabled")
