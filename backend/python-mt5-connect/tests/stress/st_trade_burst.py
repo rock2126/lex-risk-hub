@@ -102,7 +102,10 @@ class Conn:
         status = int(hdr[0].split()[1])
         headers = {k.lower(): v.strip() for k, v in (x.split(":", 1) for x in hdr[1:] if ":" in x)}
         data = await self.reader.readexactly(int(headers["content-length"]))
-        return status, json.loads(data)
+        parsed = json.loads(data)
+        if "x-mt5-dealer-ms" in headers and isinstance(parsed, dict):
+            parsed["dealer_ms"] = float(headers["x-mt5-dealer-ms"])
+        return status, parsed
 
     async def warm(self):
         for attempt in range(3):
@@ -189,8 +192,8 @@ async def bench(n, name):
                 ms=(e - s) / 1e6,
                 http=status,
                 code=d.get("ret_code", -1),
-                order=int(d.get("order_id") or 0),
-                deal=d.get("deal_id"),
+                order=int(d.get("order_ticket") or 0),
+                deal=d.get("deal_ticket"),
                 confirmed=d.get("profit_confirmed"),
                 dealer=d.get("dealer_ms"),
                 profit=d.get("profit"),
@@ -235,9 +238,9 @@ async def bench(n, name):
             dict(
                 login=login,
                 symbol="EURUSD",
-                type=kind,
-                price=0 if kind == "buy" else price,
-                volume=0.01,
+                order_type=kind,
+                price_order=0 if kind == "buy" else price,
+                volume_lots=0.01,
                 comment=tag + ("ope" if kind == "buy" else "pen") + str(login),
             ),
         )
@@ -253,7 +256,7 @@ async def bench(n, name):
         )
         await stage(
             "amend",
-            lambda login: ("PUT", prefix + "orders/" + str(orders[login][1]), dict(login=login, price=update)),
+            lambda login: ("PATCH", prefix + "orders/" + str(orders[login][1]), dict(login=login, price_order=update)),
             "ord",
             n,
             lambda v: abs(v[4] - update) < 0.000001,
@@ -268,14 +271,14 @@ async def bench(n, name):
         pos = await stage("open", lambda login: order(login, "buy"), "pos", n, lambda v: v[6].startswith(tag))
         await stage(
             "protect",
-            lambda login: ("PUT", prefix + "orders/" + str(pos[login][1]), dict(login=login, sl=sl)),
+            lambda login: ("PATCH", prefix + "positions/" + str(pos[login][1]), dict(login=login, price_sl=sl)),
             "pos",
             n,
             lambda v: abs(v[4] - sl) < 0.000001,
         )
         await stage(
             "close",
-            lambda login: ("POST", prefix + "positions/" + str(pos[login][1]) + "/close", dict(login=login, volume=0.01)),
+            lambda login: ("POST", prefix + "positions/" + str(pos[login][1]) + "/close", dict(login=login, volume_lots=0.01)),
             "pos",
             0,
             lambda v: True,
@@ -298,7 +301,7 @@ async def bench(n, name):
                     req = (
                         ("DELETE", prefix + "orders/" + str(v[1]) + "?login=" + str(login))
                         if kind == "ord"
-                        else ("POST", prefix + "positions/" + str(v[1]) + "/close", dict(login=login, volume=0.01))
+                        else ("POST", prefix + "positions/" + str(v[1]) + "/close", dict(login=login, volume_lots=0.01))
                     )
                     response = await asyncio.wait_for(c.send(await c.req(*req)), 30)
                     log(dict(cleanup=kind, login=login, code=response[1].get("ret_code")))

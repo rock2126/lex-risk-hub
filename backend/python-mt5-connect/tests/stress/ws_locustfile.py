@@ -117,8 +117,8 @@ class WSNotificationUser(WSUser):
         self._ws_task("WS/margin-calls", "/margin-calls", params={"login": TEST_LOGIN})
 
     @task(2)
-    def ws_config_notifications(self):
-        self._ws_task("WS/config-notifications", "/config-notifications")
+    def ws_users(self):
+        self._ws_task("WS/users", "/users")
 
 
 class WSQuotesUser(WSUser):

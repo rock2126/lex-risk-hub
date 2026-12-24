@@ -28,7 +28,7 @@ print('\nGetting total users:')
 try:
     req = pb2.GetUsersTotalRequest()
     resp = stub.GetUsersTotal(req, timeout=10)
-    print(f'  Total users: {resp.total}')
+    print(f'  Total users: {resp.result.total}')
 except Exception as e:
     print(f'  ERROR: {e}')
 

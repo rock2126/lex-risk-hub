@@ -142,78 +142,79 @@ def check(name: str, method: str, path: str, body=None,
 
 def test_monitoring():
     print("\n── Monitoring ──────────────────────────────────────────")
-    check("HealthCheck",           "GET", "/api/v1/monitoring/health",           expect_keys=["healthy"])
-    check("GetServerTime",         "GET", "/api/v1/monitoring/server-time",       expect_keys=["time_now"])
-    check("GetServerInfo",         "GET", "/api/v1/monitoring/server-info",       expect_keys=["result"])
-    check("GetConnectionPoolStats","GET", "/api/v1/monitoring/pool-stats",        expect_keys=["ret_code"])
-    check("GetSystemMetrics",      "GET", "/api/v1/monitoring/system-metrics",    expect_keys=["ret_code"])
-    check("GetOnlineUsers",        "GET", "/api/v1/monitoring/online-users",      expect_keys=["ret_code"])
-    check("GetSubscriberStats",    "GET", "/api/v1/monitoring/subscriber-stats",  expect_keys=["ret_code"])
+    check("HealthCheck",           "GET", "/api/v1/monitoring/health",                expect_keys=["healthy"])
+    check("GetServerTime",         "GET", "/api/v1/monitoring/server-time",           expect_keys=["time_now"])
+    check("GetServerInfo",         "GET", "/api/v1/monitoring/server-info",           expect_keys=["result"])
+    check("GetConnectionPoolStats","GET", "/api/v1/monitoring/connection-pool-stats", expect_keys=["ret_code"])
+    check("GetSystemMetrics",      "GET", "/api/v1/monitoring/system-metrics",        expect_keys=["ret_code"])
+    check("GetOnlineUsers",        "GET", "/api/v1/monitoring/online-users",          expect_keys=["ret_code"])
+    check("GetSubscriberStats",    "GET", "/api/v1/monitoring/subscriber-stats",      expect_keys=["ret_code"])
 
 
 def test_query():
     print("\n── Query ────────────────────────────────────────────────")
-    check("GetUser",               "GET", f"/api/v1/query/users/{LOGIN}",         expect_keys=["ret_code"])
-    check("GetUsersTotal",         "GET", "/api/v1/query/users/total",            expect_keys=["ret_code"])
-    check("GetUsersFromGroup",     "GET", "/api/v1/query/users?group=managers%5Cadministrators&limit=5", expect_keys=["ret_code"])
-    check("GetAccount",            "GET", f"/api/v1/query/accounts/{LOGIN}",      expect_keys=["ret_code"])
-    check("GetAllAccounts",        "GET", "/api/v1/query/accounts?limit=5",       expect_keys=["ret_code"])
-    check("GetPositions",          "GET", f"/api/v1/query/positions/{LOGIN}",     expect_keys=["ret_code"])
-    check("GetDeals",              "GET", f"/api/v1/query/deals/{LOGIN}?from=0&to=9999999999", expect_keys=["ret_code"])
-    check("GetAllOrders",          "GET", f"/api/v1/query/orders/{LOGIN}",        expect_keys=["ret_code"])
-    check("GetAllSymbols",         "GET", "/api/v1/query/symbols",                expect_keys=["ret_code"])
-    check("GetSymbol",             "GET", "/api/v1/query/symbols/EURUSD",         expect_keys=["ret_code"])
-    check("GetAllGroups",          "GET", "/api/v1/query/groups",                 expect_keys=["ret_code"])
-    check("GetAllRequests",        "GET", "/api/v1/query/requests",               expect_keys=["ret_code"])
-    check("TotalRequest",          "GET", "/api/v1/query/requests/total",         expect_keys=["ret_code"])
-    check("GetOrder",              "GET", "/api/v1/query/orders/single/0",         expect_keys=["ret_code"])
-    check("GetHistoryOrdersByTickets", "GET", f"/api/v1/query/orders/history?login={LOGIN}&tickets=99999999", expect_keys=["ret_code"])
-    check("GetRequest",            "GET", "/api/v1/query/requests/0",              expect_keys=["ret_code"])
+    check("GetUser",               "GET", f"/api/v1/query/users/{LOGIN}",             expect_keys=["ret_code"])
+    check("GetUsersTotal",         "GET", "/api/v1/query/users/total",                expect_keys=["ret_code"])
+    check("GetUsersByGroup",       "GET", "/api/v1/query/users?group=managers%5Cadministrators&limit=5", expect_keys=["ret_code"])
+    check("GetAccount",            "GET", f"/api/v1/query/accounts/{LOGIN}",          expect_keys=["ret_code"])
+    check("GetAccounts",           "GET", "/api/v1/query/accounts?limit=5",           expect_keys=["ret_code"])
+    check("GetPositions",          "GET", f"/api/v1/query/positions/{LOGIN}",         expect_keys=["ret_code"])
+    check("GetDeals",              "GET", f"/api/v1/query/deals/{LOGIN}?from_time=0&to_time=9999999999", expect_keys=["ret_code"])
+    check("GetOpenOrders",         "GET", f"/api/v1/query/open-orders/{LOGIN}",       expect_keys=["ret_code"])
+    check("GetHistoryOrders",      "GET", f"/api/v1/query/history-orders/{LOGIN}?from_time=0&to_time=9999999999", expect_keys=["ret_code"])
+    check("GetAllSymbols",         "GET", "/api/v1/query/symbols",                    expect_keys=["ret_code"])
+    check("GetSymbol",             "GET", "/api/v1/query/symbols/EURUSD",             expect_keys=["ret_code"])
+    check("GetAllGroups",          "GET", "/api/v1/query/groups",                     expect_keys=["ret_code"])
+    check("GetDealerRequests",     "GET", "/api/v1/query/dealer-requests",            expect_keys=["ret_code"])
+    check("GetDealerRequestsTotal","GET", "/api/v1/query/dealer-requests/total",      expect_keys=["ret_code"])
+    check("GetOrder",              "GET", "/api/v1/query/orders/0",                   expect_keys=["ret_code"])
+    check("GetHistoryOrdersByTickets", "GET", "/api/v1/query/history-orders?order_tickets=99999999", expect_keys=["ret_code"])
+    check("GetDealerRequest",      "GET", "/api/v1/query/dealer-requests/0",          expect_keys=["ret_code"])
 
 
 def test_quotes():
-    print("\n── Quotes / K-Lines ────────────────────────────────────")
-    check("GetKlines",             "GET", "/api/v1/quotes/klines?symbol=EURUSD&interval=M1&limit=5",    expect_keys=["ret_code"])
-    check("GetHistoryKlines",      "GET", "/api/v1/quotes/klines/history?symbol=EURUSD&interval=1m&from_timestamp=1700000000&to_timestamp=1700003600", expect_keys=["ret_code"])
-    check("GetLatestQuote",        "GET", "/api/v1/quotes/latest?symbol=EURUSD",  expect_keys=["ret_code"])
-    check("GetLatestQuotes(batch)","GET", "/api/v1/quotes/latest-batch?symbols=EURUSD,GBPUSD", expect_keys=["ret_code"])
+    print("\n── Quotes / Chart Bars ─────────────────────────────────")
+    check("GetChartBars",          "GET", "/api/v1/quotes/bars?symbol=EURUSD&timeframe=M1&limit=5",    expect_keys=["ret_code"])
+    check("GetHistoryBars",        "GET", "/api/v1/quotes/bars/history?symbol=EURUSD&timeframe=1m&from_time=1700000000&to_time=1700003600", expect_keys=["ret_code"])
+    check("GetLatestQuote",        "GET", "/api/v1/quotes/latest?symbol=EURUSD",      expect_keys=["ret_code"])
+    check("GetLatestQuotes(batch)","GET", "/api/v1/quotes/latest/batch?symbols=EURUSD,GBPUSD", expect_keys=["ret_code"])
     check("GetTicks",              "GET", "/api/v1/quotes/ticks?symbol=EURUSD&limit=5", expect_keys=["ret_code"])
-    check("GetTickStat",           "GET", "/api/v1/quotes/tick-stat?symbol=EURUSD", expect_keys=["ret_code"])
+    check("GetTickStat",           "GET", "/api/v1/quotes/tick-stat?symbol=EURUSD",   expect_keys=["ret_code"])
 
 
 def test_config():
     print("\n── Config ───────────────────────────────────────────────")
-    check("GetServerConfig",       "GET", "/api/v1/config/server-config",         expect_keys=["ret_code"])
-    check("GetHolidays",           "GET", "/api/v1/config/holidays",              expect_keys=["ret_code"])
-    check("GetRoutes",             "GET", "/api/v1/config/routes",                expect_keys=["ret_code"])
-    check("GetDataSources",        "GET", "/api/v1/config/data-sources",          expect_keys=["ret_code"])
-    check("UpdateServerConfig",    "PUT",  "/api/v1/config/server-config",
+    check("GetServerConfig",       "GET", "/api/v1/config/server-config",             expect_keys=["ret_code"])
+    check("GetHolidays",           "GET", "/api/v1/config/holidays",                  expect_keys=["ret_code"])
+    check("GetRoutes",             "GET", "/api/v1/config/routes",                    expect_keys=["ret_code"])
+    check("GetFeeders",            "GET", "/api/v1/config/feeders",                   expect_keys=["ret_code"])
+    check("UpdateServerConfig",    "PUT", "/api/v1/config/server-config",
           body={"config_json": "{}"},
           expect_keys=["ret_code"])
     check("AddHoliday(SDK不支持,预期业务错误)", "POST", "/api/v1/config/holidays",
           body={"name": "__test_holiday__", "start_date": "1999-01-01", "end_date": "1999-01-01"},
           expect_keys=["ret_code"], probe=True)
-    check("DeleteHoliday",         "DELETE","/api/v1/config/holidays/0",          expect_keys=["ret_code"])
+    check("DeleteHoliday",         "DELETE","/api/v1/config/holidays/0",              expect_keys=["ret_code"])
     check("UpdateRoute",           "PUT",  "/api/v1/config/routes",
-          body={"route_id": "", "enabled": True},
+          body={"route_name": "", "enabled": True},
           expect_keys=["ret_code"])
 
 
 def test_reports():
     print("\n── Reports ──────────────────────────────────────────────")
-    check("GetAccountSummary",     "GET", "/api/v1/reports/account-summary",      expect_keys=["ret_code"])
-    check("GetMarketSummary",      "GET", "/api/v1/reports/market-summary",       expect_keys=["ret_code"])
-    check("GetCurrencySummary",    "GET", "/api/v1/reports/currency-summary",     expect_keys=["ret_code"])
-    check("GetDailyReport",        "GET", "/api/v1/reports/daily-report",         expect_keys=["ret_code"])
-    check("GetJournalLogs",        "GET", "/api/v1/reports/journal-logs?limit=5", expect_keys=["ret_code"])
+    check("GetAccountSummary",     "GET", "/api/v1/reports/account-summary",          expect_keys=["ret_code"])
+    check("GetMarketSummary",      "GET", "/api/v1/reports/market-summary",           expect_keys=["ret_code"])
+    check("GetCurrencySummary",    "GET", "/api/v1/reports/currency-summary",         expect_keys=["ret_code"])
+    check("GetDailyReport",        "GET", "/api/v1/reports/daily-report",             expect_keys=["ret_code"])
+    check("GetJournalLogs",        "GET", "/api/v1/reports/journal-logs?limit=5",     expect_keys=["ret_code"])
     check("GenerateReport",        "POST", "/api/v1/reports/generate",
-          body={"report_type": "profit_loss", "login": LOGIN, "from": 1700000000, "to": 1700003600},
+          body={"report_type": "profit_loss", "login": LOGIN, "from_time": 1700000000, "to_time": 1700003600},
           expect_keys=["ret_code"])
 
 
 def test_admin():
     print("\n── Admin ────────────────────────────────────────────────")
-    check("GetSpreadConfig",       "GET", "/api/v1/admin/spread-config?symbol=EURUSD", expect_keys=["ret_code"])
+    check("GetSpreadConfig",       "GET", "/api/v1/admin/spreads?symbol=EURUSD",      expect_keys=["ret_code"])
     _new_login = 97000000 + int(time.time()) % 1000000
     check(f"AddUser({_new_login})", "POST",   "/api/v1/admin/users",
           body={"login": _new_login, "group": "demo\\TEST\\COPY\\DEV\\USD", "leverage": 100,
@@ -222,14 +223,14 @@ def test_admin():
     check("UpdateUser",            "PUT",    f"/api/v1/admin/users/{TEST_LOGIN}",
           body={"comment": "http_api_test"},
           expect_keys=["ret_code"], expect_ret0=True)
-    check("CreateOrUpdateSymbol(TSTHT)", "POST", "/api/v1/admin/symbols",
+    check("UpsertSymbol(TSTHT)",   "POST",   "/api/v1/admin/symbols",
           body={"symbol": "TSTHT", "description": "HTTP Test", "currency_base": "USD",
                 "currency_profit": "USD", "currency_margin": "USD", "digits": 2, "point": 0.01,
                 "contract_size": 1.0, "volume_min": 0.01, "volume_max": 100.0, "volume_step": 0.01},
           expect_keys=["ret_code"], expect_ret0=True)
     check("DeleteSymbol(TSTHT)",   "DELETE", "/api/v1/admin/symbols/TSTHT",
           expect_keys=["ret_code"], expect_ret0=True)
-    check("UpdateSpread(无效品种)", "PUT",    "/api/v1/admin/spread",
+    check("UpdateSpread(无效品种)", "PUT",    "/api/v1/admin/spreads",
           body={"symbol": "__NONEXISTENT_SYMBOL__", "spread": 100},
           expect_keys=["ret_code"], probe=True)
 
@@ -254,45 +255,45 @@ def test_trade_skip_destructive():
     print("\n── Trade (真实下单生命周期 + 探活) ──────────────────────")
     req("POST", "/api/v1/balance/deposit", {"login": TEST_LOGIN, "amount": 1000, "comment": "margin funding"})
     check("SendOrder",           "POST",   "/api/v1/trade/orders",
-          body={"login": TEST_LOGIN, "symbol": ORDER_SYMBOL, "volume": 0.01,
-                "type": "buy", "comment": "http_api_test"},
+          body={"login": TEST_LOGIN, "symbol": ORDER_SYMBOL, "volume_lots": 0.01,
+                "order_type": "buy", "comment": "http_api_test"},
           expect_keys=["ret_code"], expect_ret0=True)
     time.sleep(1)
     _st, _pos = req("GET", f"/api/v1/query/positions/{TEST_LOGIN}")
     _plist = _pos.get("data") or (_pos.get("result", {}) or {}).get("data") or []
-    _pids = [int(p.get("expert_position_id") or p.get("position") or 0)
+    _pids = [int(p.get("position") or 0)
              for p in _plist if p.get("symbol") == ORDER_SYMBOL]
     if _pids:
         for _pid in _pids:
             check(f"ClosePosition(#{_pid})", "POST", f"/api/v1/trade/positions/{_pid}/close",
-                  body={"login": TEST_LOGIN, "volume": 0.01},
+                  body={"login": TEST_LOGIN, "volume_lots": 0.01},
                   expect_keys=["ret_code"], expect_ret0=True)
     else:
         check("ClosePosition(真实持仓)", "GET", f"/api/v1/query/positions/{TEST_LOGIN}",
               expect_status=599)
 
-    check("UpdateOrder(无效ID)",   "PUT",    "/api/v1/trade/orders/0",
-          body={"login": TEST_LOGIN, "sl": 0.0, "tp": 0.0},
+    check("ModifyOrder(无效ID)",   "PATCH",  "/api/v1/trade/orders/0",
+          body={"login": TEST_LOGIN, "price_sl": 0.0, "price_tp": 0.0},
           expect_keys=["ret_code"], probe=True)
-    check("DeleteOrder(无效ID)",   "DELETE", "/api/v1/trade/orders/0",
+    check("ModifyPosition(无效ID)","PATCH",  "/api/v1/trade/positions/0",
+          body={"login": TEST_LOGIN, "price_sl": 0.0, "price_tp": 0.0},
           expect_keys=["ret_code"], probe=True)
-    check("BatchClosePositions(空列表)", "POST", "/api/v1/trade-async/positions/batch-close",
-          body={"positions": []},
+    check("CancelOrder(无效ID)",   "DELETE", "/api/v1/trade/orders/0",
           expect_keys=["ret_code"], probe=True)
-    check("CopyTrade(无效持仓)",   "POST",   "/api/v1/trade-async/copy-trade",
+    check("BatchClosePositions(空列表)", "POST", "/api/v1/batch-trade/positions/close",
+          body={"login": TEST_LOGIN, "position_tickets": []},
+          expect_keys=["ret_code"], probe=True)
+    check("CopyTrade(无效持仓)",   "POST",   "/api/v1/batch-trade/copy-trade",
           body={"master_login": TEST_LOGIN, "follower_logins": [TEST_LOGIN],
-                "volume_multiplier": 1.0, "direction": "same", "master_position": 99999999},
+                "volume_multiplier": 1.0, "direction": "same", "master_position_ticket": 99999999},
           expect_keys=["ret_code"], probe=True)
-    check("BatchSendOrders(空列表)", "POST", "/api/v1/trade-async/orders/batch",
+    check("BatchSendOrders(空列表)", "POST", "/api/v1/batch-trade/orders",
           body={"orders": []},
           expect_keys=["ret_code"], probe=True)
-    check("RequestFirst",        "GET",    "/api/v1/trade/requests/first", expect_keys=["ret_code"], probe=True)
-    check("RequestLock(无效ID)", "POST",   "/api/v1/trade/requests/1/lock", expect_keys=["ret_code"], probe=True)
-    check("RequestConfirm(无效ID)", "POST", "/api/v1/trade/requests/1/confirm",
+    check("DealerGetRequest",      "GET",    "/api/v1/trade/dealer/requests/first", expect_keys=["ret_code"], probe=True)
+    check("DealerLockRequest(无效ID)", "POST", "/api/v1/trade/dealer/requests/1/lock", expect_keys=["ret_code"], probe=True)
+    check("DealerAnswerRequest(无效ID)", "POST", "/api/v1/trade/dealer/requests/1/answer",
           body={}, expect_keys=["ret_code"], probe=True)
-    check("RequestSend(无效品种)", "POST",   "/api/v1/trade/requests/send",
-          body={"login": TEST_LOGIN, "symbol": "NOSUCHSYM", "type": "buy", "volume": 0.01},
-          expect_keys=["ret_code"], probe=True)
 
 
 def test_streaming_skip():
@@ -303,7 +304,7 @@ def test_streaming_skip():
     check_ws("SubscribePositionNotifications",  f"/api/v1/ws/positions?login={LOGIN}")
     check_ws("SubscribeDealNotifications",      f"/api/v1/ws/deals?login={LOGIN}")
     check_ws("SubscribeMarginCallNotifications",f"/api/v1/ws/margin-calls?login={LOGIN}")
-    check_ws("SubscribeConfigNotifications",    "/api/v1/ws/config-notifications")
+    check_ws("SubscribeUserNotifications",      "/api/v1/ws/users")
 
 
 def main():

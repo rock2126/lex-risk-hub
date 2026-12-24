@@ -17,7 +17,7 @@ stub = mt5_service_pb2_grpc.MT5ManagerStub(channel)
 print('\nTesting GetUsersTotal:')
 try:
     resp = stub.GetUsersTotal(pb2.GetUsersTotalRequest(), timeout=10)
-    print(f'  Total users: {resp.total}')
+    print(f'  Total users: {resp.result.total}')
 except Exception as e:
     print(f'  ERROR: {e}')
 
@@ -33,12 +33,12 @@ try:
 except Exception as e:
     print(f'  ERROR: {e}')
 
-print('\nTesting GetUsersFromGroup to find group names:')
+print('\nTesting GetUsersByGroup to find group names:')
 found_groups = []
 test_groups = ['real\\*', 'demo\\*', '*']
 for g in test_groups:
     try:
-        resp = stub.GetUsersFromGroup(pb2.GetUsersFromGroupRequest(group=g), timeout=10)
+        resp = stub.GetUsersByGroup(pb2.GetUsersByGroupRequest(group=g), timeout=10)
         print(f'  Group "{g}": ret_code={resp.ret_code}, users={len(resp.result.data) if resp.result else 0}')
         if resp.result and resp.result.data:
             for u in resp.result.data[:10]:

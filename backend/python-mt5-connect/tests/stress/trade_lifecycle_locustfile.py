@@ -78,31 +78,33 @@ class TradeLifecycleUser(User):
     def market_open_then_close(self):
         r = self._call("Trade/SendOrder(market)", self.stub.SendOrder,
                        pb2.SendOrderRequest(login=TEST_LOGIN, symbol=ORDER_SYMBOL,
-                                            volume=VOLUME, type="BUY", price=0))
-        oid = int(getattr(getattr(r, "result", None), "order_id", 0) or 0) if r else 0
+                                            volume_lots=VOLUME, order_type="BUY", price_order=0))
+        oid = int(getattr(getattr(r, "result", None), "order_ticket", 0) or 0) if r else 0
         if not oid:
             return
         time.sleep(0.5)
         self._call("Trade/ClosePosition", self.stub.ClosePosition,
-                   pb2.ClosePositionRequest(login=TEST_LOGIN, position=oid, volume=VOLUME))
+                   pb2.ClosePositionRequest(login=TEST_LOGIN, position_ticket=oid, volume_lots=VOLUME))
 
     @task(2)
-    def pending_update_delete(self):
+    def pending_modify_cancel(self):
         px = round(self._ref_price * random.uniform(0.70, 0.85), 1)
         r = self._call("Trade/SendOrder(pending)", self.stub.SendOrder,
                        pb2.SendOrderRequest(login=TEST_LOGIN, symbol=ORDER_SYMBOL,
-                                            volume=VOLUME, type="buylimit", price=px))
-        oid = int(getattr(getattr(r, "result", None), "order_id", 0) or 0) if r else 0
+                                            volume_lots=VOLUME, order_type="buy_limit", price_order=px))
+        oid = int(getattr(getattr(r, "result", None), "order_ticket", 0) or 0) if r else 0
         if not oid:
             return
         new_px = round(px * 0.95, 1)
-        self._call("Trade/UpdateOrder", self.stub.UpdateOrder,
-                   pb2.UpdateOrderRequest(order_id=oid, order=pb2.MTOrder(
+        self._call("Trade/ModifyOrder", self.stub.ModifyOrder,
+                   pb2.ModifyOrderRequest(
+                       login=TEST_LOGIN,
+                       order_ticket=oid,
                        price_order=new_px,
                        price_sl=round(new_px * 0.9, 1),
-                       price_tp=round(self._ref_price * 1.2, 1))))
-        self._call("Trade/DeleteOrder", self.stub.DeleteOrder,
-                   pb2.DeleteOrderRequest(order_id=oid, login=TEST_LOGIN))
+                       price_tp=round(self._ref_price * 1.2, 1)))
+        self._call("Trade/CancelOrder", self.stub.CancelOrder,
+                   pb2.CancelOrderRequest(order_ticket=oid, login=TEST_LOGIN))
 
 
 @events.quitting.add_listener
@@ -113,19 +115,19 @@ def _sweep_cleanup(environment, **kwargs):
         print(f"[SWEEP] 连接失败,跳过清扫: {e}")
         return
     try:
-        closed = deleted = 0
+        closed = canceled = 0
         r = stub.GetPositions(pb2.GetPositionsRequest(login=TEST_LOGIN, force_refresh=True), timeout=15)
         for p in getattr(getattr(r, "result", None), "data", []) or []:
-            pos_id = int(getattr(p, "expert_position_id", 0) or 0)
+            pos_ticket = int(getattr(p, "position", 0) or 0)
             vol = float(getattr(p, "volume", 0) or 0) / 10000.0
-            if pos_id:
+            if pos_ticket:
                 try:
                     cr = stub.ClosePosition(pb2.ClosePositionRequest(
-                        login=TEST_LOGIN, position=pos_id, volume=vol or VOLUME), timeout=20)
+                        login=TEST_LOGIN, position_ticket=pos_ticket, volume_lots=vol or VOLUME), timeout=20)
                     closed += 1 if cr.ret_code == 0 else 0
                 except Exception:
                     pass
-        ro = stub.GetAllOrders(pb2.GetAllOrdersRequest(login=TEST_LOGIN, force_refresh=True), timeout=15)
+        ro = stub.GetOpenOrders(pb2.GetOpenOrdersRequest(login=TEST_LOGIN, force_refresh=True), timeout=15)
         for o in getattr(getattr(ro, "result", None), "data", []) or []:
             state = str(getattr(o, "state", ""))
             if "FILLED" in state or "CANCELED" in state or "REJECTED" in state:
@@ -133,11 +135,11 @@ def _sweep_cleanup(environment, **kwargs):
             oid = int(getattr(o, "order", 0) or 0)
             if oid:
                 try:
-                    dr = stub.DeleteOrder(pb2.DeleteOrderRequest(order_id=oid, login=TEST_LOGIN), timeout=15)
-                    deleted += 1 if dr.ret_code == 0 else 0
+                    dr = stub.CancelOrder(pb2.CancelOrderRequest(order_ticket=oid, login=TEST_LOGIN), timeout=15)
+                    canceled += 1 if dr.ret_code == 0 else 0
                 except Exception:
                     pass
-        print(f"[SWEEP] 清扫完成: 平仓 {closed} 笔, 撤单 {deleted} 笔")
+        print(f"[SWEEP] 清扫完成: 平仓 {closed} 笔, 撤单 {canceled} 笔")
     finally:
         try:
             channel.close()

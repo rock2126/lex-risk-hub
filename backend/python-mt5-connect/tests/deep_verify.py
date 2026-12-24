@@ -44,14 +44,14 @@ def report(name, ok, detail="", stub=False):
 
 def positions(login):
     r = grpc("GetPositions", {"login": login})
-    return [(int(p.get("expert_position_id") or 0), p.get("symbol"))
+    return [(int(p.get("position") or 0), p.get("symbol"))
             for p in (r.get("result") or {}).get("data", [])]
 
 
 def close_all(login, symbol):
     for pid, s in positions(login):
         if s == symbol and pid:
-            grpc("ClosePosition", {"login": login, "position": pid, "volume": 0.01})
+            grpc("ClosePosition", {"login": login, "position_ticket": pid, "volume_lots": 0.01})
 
 
 def market_price():
@@ -61,37 +61,39 @@ def market_price():
 
 
 def test_pending_order_lifecycle():
-    print("\n── 1. 挂单生命周期 (buylimit → UpdateOrder → DeleteOrder)")
+    print("\n── 1. 挂单生命周期 (buy_limit → ModifyOrder → CancelOrder)")
     px = market_price()
     limit_px = round(px * 0.8, 1)
-    r = grpc("SendOrder", {"login": L, "symbol": SYM, "volume": 0.01,
-                           "type": "buylimit", "price": limit_px})
-    oid = int((r.get("result") or {}).get("order_id") or 0)
-    report(f"SendOrder buylimit @{limit_px}", oid > 0, r.get("ret_msg", ""))
+    r = grpc("SendOrder", {"login": L, "symbol": SYM, "volume_lots": 0.01,
+                           "order_type": "buy_limit", "price_order": limit_px})
+    oid = int((r.get("result") or {}).get("order_ticket") or 0)
+    report(f"SendOrder buy_limit @{limit_px}", oid > 0, r.get("ret_msg", ""))
     if not oid:
         return
 
     new_px = round(px * 0.75, 1)
-    r = grpc("UpdateOrder", {"order_id": oid, "order": {
+    r = grpc("ModifyOrder", {
+        "login": L, "order_ticket": oid,
         "price_order": new_px, "price_sl": round(new_px * 0.9, 1),
-        "price_tp": round(px * 1.2, 1)}})
+        "price_tp": round(px * 1.2, 1),
+    })
     ok = str(r.get("ret_code", "0")) == "0" and "成功" in r.get("ret_msg", "")
-    report(f"UpdateOrder #{oid} 改价/SL/TP", ok, r.get("ret_msg", ""))
+    report(f"ModifyOrder #{oid} 改价/SL/TP", ok, r.get("ret_msg", ""))
 
-    r = grpc("GetOrder", {"order_id": oid})
+    r = grpc("GetOrder", {"order_ticket": oid})
     got_px = float(((r.get("result") or {}).get("price_order")) or 0)
     report(f"GetOrder 核对新价格 {new_px}", abs(got_px - new_px) < 0.5, f"读到 {got_px}")
 
-    r = grpc("DeleteOrder", {"order_id": oid, "login": L})
-    report(f"DeleteOrder #{oid}", "成功" in r.get("ret_msg", ""), r.get("ret_msg", ""))
+    r = grpc("CancelOrder", {"order_ticket": oid, "login": L})
+    report(f"CancelOrder #{oid}", "成功" in r.get("ret_msg", ""), r.get("ret_msg", ""))
 
 
 def test_batch_orders():
     print("\n── 2. 批量下单 → 批量平仓 (真实成交)")
     before = {pid for pid, s in positions(L) if s == SYM}
     r = grpc("BatchSendOrders", {"orders": [
-        {"login": L, "symbol": SYM, "volume": 0.01, "type": "buy", "price": 0},
-        {"login": L, "symbol": SYM, "volume": 0.01, "type": "buy", "price": 0}]})
+        {"login": L, "symbol": SYM, "volume_lots": 0.01, "order_type": "buy", "price_order": 0},
+        {"login": L, "symbol": SYM, "volume_lots": 0.01, "order_type": "buy", "price_order": 0}]})
     report("BatchSendOrders 2 笔市价", "成功2" in r.get("ret_msg", ""), r.get("ret_msg", ""))
 
     time.sleep(1.5)
@@ -100,14 +102,14 @@ def test_batch_orders():
     if not new_pids:
         return
 
-    r = grpc("BatchClosePositions", {"login": L, "positions": new_pids})
+    r = grpc("BatchClosePositions", {"login": L, "position_tickets": new_pids})
     ok = f"成功{len(new_pids)}" in r.get("ret_msg", "")
     report("BatchClosePositions 真实持仓", ok, r.get("ret_msg", ""))
 
 
 def test_copy_trade():
     print(f"\n── 3. CopyTrade (master={L} → follower={FOLLOWER})")
-    r = grpc("SendOrder", {"login": L, "symbol": SYM, "volume": 0.01, "type": "buy", "price": 0})
+    r = grpc("SendOrder", {"login": L, "symbol": SYM, "volume_lots": 0.01, "order_type": "buy", "price_order": 0})
     time.sleep(1.5)
     mpids = [pid for pid, s in positions(L) if s == SYM]
     report("master 开仓", bool(mpids), f"持仓 {mpids}")
@@ -116,7 +118,7 @@ def test_copy_trade():
 
     r = grpc("CopyTrade", {"master_login": L, "follower_logins": [FOLLOWER],
                            "symbol": SYM, "volume_multiplier": 1.0,
-                           "direction": "same", "master_position": mpids[-1]})
+                           "direction": "same", "master_position_ticket": mpids[-1]})
     report("CopyTrade 下发", "成功1" in r.get("ret_msg", "") or "完成" in r.get("ret_msg", ""), r.get("ret_msg", ""))
 
     time.sleep(2)
@@ -131,7 +133,7 @@ def test_copy_trade():
 
 def test_spread_on_test_symbol():
     print("\n── 4. UpdateSpread (测试品种，避免影响真实行情)")
-    grpc("CreateOrUpdateSymbol", {"symbol": {
+    grpc("UpsertSymbol", {"symbol": {
         "symbol": "TSTSPRD", "description": "Spread Test", "currency_base": "USD",
         "currency_profit": "USD", "currency_margin": "USD", "digits": 2, "point": 0.01,
         "contract_size": 1, "volume_min": 0.01, "volume_max": 100, "volume_step": 0.01}})
@@ -187,7 +189,7 @@ def test_ws_dataflow():
     te = threading.Thread(target=we.run_forever, daemon=True)
     te.start()
     time.sleep(2)
-    grpc("SendOrder", {"login": L, "symbol": SYM, "volume": 0.01, "type": "buy", "price": 0})
+    grpc("SendOrder", {"login": L, "symbol": SYM, "volume_lots": 0.01, "order_type": "buy", "price_order": 0})
     deadline = time.time() + 15
     while time.time() < deadline and not events:
         time.sleep(0.5)
@@ -250,7 +252,7 @@ def test_ws_event_lifecycle():
             time.sleep(0.5)
         return False
 
-    grpc("SendOrder", {"login": victim, "symbol": SYM, "volume": 0.01, "type": "buy", "price": 0})
+    grpc("SendOrder", {"login": victim, "symbol": SYM, "volume_lots": 0.01, "order_type": "buy", "price_order": 0})
     ok = wait_count("position.add", 1, 15) and count("order.add") >= 1 and count("deal.add") >= 1
     report("开仓推送 order.add + deal.add + position.add", ok,
            f"order={count('order.add')} deal={count('deal.add')} pos={count('position.add')}")
@@ -258,18 +260,18 @@ def test_ws_event_lifecycle():
     pids = [pid for pid, s in positions(victim) if s == SYM]
     deals_before = count("deal.add")
     if pids:
-        grpc("ClosePosition", {"login": victim, "position": pids[0], "volume": 0.01})
+        grpc("ClosePosition", {"login": victim, "position_ticket": pids[0], "volume_lots": 0.01})
     ok = wait_count("position.delete", 1, 15) and wait_count("deal.add", deals_before + 1, 10)
     report("平仓推送 position.delete + deal.add(平仓成交)", ok,
            f"pos.delete={count('position.delete')} deal={count('deal.add')}")
 
     pdel_before = count("position.delete")
     mkt = market_price()
-    r = grpc("SendOrder", {"login": victim, "symbol": SYM, "volume": 0.05,
-                           "type": "buy", "price": round(mkt * 1.5, 1)})
+    r = grpc("SendOrder", {"login": victim, "symbol": SYM, "volume_lots": 0.05,
+                           "order_type": "buy", "price_order": round(mkt * 1.5, 1)})
     report("穿仓下单（成交价 1.5x 市价）", "success" in r.get("ret_msg", "").lower(), r.get("ret_msg", ""))
 
-    acct = (grpc("GetAccount", {"login": victim, "force_request": True}).get("result") or {})
+    acct = (grpc("GetAccount", {"login": victim, "force_refresh": True}).get("result") or {})
     eq = float(acct.get("equity") or 0)
     report("账户已穿仓 (equity ≤ 0)", eq <= 0, f"equity={eq}")
 
@@ -292,7 +294,7 @@ def test_ws_event_lifecycle():
 
 if __name__ == "__main__":
     print(f"深度业务验证  账户={L} follower={FOLLOWER} 品种={SYM}")
-    bal = grpc("GetAccount", {"login": L, "force_request": True})
+    bal = grpc("GetAccount", {"login": L, "force_refresh": True})
     print(f"  账户余额: {(bal.get('result') or {}).get('balance')}")
 
     test_pending_order_lifecycle()

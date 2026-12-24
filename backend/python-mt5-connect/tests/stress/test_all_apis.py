@@ -157,23 +157,23 @@ class TestQueryAPIs:
             return stub.GetAccount(pb2.GetAccountRequest(login=login), timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetAccount")
     
-    def test_get_all_accounts(self, stub):
+    def test_get_accounts(self, stub):
         import pb2
         def api_func(idx):
-            return stub.GetAllAccounts(pb2.GetAllAccountsRequest(group="demo\\*"), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetAllAccounts", num_requests=30, num_workers=5)
+            return stub.GetAccounts(pb2.GetAccountsRequest(group="demo\\*"), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetAccounts", num_requests=30, num_workers=5)
     
-    def test_get_all_orders(self, stub):
+    def test_get_open_orders(self, stub):
         import pb2
         def api_func(idx):
             login = TEST_LOGINS[idx % len(TEST_LOGINS)]
-            return stub.GetAllOrders(pb2.GetAllOrdersRequest(login=login, type="Opened"), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetAllOrders")
+            return stub.GetOpenOrders(pb2.GetOpenOrdersRequest(login=login), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetOpenOrders")
     
     def test_get_order(self, stub):
         import pb2
         def api_func(idx):
-            return stub.GetOrder(pb2.GetOrderRequest(order_id=1000000 + idx), timeout=DEFAULT_TIMEOUT)
+            return stub.GetOrder(pb2.GetOrderRequest(order_ticket=1000000 + idx), timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetOrder", success_threshold=0)
     
     def test_get_positions(self, stub):
@@ -191,9 +191,7 @@ class TestQueryAPIs:
         
         def api_func(idx):
             login = TEST_LOGINS[idx % len(TEST_LOGINS)]
-            req = pb2.GetDealsRequest(login=login)
-            req.__setattr__('from', yesterday)
-            req.to = now
+            req = pb2.GetDealsRequest(login=login, from_time=yesterday, to_time=now)
             return stub.GetDeals(req, timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetDeals")
     
@@ -207,26 +205,26 @@ class TestQueryAPIs:
         import pb2
         def api_func(idx):
             symbol = TEST_SYMBOLS[idx % len(TEST_SYMBOLS)]
-            return stub.GetSymbol(pb2.GetSymbolRequest(name=symbol), timeout=DEFAULT_TIMEOUT)
+            return stub.GetSymbol(pb2.GetSymbolRequest(symbol=symbol), timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetSymbol")
     
-    def test_get_all_requests(self, stub):
+    def test_get_dealer_requests(self, stub):
         import pb2
         def api_func(idx):
-            return stub.GetAllRequests(pb2.GetAllRequestsRequest(), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetAllRequests", num_requests=30)
+            return stub.GetDealerRequests(pb2.GetDealerRequestsRequest(), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetDealerRequests", num_requests=30)
     
-    def test_get_request(self, stub):
+    def test_get_dealer_request(self, stub):
         import pb2
         def api_func(idx):
-            return stub.GetRequest(pb2.GetRequestRequest(id=idx), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetRequest", success_threshold=0)
+            return stub.GetDealerRequest(pb2.GetDealerRequestRequest(request_id=idx), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetDealerRequest", success_threshold=0)
     
-    def test_total_request(self, stub):
+    def test_get_dealer_requests_total(self, stub):
         import pb2
         def api_func(idx):
-            return stub.TotalRequest(pb2.TotalRequestRequest(), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "TotalRequest")
+            return stub.GetDealerRequestsTotal(pb2.GetDealerRequestsTotalRequest(), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetDealerRequestsTotal")
 
 
 class TestAdminAPIs:
@@ -238,13 +236,13 @@ class TestAdminAPIs:
             return stub.GetUser(pb2.GetUserRequest(login=login), timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetUser")
     
-    def test_get_users_from_group(self, stub):
+    def test_get_users_by_group(self, stub):
         import pb2
         groups = ["real\\*", "demo\\*", "*"]
         def api_func(idx):
             group = groups[idx % len(groups)]
-            return stub.GetUsersFromGroup(pb2.GetUsersFromGroupRequest(group=group), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetUsersFromGroup", num_requests=30)
+            return stub.GetUsersByGroup(pb2.GetUsersByGroupRequest(group=group), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetUsersByGroup", num_requests=30)
     
     def test_get_users_total(self, stub):
         import pb2
@@ -274,7 +272,7 @@ class TestAdminAPIs:
         run_stress_test(api_func, "UpdateUser", num_requests=20, num_workers=5)
     
     @pytest.mark.skip(reason="写操作 - 需要特殊测试环境")
-    def test_create_or_update_symbol(self, stub):
+    def test_upsert_symbol(self, stub):
         pass
     
     @pytest.mark.skip(reason="写操作 - 需要特殊测试环境")
@@ -307,12 +305,12 @@ class TestQuotesAPIs:
             symbol = TEST_SYMBOLS[idx % len(TEST_SYMBOLS)]
             return stub.GetTicks(pb2.GetTicksRequest(
                 symbol=symbol,
-                from_timestamp=one_hour_ago,
-                to_timestamp=now
+                from_time=one_hour_ago,
+                to_time=now
             ), timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetTicks", num_requests=30)
     
-    def test_get_klines(self, stub):
+    def test_get_chart_bars(self, stub):
         import pb2
         import datetime
         now = int(datetime.datetime.now().timestamp())
@@ -320,15 +318,15 @@ class TestQuotesAPIs:
         
         def api_func(idx):
             symbol = TEST_SYMBOLS[idx % len(TEST_SYMBOLS)]
-            return stub.GetKlines(pb2.GetKlinesRequest(
+            return stub.GetChartBars(pb2.GetChartBarsRequest(
                 symbol=symbol,
-                interval="1m",
-                from_timestamp=one_day_ago,
-                to_timestamp=now
+                timeframe="1m",
+                from_time=one_day_ago,
+                to_time=now
             ), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetKlines", num_requests=30)
+        run_stress_test(api_func, "GetChartBars", num_requests=30)
     
-    def test_get_history_klines(self, stub):
+    def test_get_history_bars(self, stub):
         import pb2
         import datetime
         now = int(datetime.datetime.now().timestamp())
@@ -336,13 +334,13 @@ class TestQuotesAPIs:
         
         def api_func(idx):
             symbol = TEST_SYMBOLS[idx % len(TEST_SYMBOLS)]
-            return stub.GetHistoryKlines(pb2.GetHistoryKlinesRequest(
+            return stub.GetHistoryBars(pb2.GetHistoryBarsRequest(
                 symbol=symbol,
-                interval="1m",
-                from_timestamp=one_hour_ago,
-                to_timestamp=now
+                timeframe="1m",
+                from_time=one_hour_ago,
+                to_time=now
             ), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetHistoryKlines", num_requests=30)
+        run_stress_test(api_func, "GetHistoryBars", num_requests=30)
     
     def test_get_tick_stat(self, stub):
         import pb2
@@ -411,11 +409,11 @@ class TestConfigAPIs:
             return stub.GetRoutes(pb2.GetRoutesRequest(), timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetRoutes")
     
-    def test_get_data_sources(self, stub):
+    def test_get_feeders(self, stub):
         import pb2
         def api_func(idx):
-            return stub.GetDataSources(pb2.GetDataSourcesRequest(), timeout=DEFAULT_TIMEOUT)
-        run_stress_test(api_func, "GetDataSources")
+            return stub.GetFeeders(pb2.GetFeedersRequest(), timeout=DEFAULT_TIMEOUT)
+        run_stress_test(api_func, "GetFeeders")
     
     @pytest.mark.skip(reason="写操作 - 需要特殊测试环境")
     def test_update_server_config(self, stub):
@@ -475,10 +473,7 @@ class TestReportsAPIs:
         one_hour_ago = now - 3600
         
         def api_func(idx):
-            req = pb2.GetJournalLogsRequest()
-            req.__setattr__('from', one_hour_ago)
-            req.to = now
-            req.limit = 100
+            req = pb2.GetJournalLogsRequest(from_time=one_hour_ago, to_time=now, limit=100)
             return stub.GetJournalLogs(req, timeout=DEFAULT_TIMEOUT)
         run_stress_test(api_func, "GetJournalLogs", num_requests=30)
     
@@ -503,12 +498,16 @@ class TestTradeAPIs:
     def test_send_order(self, stub):
         pass
     
-    @pytest.mark.skip(reason="写操作 - 会修改真实订单")
-    def test_update_order(self, stub):
+    @pytest.mark.skip(reason="写操作 - 会修改真实挂单")
+    def test_modify_order(self, stub):
+        pass
+
+    @pytest.mark.skip(reason="写操作 - 会修改真实持仓")
+    def test_modify_position(self, stub):
         pass
     
-    @pytest.mark.skip(reason="写操作 - 会删除真实订单")
-    def test_delete_order(self, stub):
+    @pytest.mark.skip(reason="写操作 - 会撤销真实挂单")
+    def test_cancel_order(self, stub):
         pass
     
     @pytest.mark.skip(reason="写操作 - 会平仓真实持仓")
@@ -532,23 +531,19 @@ class TestTradeAPIs:
         pass
     
     @pytest.mark.skip(reason="需要真实交易请求")
-    def test_request_first(self, stub):
+    def test_dealer_get_request(self, stub):
         pass
     
     @pytest.mark.skip(reason="需要真实交易请求")
-    def test_request_lock(self, stub):
+    def test_dealer_lock_request(self, stub):
         pass
     
     @pytest.mark.skip(reason="需要真实交易请求")
-    def test_request_confirm(self, stub):
-        pass
-    
-    @pytest.mark.skip(reason="需要真实交易请求")
-    def test_request_send(self, stub):
+    def test_dealer_answer_request(self, stub):
         pass
 
 
-class TestAsyncTradeAPIs:
+class TestBatchTradeAPIs:
     
     @pytest.mark.skip(reason="写操作 - 会批量平仓")
     def test_batch_close_positions(self, stub):
@@ -558,8 +553,8 @@ class TestAsyncTradeAPIs:
     def test_batch_send_orders(self, stub):
         pass
     
-    @pytest.mark.skip(reason="写操作 - 会批量删单")
-    def test_batch_delete_orders(self, stub):
+    @pytest.mark.skip(reason="写操作 - 会批量撤单")
+    def test_batch_cancel_orders(self, stub):
         pass
     
     @pytest.mark.skip(reason="写操作 - 会执行跟单")
@@ -700,7 +695,7 @@ class TestNotificationAPIs:
         pass
     
     @pytest.mark.skip(reason="流式接口 - 需要长时间运行")
-    def test_subscribe_config_notifications(self, stub):
+    def test_subscribe_user_notifications(self, stub):
         pass
 
 

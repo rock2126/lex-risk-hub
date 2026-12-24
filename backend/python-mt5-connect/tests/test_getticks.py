@@ -21,15 +21,15 @@ def test_get_ticks(stub, symbol, hours=1):
         
         request = pb.GetTicksRequest(
             symbol=symbol,
-            from_timestamp=from_time,
-            to_timestamp=now,
+            from_time=from_time,
+            to_time=now,
             limit=100,
         )
         
         print(f"\n  请求参数:")
         print(f"    symbol: {symbol}")
-        print(f"    from_timestamp: {from_time} ({datetime.fromtimestamp(from_time)})")
-        print(f"    to_timestamp: {now} ({datetime.fromtimestamp(now)})")
+        print(f"    from_time: {from_time} ({datetime.fromtimestamp(from_time)})")
+        print(f"    to_time: {now} ({datetime.fromtimestamp(now)})")
         print(f"    时间范围: 过去{hours}小时")
         print(f"    limit: 100")
         
@@ -45,8 +45,8 @@ def test_get_ticks(stub, symbol, hours=1):
         if ticks:
             print(f"\n  前5条 Tick 数据:")
             for i, tick in enumerate(ticks[:5]):
-                tick_time = datetime.fromtimestamp(tick.time)
-                print(f"    [{i+1}] time={tick_time}, bid={tick.bid}, ask={tick.ask}, volume={tick.volume}")
+                tick_time = datetime.fromtimestamp(tick.datetime)
+                print(f"    [{i+1}] datetime={tick_time}, bid={tick.bid}, ask={tick.ask}, volume={tick.volume}")
         else:
             print(f"\n  ⚠️  没有返回 tick 数据")
             

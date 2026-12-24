@@ -120,7 +120,7 @@ def _close_all(stub, login=LOGIN, symbol=SYMBOL):
     for pid, sym in _positions(stub, login):
         if sym == symbol:
             stub.ClosePosition(
-                pb2.ClosePositionRequest(login=login, position=pid, volume=0),
+                pb2.ClosePositionRequest(login=login, position_ticket=pid, volume_lots=0),
                 timeout=DEFAULT_TIMEOUT)
             closed += 1
     return closed
@@ -215,8 +215,8 @@ class TestTradeWriteStress:
 
         def open_one(idx):
             opens.timed(stub.SendOrder,
-                        pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume=0.01,
-                                             type="BUY", price=0,
+                        pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume_lots=0.01,
+                                             order_type="BUY", price_order=0,
                                              comment=f"stress mkt {idx}"),
                         timeout=DEFAULT_TIMEOUT)
 
@@ -229,7 +229,7 @@ class TestTradeWriteStress:
 
         def close_one(idx):
             closes.timed(stub.ClosePosition,
-                         pb2.ClosePositionRequest(login=LOGIN, position=new_pids[idx], volume=0),
+                         pb2.ClosePositionRequest(login=LOGIN, position_ticket=new_pids[idx], volume_lots=0),
                          timeout=DEFAULT_TIMEOUT)
 
         run_concurrent(close_one, len(new_pids))
@@ -243,8 +243,8 @@ class TestTradeWriteStress:
 
     def test_pending_order_lifecycle(self, stub):
         import pb2
-        creates, updates, deletes = (
-            Metrics("SendOrder(buylimit)"), Metrics("UpdateOrder"), Metrics("DeleteOrder"))
+        creates, modifies, cancels = (
+            Metrics("SendOrder(buy_limit)"), Metrics("ModifyOrder"), Metrics("CancelOrder"))
         px = _market_price(stub)
         assert px > 0, f"无法获取 {SYMBOL} 市价"
         orphans = []
@@ -253,24 +253,23 @@ class TestTradeWriteStress:
         def cycle(idx):
             limit_px = round(px * 0.5, 1)
             r = creates.timed(stub.SendOrder,
-                              pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume=0.01,
-                                                   type="buylimit", price=limit_px,
+                              pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume_lots=0.01,
+                                                   order_type="buy_limit", price_order=limit_px,
                                                    comment=f"stress pending {idx}"),
                               timeout=DEFAULT_TIMEOUT)
-            oid = r.result.order_id if (r is not None and r.ret_code == 0) else 0
+            oid = r.result.order_ticket if (r is not None and r.ret_code == 0) else 0
             if not oid:
                 return
             with lock:
                 orphans.append(oid)
 
             new_px = round(px * 0.45, 1)
-            updates.timed(stub.UpdateOrder,
-                          pb2.UpdateOrderRequest(order_id=oid,
-                                                 order=pb2.MTOrder(price_order=new_px)),
-                          timeout=DEFAULT_TIMEOUT)
+            modifies.timed(stub.ModifyOrder,
+                           pb2.ModifyOrderRequest(login=LOGIN, order_ticket=oid, price_order=new_px),
+                           timeout=DEFAULT_TIMEOUT)
 
-            d = deletes.timed(stub.DeleteOrder,
-                              pb2.DeleteOrderRequest(order_id=oid, login=LOGIN),
+            d = cancels.timed(stub.CancelOrder,
+                              pb2.CancelOrderRequest(order_ticket=oid, login=LOGIN),
                               timeout=DEFAULT_TIMEOUT)
             if d is not None and d.ret_code == 0:
                 with lock:
@@ -279,11 +278,11 @@ class TestTradeWriteStress:
         run_concurrent(cycle, WRITE_CYCLES)
 
         for oid in orphans:
-            stub.DeleteOrder(pb2.DeleteOrderRequest(order_id=oid, login=LOGIN),
+            stub.CancelOrder(pb2.CancelOrderRequest(order_ticket=oid, login=LOGIN),
                              timeout=DEFAULT_TIMEOUT)
         creates.report()
-        updates.report()
-        deletes.report()
+        modifies.report()
+        cancels.report()
 
     def test_batch_orders_lifecycle(self, stub):
         import pb2
@@ -294,10 +293,10 @@ class TestTradeWriteStress:
         for i in range(cycles):
             batch_send.timed(stub.BatchSendOrders,
                              pb2.BatchSendOrdersRequest(orders=[
-                                 pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume=0.01,
-                                                      type="buy", price=0),
-                                 pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume=0.01,
-                                                      type="buy", price=0)]),
+                                 pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume_lots=0.01,
+                                                      order_type="buy", price_order=0),
+                                 pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume_lots=0.01,
+                                                      order_type="buy", price_order=0)]),
                              timeout=DEFAULT_TIMEOUT)
         time.sleep(2)
 
@@ -307,7 +306,7 @@ class TestTradeWriteStress:
         for i in range(0, len(new_pids), 4):
             batch_close.timed(stub.BatchClosePositions,
                               pb2.BatchClosePositionsRequest(login=LOGIN,
-                                                             positions=new_pids[i:i + 4]),
+                                                             position_tickets=new_pids[i:i + 4]),
                               timeout=DEFAULT_TIMEOUT)
         batch_send.report()
         if new_pids:
@@ -334,8 +333,8 @@ class TestCopyTradeStress:
 
             for i in range(cycles):
                 opens.timed(stub.SendOrder,
-                            pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume=0.01,
-                                                 type="BUY", price=0,
+                            pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume_lots=0.01,
+                                                 order_type="BUY", price_order=0,
                                                  comment=f"copy stress {i}"),
                             timeout=DEFAULT_TIMEOUT)
             time.sleep(2)
@@ -349,7 +348,7 @@ class TestCopyTradeStress:
                              pb2.CopyTradeRequest(master_login=LOGIN,
                                                   follower_logins=[self.FOLLOWER],
                                                   symbol=SYMBOL, volume_multiplier=1.0,
-                                                  direction="same", master_position=pid),
+                                                  direction="same", master_position_ticket=pid),
                              timeout=DEFAULT_TIMEOUT)
             time.sleep(2)
             follower_pids = [pid for pid, sym in _positions(stub, self.FOLLOWER)
@@ -361,13 +360,13 @@ class TestCopyTradeStress:
                 copy_closes.timed(stub.CopyClose,
                                   pb2.CopyCloseRequest(master_login=LOGIN,
                                                        follower_logins=[self.FOLLOWER],
-                                                       master_position=pid, lots=0),
+                                                       master_position_ticket=pid, volume_lots=0),
                                   timeout=DEFAULT_TIMEOUT)
             time.sleep(2)
 
             for pid in master_pids:
                 stub.ClosePosition(
-                    pb2.ClosePositionRequest(login=LOGIN, position=pid, volume=0),
+                    pb2.ClosePositionRequest(login=LOGIN, position_ticket=pid, volume_lots=0),
                     timeout=DEFAULT_TIMEOUT)
 
             opens.report()
@@ -390,13 +389,13 @@ class TestSymbolWriteStress:
     def test_symbol_lifecycle(self, stub):
         import pb2
         creates, spreads, deletes = (
-            Metrics("CreateOrUpdateSymbol"), Metrics("UpdateSpread"), Metrics("DeleteSymbol"))
+            Metrics("UpsertSymbol"), Metrics("UpdateSpread"), Metrics("DeleteSymbol"))
         cycles = min(WRITE_CYCLES, 5)
 
         for i in range(cycles):
             name = f"TSTWR{i}"
-            creates.timed(stub.CreateOrUpdateSymbol,
-                          pb2.CreateOrUpdateSymbolRequest(symbol=pb2.MTConSymbol(
+            creates.timed(stub.UpsertSymbol,
+                          pb2.UpsertSymbolRequest(symbol=pb2.MTConSymbol(
                               symbol=name, description="Write Stress Test",
                               currency_base="USD", currency_profit="USD",
                               currency_margin="USD", digits=2, point=0.01,
@@ -482,7 +481,7 @@ class TestStreamingStress:
 
         before = {pid for pid, sym in _positions(stub) if sym == SYMBOL}
         r = stub.SendOrder(
-            pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume=0.01, type="BUY", price=0,
+            pb2.SendOrderRequest(login=LOGIN, symbol=SYMBOL, volume_lots=0.01, order_type="BUY", price_order=0,
                                  comment="stress notify"),
             timeout=DEFAULT_TIMEOUT)
         assert r.ret_code == 0, f"下单失败: {r.ret_msg}"
@@ -490,7 +489,7 @@ class TestStreamingStress:
         for pid, sym in _positions(stub):
             if sym == SYMBOL and pid not in before:
                 stub.ClosePosition(
-                    pb2.ClosePositionRequest(login=LOGIN, position=pid, volume=0),
+                    pb2.ClosePositionRequest(login=LOGIN, position_ticket=pid, volume_lots=0),
                     timeout=DEFAULT_TIMEOUT)
 
         deadline = time.time() + 10

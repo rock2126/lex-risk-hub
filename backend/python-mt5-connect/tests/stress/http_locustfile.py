@@ -39,7 +39,7 @@ class QueryHttpUser(HttpUser):
         self.client.get("/api/v1/query/users/total")
 
     @task(2)
-    def get_users_from_group(self):
+    def get_users_by_group(self):
         self.client.get(
             "/api/v1/query/users?group=managers%5Cadministrators&limit=5",
             name="/query/users?group=...",
@@ -50,7 +50,7 @@ class QueryHttpUser(HttpUser):
         self.client.get(f"/api/v1/query/accounts/{TEST_LOGIN}", name="/query/accounts/[login]")
 
     @task(3)
-    def get_all_accounts(self):
+    def get_accounts(self):
         self.client.get("/api/v1/query/accounts?limit=5", name="/query/accounts?limit=5")
 
     @task(6)
@@ -60,23 +60,23 @@ class QueryHttpUser(HttpUser):
     @task(3)
     def get_deals(self):
         self.client.get(
-            f"/api/v1/query/deals/{TEST_LOGIN}?from=0&to=9999999999",
-            name="/query/deals/[login]?from&to",
+            f"/api/v1/query/deals/{TEST_LOGIN}?from_time=0&to_time=9999999999",
+            name="/query/deals/[login]?from_time&to_time",
         )
 
     @task(4)
-    def get_all_orders(self):
-        self.client.get(f"/api/v1/query/orders/{TEST_LOGIN}", name="/query/orders/[login]")
+    def get_open_orders(self):
+        self.client.get(f"/api/v1/query/open-orders/{TEST_LOGIN}", name="/query/open-orders/[login]")
 
     @task(1)
     def get_order_single(self):
-        self.client.get("/api/v1/query/orders/single/0", name="/query/orders/single/[id]")
+        self.client.get("/api/v1/query/orders/0", name="/query/orders/[order_ticket]")
 
     @task(1)
     def get_history_orders(self):
         self.client.get(
-            f"/api/v1/query/orders/history?login={TEST_LOGIN}&tickets=99999999",
-            name="/query/orders/history?...",
+            f"/api/v1/query/history-orders?order_tickets=99999999",
+            name="/query/history-orders?order_tickets=...",
         )
 
     @task(1)
@@ -93,16 +93,16 @@ class QueryHttpUser(HttpUser):
         self.client.get("/api/v1/query/groups")
 
     @task(1)
-    def get_all_requests(self):
-        self.client.get("/api/v1/query/requests")
+    def get_dealer_requests(self):
+        self.client.get("/api/v1/query/dealer-requests")
 
     @task(1)
-    def total_request(self):
-        self.client.get("/api/v1/query/requests/total")
+    def get_dealer_requests_total(self):
+        self.client.get("/api/v1/query/dealer-requests/total")
 
     @task(1)
-    def get_request(self):
-        self.client.get("/api/v1/query/requests/0", name="/query/requests/[id]")
+    def get_dealer_request(self):
+        self.client.get("/api/v1/query/dealer-requests/0", name="/query/dealer-requests/[request_id]")
 
 
 class QuotesHttpUser(HttpUser):
@@ -112,19 +112,19 @@ class QuotesHttpUser(HttpUser):
     weight = 5
 
     @task(3)
-    def get_klines(self):
+    def get_chart_bars(self):
         symbol = _random_symbol()
         self.client.get(
-            f"/api/v1/quotes/klines?symbol={symbol}&interval=M1&limit=5",
-            name="/quotes/klines",
+            f"/api/v1/quotes/bars?symbol={symbol}&timeframe=M1&limit=5",
+            name="/quotes/bars",
         )
 
     @task(1)
-    def get_history_klines(self):
+    def get_history_bars(self):
         self.client.get(
-            "/api/v1/quotes/klines/history?symbol=EURUSD&interval=1m"
-            "&from_timestamp=1700000000&to_timestamp=1700003600",
-            name="/quotes/klines/history",
+            "/api/v1/quotes/bars/history?symbol=EURUSD&timeframe=1m"
+            "&from_time=1700000000&to_time=1700003600",
+            name="/quotes/bars/history",
         )
 
     @task(5)
@@ -140,8 +140,8 @@ class QuotesHttpUser(HttpUser):
     @task(4)
     def get_latest_batch(self):
         self.client.get(
-            "/api/v1/quotes/latest-batch?symbols=EURUSD,GBPUSD",
-            name="/quotes/latest-batch",
+            "/api/v1/quotes/latest/batch?symbols=EURUSD,GBPUSD",
+            name="/quotes/latest/batch",
         )
 
     @task(3)
@@ -165,8 +165,8 @@ class MonitoringHttpUser(HttpUser):
         self.client.get("/api/v1/monitoring/server-time")
 
     @task(2)
-    def pool_stats(self):
-        self.client.get("/api/v1/monitoring/pool-stats")
+    def connection_pool_stats(self):
+        self.client.get("/api/v1/monitoring/connection-pool-stats")
 
     @task(2)
     def system_metrics(self):
@@ -200,8 +200,8 @@ class ConfigHttpUser(HttpUser):
         self.client.get("/api/v1/config/routes")
 
     @task(2)
-    def get_data_sources(self):
-        self.client.get("/api/v1/config/data-sources")
+    def get_feeders(self):
+        self.client.get("/api/v1/config/feeders")
 
     @task(1)
     def update_server_config(self):
@@ -234,7 +234,7 @@ class ConfigHttpUser(HttpUser):
     def update_route(self):
         self.client.put(
             "/api/v1/config/routes",
-            json={"route_id": "", "enabled": True},
+            json={"route_name": "", "enabled": True},
         )
 
 
@@ -271,8 +271,8 @@ class ReportsHttpUser(HttpUser):
             json={
                 "report_type": "profit_loss",
                 "login": TEST_LOGIN,
-                "from": 1700000000,
-                "to": 1700003600,
+                "from_time": 1700000000,
+                "to_time": 1700003600,
             },
         )
 
@@ -324,8 +324,8 @@ class TradeHttpUser(HttpUser):
             json={
                 "login": TEST_LOGIN,
                 "symbol": ORDER_SYMBOL,
-                "volume": 0.01,
-                "type": "buy",
+                "volume_lots": 0.01,
+                "order_type": "buy",
                 "comment": "http_stress_test",
             },
             name="/trade/orders [open]",
@@ -343,33 +343,44 @@ class TradeHttpUser(HttpUser):
             data = {}
         plist = data.get("data") or (data.get("result") or {}).get("data") or []
         pids = [
-            int(p.get("expert_position_id") or p.get("position") or 0)
+            int(p.get("position") or 0)
             for p in plist
             if p.get("symbol") == ORDER_SYMBOL
         ]
         for pid in pids:
             self.client.post(
                 f"/api/v1/trade/positions/{pid}/close",
-                json={"login": TEST_LOGIN, "volume": 0.01},
-                name="/trade/positions/[position]/close",
+                json={"login": TEST_LOGIN, "volume_lots": 0.01},
+                name="/trade/positions/[position_ticket]/close",
             )
 
     @task(1)
-    def update_order_probe(self):
-        with self.client.put(
+    def modify_order_probe(self):
+        with self.client.patch(
             "/api/v1/trade/orders/0",
-            json={"login": TEST_LOGIN, "sl": 0.0, "tp": 0.0},
-            name="/trade/orders/[id] [update probe]",
+            json={"login": TEST_LOGIN, "price_sl": 0.0, "price_tp": 0.0},
+            name="/trade/orders/[order_ticket] [modify probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
                 resp.success()
 
     @task(1)
-    def delete_order_probe(self):
+    def modify_position_probe(self):
+        with self.client.patch(
+            "/api/v1/trade/positions/0",
+            json={"login": TEST_LOGIN, "price_sl": 0.0, "price_tp": 0.0},
+            name="/trade/positions/[position_ticket] [modify probe]",
+            catch_response=True,
+        ) as resp:
+            if resp.status_code < 500:
+                resp.success()
+
+    @task(1)
+    def cancel_order_probe(self):
         with self.client.delete(
             "/api/v1/trade/orders/0",
-            name="/trade/orders/[id] [delete probe]",
+            name="/trade/orders/[order_ticket] [cancel probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
@@ -378,9 +389,9 @@ class TradeHttpUser(HttpUser):
     @task(1)
     def batch_close_positions_probe(self):
         with self.client.post(
-            "/api/v1/trade-async/positions/batch-close",
-            json={"positions": []},
-            name="/trade-async/positions/batch-close [empty probe]",
+            "/api/v1/batch-trade/positions/close",
+            json={"login": TEST_LOGIN, "position_tickets": []},
+            name="/batch-trade/positions/close [empty probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
@@ -389,15 +400,15 @@ class TradeHttpUser(HttpUser):
     @task(1)
     def copy_trade_probe(self):
         with self.client.post(
-            "/api/v1/trade-async/copy-trade",
+            "/api/v1/batch-trade/copy-trade",
             json={
                 "master_login": TEST_LOGIN,
                 "follower_logins": [TEST_LOGIN],
                 "volume_multiplier": 1.0,
                 "direction": "same",
-                "master_position": 99999999,
+                "master_position_ticket": 99999999,
             },
-            name="/trade-async/copy-trade [invalid probe]",
+            name="/batch-trade/copy-trade [invalid probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
@@ -406,55 +417,39 @@ class TradeHttpUser(HttpUser):
     @task(1)
     def batch_send_orders_probe(self):
         with self.client.post(
-            "/api/v1/trade-async/orders/batch",
+            "/api/v1/batch-trade/orders",
             json={"orders": []},
-            name="/trade-async/orders/batch [empty probe]",
+            name="/batch-trade/orders [empty probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
                 resp.success()
 
     @task(1)
-    def requests_first_probe(self):
+    def dealer_get_request_probe(self):
         with self.client.get(
-            "/api/v1/trade/requests/first",
+            "/api/v1/trade/dealer/requests/first",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
                 resp.success()
 
     @task(1)
-    def request_lock_probe(self):
+    def dealer_lock_request_probe(self):
         with self.client.post(
-            "/api/v1/trade/requests/1/lock",
-            name="/trade/requests/[id]/lock [invalid probe]",
+            "/api/v1/trade/dealer/requests/1/lock",
+            name="/trade/dealer/requests/[request_id]/lock [invalid probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
                 resp.success()
 
     @task(1)
-    def request_confirm_probe(self):
+    def dealer_answer_request_probe(self):
         with self.client.post(
-            "/api/v1/trade/requests/1/confirm",
+            "/api/v1/trade/dealer/requests/1/answer",
             json={},
-            name="/trade/requests/[id]/confirm [invalid probe]",
-            catch_response=True,
-        ) as resp:
-            if resp.status_code < 500:
-                resp.success()
-
-    @task(1)
-    def request_send_probe(self):
-        with self.client.post(
-            "/api/v1/trade/requests/send",
-            json={
-                "login": TEST_LOGIN,
-                "symbol": "NOSUCHSYM",
-                "type": "buy",
-                "volume": 0.01,
-            },
-            name="/trade/requests/send [invalid symbol probe]",
+            name="/trade/dealer/requests/[request_id]/answer [invalid probe]",
             catch_response=True,
         ) as resp:
             if resp.status_code < 500:
@@ -470,7 +465,7 @@ class AdminHttpUser(HttpUser):
     @task(3)
     def get_spread_config(self):
         symbol = _random_symbol()
-        self.client.get(f"/api/v1/admin/spread-config?symbol={symbol}", name="/admin/spread-config")
+        self.client.get(f"/api/v1/admin/spreads?symbol={symbol}", name="/admin/spreads")
 
     @task(1)
     def add_user(self):
@@ -524,7 +519,7 @@ class AdminHttpUser(HttpUser):
     @task(1)
     def update_spread_probe(self):
         with self.client.put(
-            "/api/v1/admin/spread",
+            "/api/v1/admin/spreads",
             json={"symbol": "__NONEXISTENT_SYMBOL__", "spread": 100},
             catch_response=True,
         ) as resp:

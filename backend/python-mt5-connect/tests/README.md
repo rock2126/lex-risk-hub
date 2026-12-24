@@ -29,7 +29,7 @@ tsh proxy app dev-mt-manager-api --port 9001 &
 ```bash
 # demo 测试组下的全部账户（dev 上有 140+ 个）
 grpcurl -plaintext -d '{"group": "demo\\TEST\\COPY\\DEV\\USD"}' \
-  127.0.0.1:9001 mt5.MT5Manager/GetUsersFromGroup
+  127.0.0.1:9001 mt5.MT5Manager/GetUsersByGroup
 ```
 
 ### 2. 验证账户存在且可交易
@@ -76,7 +76,7 @@ grpcurl -plaintext -d '{"login": 98000001, "amount": 1000, "comment": "initial d
 # → "deposit success"
 
 # ④ 验证到账
-grpcurl -plaintext -d '{"login": 98000001, "force_request": true}' 127.0.0.1:9001 mt5.MT5Manager/GetAccount
+grpcurl -plaintext -d '{"login": 98000001, "force_refresh": true}' 127.0.0.1:9001 mt5.MT5Manager/GetAccount
 # → balance=1000, equity=1000, margin_free=1000
 ```
 
@@ -129,7 +129,7 @@ AddUser（须显式 login + master/investor 密码，服务不支持自动分配
 
 | 链路 | 验证内容 |
 |------|---------|
-| 挂单生命周期 | buylimit 挂单 → UpdateOrder 改价/SL/TP → GetOrder 读回核对 → DeleteOrder |
+| 挂单生命周期 | buy_limit 挂单 → ModifyOrder 改价/SL/TP → GetOrder 读回核对 → CancelOrder |
 | 批量交易 | BatchSendOrders 2 笔真实成交 → 真实持仓号 BatchClosePositions |
 | 跟单 | master 开仓 → CopyTrade → follower 真实持仓核对 → 双边平仓 |
 | 点差 | 临时品种 UpdateSpread 真实生效（曾因调用不存在的 SymbolSet 恒败，已修）|
@@ -139,7 +139,7 @@ AddUser（须显式 login + master/investor 密码，服务不支持自动分配
 > `AddHoliday`/`GetHolidays`/`DeleteHoliday`、`UpdateRoute`、`UpdateServerConfig`
 > 这些是 AdminAPI 能力：需要 ADMIN_LOGIN 配置；与 admin 部署共用 Admin 账号时并发调用会互踢会话。
 > UpdateServerConfig 仅允许白名单字段（AccountURL/OwnerXxx/LiveUpdateMode 等），只读字段显式拒绝。
-> Dealer 请求队列（RequestFirst/Send/Lock/Confirm）需账户组开启 dealer 确认模式才有真实请求可测，
+> Dealer 请求队列（DealerGetRequest/DealerLockRequest/DealerAnswerRequest）需账户组开启 dealer 确认模式才有真实请求可测，
 > 目前仅验证到结构化业务错误。
 
 ---
@@ -154,25 +154,25 @@ grpcurl -plaintext 127.0.0.1:9001 describe mt5.GetDealsRequest
 
 # 查询类
 grpcurl -plaintext -d '{"login": 90994021}' 127.0.0.1:9001 mt5.MT5Manager/GetUser
-grpcurl -plaintext -d '{"login": 90994021, "force_request": false}' 127.0.0.1:9001 mt5.MT5Manager/GetAccount
+grpcurl -plaintext -d '{"login": 90994021, "force_refresh": false}' 127.0.0.1:9001 mt5.MT5Manager/GetAccount
 grpcurl -plaintext -d '{"login": 90994021}' 127.0.0.1:9001 mt5.MT5Manager/GetPositions
-grpcurl -plaintext -d '{"login": 90994021, "from": 0, "to": 9999999999}' 127.0.0.1:9001 mt5.MT5Manager/GetDeals
+grpcurl -plaintext -d '{"login": 90994021, "from_time": 0, "to_time": 9999999999}' 127.0.0.1:9001 mt5.MT5Manager/GetDeals
 
 # 资金类（真实到账，金额用 0.01）
 grpcurl -plaintext -d '{"login": 90994021, "amount": 0.01, "comment": "test"}' 127.0.0.1:9001 mt5.MT5Manager/Deposit
 grpcurl -plaintext -d '{"login": 90994021, "amount": 0.01, "comment": "test"}' 127.0.0.1:9001 mt5.MT5Manager/Withdraw
 
 # 交易类（周末用 BTCUSD）
-grpcurl -plaintext -d '{"login": 90994021, "symbol": "BTCUSD", "volume": 0.01, "type": "BUY", "price": 0}' \
+grpcurl -plaintext -d '{"login": 90994021, "symbol": "BTCUSD", "volume_lots": 0.01, "order_type": "BUY", "price_order": 0}' \
   127.0.0.1:9001 mt5.MT5Manager/SendOrder
-# → "send order success" + order_id；随后 GetPositions 查真实持仓号再平仓：
-grpcurl -plaintext -d '{"login": 90994021, "position": <持仓号>, "volume": 0.01}' \
+# → "send order success" + order_ticket；随后 GetPositions 查真实持仓号再平仓：
+grpcurl -plaintext -d '{"login": 90994021, "position_ticket": <持仓号>, "volume_lots": 0.01}' \
   127.0.0.1:9001 mt5.MT5Manager/ClosePosition
 # → "平仓成功" + close_price + profit
 
 # 行情类（数据来自 quotes-kline 实例，pumping mode=symbols，88 个监控品种）
 grpcurl -plaintext -d '{"symbol": "BTCUSD"}' 127.0.0.1:9001 mt5.MT5Manager/GetLatestQuote
-grpcurl -plaintext -d '{"symbol": "BTCUSD", "interval": "M1", "limit": 10}' 127.0.0.1:9001 mt5.MT5Manager/GetKlines
+grpcurl -plaintext -d '{"symbol": "BTCUSD", "timeframe": "M1", "limit": 10}' 127.0.0.1:9001 mt5.MT5Manager/GetChartBars
 # GetTicks: tick 列表在 result.data；带时间范围时注意 MT5 服务器时区比 UTC 快约 3h
 
 # 管理类（AdminAPI 权限）
@@ -183,9 +183,9 @@ grpcurl -plaintext -d '{"login": 98000001, "group": "demo\\TEST\\COPY\\DEV\\USD"
 grpcurl -plaintext -d '{"symbols": ["BTCUSD"]}' 127.0.0.1:9001 mt5.MT5Manager/SubscribeQuotes
 ```
 
-HTTP 与 WebSocket 对应关系：gRPC 方法在 `/api/v1/{query,trade,admin,quotes,monitoring,reports,config}/*`
+HTTP 与 WebSocket 对应关系：gRPC 方法在 `/api/v1/{query,trade,balance,batch-trade,admin,quotes,monitoring,reports,config}/*`
 均有 REST 等价端点（见 `http://127.0.0.1:9001/docs` Swagger）；实时推送走
-`/api/v1/ws/{events,orders,deals,positions,margin-calls,quotes,config-notifications}`，
+`/api/v1/ws/{events,orders,deals,positions,margin-calls,quotes,users}`，
 连接后每 15s 收到心跳，客户端可发 `{"action":"ping"}`。
 
 ```bash

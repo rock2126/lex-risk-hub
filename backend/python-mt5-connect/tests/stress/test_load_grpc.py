@@ -251,7 +251,7 @@ class TestTimeoutAPIs:
         
         assert summary['success_rate'] >= 80, f"Success rate too low: {summary['success_rate']}"
     
-    def test_get_all_orders_stress(self, stub):
+    def test_get_open_orders_stress(self, stub):
         
         import pb2
         
@@ -263,8 +263,8 @@ class TestTimeoutAPIs:
         def make_request(login):
             start = time.time()
             try:
-                request = pb2.GetAllOrdersRequest(login=login, type="Opened")
-                response = stub.GetAllOrders(request, timeout=35)
+                request = pb2.GetOpenOrdersRequest(login=login)
+                response = stub.GetOpenOrders(request, timeout=35)
                 elapsed = (time.time() - start) * 1000
                 success = response.ret_code == 0
                 error_msg = response.ret_msg if not success else None
@@ -292,7 +292,7 @@ class TestTimeoutAPIs:
         
         summary = metrics.summary()
         
-        print(f"\n=== GetAllOrders (Opened) Stress Test ===")
+        print(f"\n=== GetOpenOrders Stress Test ===")
         print(f"Total requests: {summary['total_requests']}")
         print(f"Successful: {summary['successful']}")
         print(f"Failed: {summary['failed']}")
@@ -387,8 +387,8 @@ class TestTimeoutAPIs:
             return stub.GetPositions(request, timeout=35)
         
         def make_orders_request(login):
-            request = pb2.GetAllOrdersRequest(login=login, type="Opened")
-            return stub.GetAllOrders(request, timeout=35)
+            request = pb2.GetOpenOrdersRequest(login=login)
+            return stub.GetOpenOrders(request, timeout=35)
         
         def make_groups_request():
             request = pb2.GetAllGroupsRequest()
@@ -405,7 +405,7 @@ class TestTimeoutAPIs:
                     api_name = "GetPositions"
                 elif api_type == 1:
                     response = make_orders_request(login)
-                    api_name = "GetAllOrders"
+                    api_name = "GetOpenOrders"
                 else:
                     response = make_groups_request()
                     api_name = "GetAllGroups"

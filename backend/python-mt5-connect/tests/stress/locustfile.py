@@ -151,16 +151,16 @@ class MT5User(User):
             self._record_request("GetPositions", start_time, exception=e)
     
     @task(4)
-    def get_all_orders(self):
+    def get_open_orders(self):
         login = self._random_login()
         start_time = time.time()
         
         try:
-            request = self._pb2.GetAllOrdersRequest(login=login)
-            response = self.client.stub.GetAllOrders(request, timeout=10)
-            self._record_request("GetAllOrders", start_time, response)
+            request = self._pb2.GetOpenOrdersRequest(login=login)
+            response = self.client.stub.GetOpenOrders(request, timeout=10)
+            self._record_request("GetOpenOrders", start_time, response)
         except Exception as e:
-            self._record_request("GetAllOrders", start_time, exception=e)
+            self._record_request("GetOpenOrders", start_time, exception=e)
     
     @task(1)
     def get_symbol(self):
@@ -168,7 +168,7 @@ class MT5User(User):
         start_time = time.time()
         
         try:
-            request = self._pb2.GetSymbolRequest(name=symbol)
+            request = self._pb2.GetSymbolRequest(symbol=symbol)
             response = self.client.stub.GetSymbol(request, timeout=5)
             self._record_request("GetSymbol", start_time, response)
         except Exception as e:
@@ -194,7 +194,8 @@ class MT5User(User):
         try:
             request = self._pb2.GetDealsRequest(
                 login=login,
-                **{'from': time_from, 'to': time_to},
+                from_time=time_from,
+                to_time=time_to,
             )
             response = self.client.stub.GetDeals(request, timeout=30)
             self._record_request("Query/GetDeals", start_time, response)
@@ -203,66 +204,66 @@ class MT5User(User):
 
     @task(2)
     def get_order(self):
-        order_id = random.randint(1, 10000)
+        order_ticket = random.randint(1, 10000)
         start_time = time.time()
         try:
-            request = self._pb2.GetOrderRequest(order_id=order_id)
+            request = self._pb2.GetOrderRequest(order_ticket=order_ticket)
             response = self.client.stub.GetOrder(request, timeout=5)
             self._record_request("Query/GetOrder", start_time, response)
         except Exception as e:
             self._record_request("Query/GetOrder", start_time, exception=e)
 
     @task(1)
-    def get_all_accounts(self):
+    def get_accounts(self):
         start_time = time.time()
         try:
-            request = self._pb2.GetAllAccountsRequest(group="")
-            response = self.client.stub.GetAllAccounts(request, timeout=30)
-            self._record_request("Query/GetAllAccounts", start_time, response)
+            request = self._pb2.GetAccountsRequest(group="")
+            response = self.client.stub.GetAccounts(request, timeout=30)
+            self._record_request("Query/GetAccounts", start_time, response)
         except Exception as e:
-            self._record_request("Query/GetAllAccounts", start_time, exception=e)
+            self._record_request("Query/GetAccounts", start_time, exception=e)
 
     @task(1)
-    def get_all_requests(self):
+    def get_dealer_requests(self):
         start_time = time.time()
         try:
-            request = self._pb2.GetAllRequestsRequest()
-            response = self.client.stub.GetAllRequests(request, timeout=10)
-            self._record_request("Query/GetAllRequests", start_time, response)
+            request = self._pb2.GetDealerRequestsRequest()
+            response = self.client.stub.GetDealerRequests(request, timeout=10)
+            self._record_request("Query/GetDealerRequests", start_time, response)
         except Exception as e:
-            self._record_request("Query/GetAllRequests", start_time, exception=e)
+            self._record_request("Query/GetDealerRequests", start_time, exception=e)
 
     @task(1)
-    def total_request(self):
+    def get_dealer_requests_total(self):
         start_time = time.time()
         try:
-            request = self._pb2.TotalRequestRequest()
-            response = self.client.stub.TotalRequest(request, timeout=5)
-            self._record_request("Query/TotalRequest", start_time, response)
+            request = self._pb2.GetDealerRequestsTotalRequest()
+            response = self.client.stub.GetDealerRequestsTotal(request, timeout=5)
+            self._record_request("Query/GetDealerRequestsTotal", start_time, response)
         except Exception as e:
-            self._record_request("Query/TotalRequest", start_time, exception=e)
+            self._record_request("Query/GetDealerRequestsTotal", start_time, exception=e)
 
     @task(1)
     def get_history_orders_by_tickets(self):
         ticket = random.randint(1, 10000)
         start_time = time.time()
         try:
-            request = self._pb2.GetHistoryOrdersByTicketsRequest(tickets=[ticket])
+            request = self._pb2.GetHistoryOrdersByTicketsRequest(order_tickets=[ticket])
             response = self.client.stub.GetHistoryOrdersByTickets(request, timeout=10)
             self._record_request("Query/GetHistoryOrdersByTickets", start_time, response)
         except Exception as e:
             self._record_request("Query/GetHistoryOrdersByTickets", start_time, exception=e)
 
     @task(1)
-    def get_request(self):
+    def get_dealer_request(self):
         req_id = random.randint(1, 100)
         start_time = time.time()
         try:
-            request = self._pb2.GetRequestRequest(id=req_id)
-            response = self.client.stub.GetRequest(request, timeout=5)
-            self._record_request("Query/GetRequest", start_time, response)
+            request = self._pb2.GetDealerRequestRequest(request_id=req_id)
+            response = self.client.stub.GetDealerRequest(request, timeout=5)
+            self._record_request("Query/GetDealerRequest", start_time, response)
         except Exception as e:
-            self._record_request("Query/GetRequest", start_time, exception=e)
+            self._record_request("Query/GetDealerRequest", start_time, exception=e)
 
 
 class TraderUser(MT5User):
@@ -276,7 +277,7 @@ class TraderUser(MT5User):
         login = self._random_login()
         symbol = self._random_symbol()
         order_type = random.choice(["buy", "sell"])
-        volume = random.choice([0.01, 0.1, 0.5, 1.0])
+        volume_lots = random.choice([0.01, 0.1, 0.5, 1.0])
         
         start_time = time.time()
         
@@ -284,9 +285,9 @@ class TraderUser(MT5User):
             request = self._pb2.SendOrderRequest(
                 login=login,
                 symbol=symbol,
-                type=order_type,
-                volume=volume,
-                price=0,
+                order_type=order_type,
+                volume_lots=volume_lots,
+                price_order=0,
             )
             response = self.client.stub.SendOrder(request, timeout=30)
             self._record_request("Trade/SendOrder", start_time, response)
@@ -294,32 +295,32 @@ class TraderUser(MT5User):
             self._record_request("Trade/SendOrder", start_time, exception=e)
 
     @task(1)
-    def delete_order(self):
+    def cancel_order(self):
         login = self._random_login()
         symbol = self._random_symbol()
-        order_type = random.choice(["buylimit", "selllimit"])
-        volume = 0.01
-        price = 0.01 if "buy" in order_type else 99999.0
+        order_type = random.choice(["buy_limit", "sell_limit"])
+        volume_lots = 0.01
+        price_order = 0.01 if "buy" in order_type else 99999.0
         
         start_time = time.time()
         try:
             create_request = self._pb2.SendOrderRequest(
                 login=login,
                 symbol=symbol,
-                type=order_type,
-                volume=volume,
-                price=price,
+                order_type=order_type,
+                volume_lots=volume_lots,
+                price_order=price_order,
             )
             create_response = self.client.stub.SendOrder(create_request, timeout=30)
             
             if (create_response.ret_code == 0 and 
                 hasattr(create_response, 'result') and 
                 create_response.result and 
-                create_response.result.order_id > 0):
-                order_id = create_response.result.order_id
-                delete_request = self._pb2.DeleteOrderRequest(order_id=order_id)
-                delete_response = self.client.stub.DeleteOrder(delete_request, timeout=10)
-                self._record_request("Trade/CancelOrder", start_time, delete_response)
+                create_response.result.order_ticket > 0):
+                order_ticket = create_response.result.order_ticket
+                cancel_request = self._pb2.CancelOrderRequest(login=login, order_ticket=order_ticket)
+                cancel_response = self.client.stub.CancelOrder(cancel_request, timeout=10)
+                self._record_request("Trade/CancelOrder", start_time, cancel_response)
             else:
                 self._record_request("Trade/CancelOrder", start_time, create_response)
         except Exception as e:
@@ -330,16 +331,16 @@ class TraderUser(MT5User):
         login = self._random_login()
         symbol = self._random_symbol()
         order_type = random.choice(["buy", "sell"])
-        volume = 0.01
+        volume_lots = 0.01
         
         start_time = time.time()
         try:
             open_request = self._pb2.SendOrderRequest(
                 login=login,
                 symbol=symbol,
-                type=order_type,
-                volume=volume,
-                price=0,
+                order_type=order_type,
+                volume_lots=volume_lots,
+                price_order=0,
             )
             open_response = self.client.stub.SendOrder(open_request, timeout=30)
             
@@ -381,8 +382,8 @@ class TraderUser(MT5User):
             position = positions[-1]
             close_request = self._pb2.ClosePositionRequest(
                 login=login,
-                position=position.position,
-                volume=0,
+                position_ticket=position.position,
+                volume_lots=0,
             )
             close_response = self.client.stub.ClosePosition(close_request, timeout=30)
             self._record_request("Trade/ClosePosition", start_time, close_response)
@@ -390,60 +391,60 @@ class TraderUser(MT5User):
             self._record_request("Trade/ClosePosition", start_time, exception=e)
 
     @task(1)
-    def batch_send_and_delete_orders(self):
+    def batch_send_and_cancel_orders(self):
         login = self._random_login()
         symbol = self._random_symbol()
-        order_type = random.choice(["buylimit", "selllimit"])
-        price = 0.01 if "buy" in order_type else 99999.0
+        order_type = random.choice(["buy_limit", "sell_limit"])
+        price_order = 0.01 if "buy" in order_type else 99999.0
 
         start_time = time.time()
         try:
             orders = [
                 self._pb2.SendOrderRequest(
-                    login=login, symbol=symbol, type=order_type, volume=0.01, price=price,
+                    login=login, symbol=symbol, order_type=order_type, volume_lots=0.01, price_order=price_order,
                 )
                 for _ in range(2)
             ]
             batch_request = self._pb2.BatchSendOrdersRequest(orders=orders)
             batch_response = self.client.stub.BatchSendOrders(batch_request, timeout=30)
-            self._record_request("Trade/BatchSendOrders", start_time, batch_response)
+            self._record_request("BatchTrade/BatchSendOrders", start_time, batch_response)
         except Exception as e:
-            self._record_request("Trade/BatchSendOrders", start_time, exception=e)
+            self._record_request("BatchTrade/BatchSendOrders", start_time, exception=e)
             return
 
-        order_ids = []
+        order_tickets = []
         if batch_response.ret_code == 0:
-            order_ids = [
-                r.order_id for r in batch_response.result.results
-                if r.success and r.order_id > 0
+            order_tickets = [
+                r.order_ticket for r in batch_response.result.results
+                if r.success and r.order_ticket > 0
             ]
-        if not order_ids:
-            order_ids = [99999999]
+        if not order_tickets:
+            order_tickets = [99999999]
 
-        delete_start = time.time()
+        cancel_start = time.time()
         try:
-            delete_request = self._pb2.BatchDeleteOrdersRequest(order_ids=order_ids)
-            delete_response = self.client.stub.BatchDeleteOrders(delete_request, timeout=15)
-            self._record_request("Trade/BatchDeleteOrders", delete_start, delete_response)
+            cancel_request = self._pb2.BatchCancelOrdersRequest(login=login, order_tickets=order_tickets)
+            cancel_response = self.client.stub.BatchCancelOrders(cancel_request, timeout=15)
+            self._record_request("BatchTrade/BatchCancelOrders", cancel_start, cancel_response)
         except Exception as e:
-            self._record_request("Trade/BatchDeleteOrders", delete_start, exception=e)
+            self._record_request("BatchTrade/BatchCancelOrders", cancel_start, exception=e)
 
     @task(1)
     def batch_close_positions(self):
         login = self._random_login()
         symbol = self._random_symbol()
         order_type = random.choice(["buy", "sell"])
-        volume = 0.01
+        volume_lots = 0.01
 
         start_time = time.time()
         try:
             open_request = self._pb2.SendOrderRequest(
-                login=login, symbol=symbol, type=order_type, volume=volume, price=0,
+                login=login, symbol=symbol, order_type=order_type, volume_lots=volume_lots, price_order=0,
             )
             open_response = self.client.stub.SendOrder(open_request, timeout=30)
 
             if open_response.ret_code != 0:
-                self._record_request("Trade/BatchClosePositions", start_time, open_response)
+                self._record_request("BatchTrade/BatchClosePositions", start_time, open_response)
                 return
 
             time.sleep(0.5)
@@ -471,19 +472,19 @@ class TraderUser(MT5User):
 
             if not positions:
                 if confirmed_empty:
-                    self._record_request("Trade/BatchClosePositions", start_time, positions_response)
+                    self._record_request("BatchTrade/BatchClosePositions", start_time, positions_response)
                 else:
-                    self._record_request("Trade/BatchClosePositions", start_time, exception=lookup_error)
+                    self._record_request("BatchTrade/BatchClosePositions", start_time, exception=lookup_error)
                 return
 
             position = positions[-1]
             close_request = self._pb2.BatchClosePositionsRequest(
-                login=login, positions=[position.position], volume=0,
+                login=login, position_tickets=[position.position], volume_lots=0,
             )
             close_response = self.client.stub.BatchClosePositions(close_request, timeout=30)
-            self._record_request("Trade/BatchClosePositions", start_time, close_response)
+            self._record_request("BatchTrade/BatchClosePositions", start_time, close_response)
         except Exception as e:
-            self._record_request("Trade/BatchClosePositions", start_time, exception=e)
+            self._record_request("BatchTrade/BatchClosePositions", start_time, exception=e)
 
     @task(1)
     def copy_trade(self):
@@ -495,22 +496,34 @@ class TraderUser(MT5User):
                 follower_logins=[login],
                 volume_multiplier=1.0,
                 direction="same",
-                master_position=99999999,
+                master_position_ticket=99999999,
             )
             response = self.client.stub.CopyTrade(request, timeout=15)
-            self._record_request("Trade/CopyTrade", start_time, response)
+            self._record_request("BatchTrade/CopyTrade", start_time, response)
         except Exception as e:
-            self._record_request("Trade/CopyTrade", start_time, exception=e)
+            self._record_request("BatchTrade/CopyTrade", start_time, exception=e)
 
     @task(1)
-    def update_order(self):
+    def modify_order(self):
+        login = self._random_login()
         start_time = time.time()
         try:
-            request = self._pb2.UpdateOrderRequest(order_id=99999999, order=self._pb2.MTOrder())
-            response = self.client.stub.UpdateOrder(request, timeout=10)
-            self._record_request("Trade/UpdateOrder", start_time, response)
+            request = self._pb2.ModifyOrderRequest(login=login, order_ticket=99999999)
+            response = self.client.stub.ModifyOrder(request, timeout=10)
+            self._record_request("Trade/ModifyOrder", start_time, response)
         except Exception as e:
-            self._record_request("Trade/UpdateOrder", start_time, exception=e)
+            self._record_request("Trade/ModifyOrder", start_time, exception=e)
+
+    @task(1)
+    def modify_position(self):
+        login = self._random_login()
+        start_time = time.time()
+        try:
+            request = self._pb2.ModifyPositionRequest(login=login, position_ticket=99999999)
+            response = self.client.stub.ModifyPosition(request, timeout=10)
+            self._record_request("Trade/ModifyPosition", start_time, response)
+        except Exception as e:
+            self._record_request("Trade/ModifyPosition", start_time, exception=e)
 
 
 class AdminUser(MT5User):
@@ -570,14 +583,14 @@ class AdminUser(MT5User):
             self._record_request("Trade/CreditDeposit", start_time, exception=e)
 
     @task(1)
-    def get_users_from_group(self):
+    def get_users_by_group(self):
         start_time = time.time()
         try:
-            request = self._pb2.GetUsersFromGroupRequest(group="demo")
-            response = self.client.stub.GetUsersFromGroup(request, timeout=30)
-            self._record_request("Admin/GetUsersFromGroup", start_time, response)
+            request = self._pb2.GetUsersByGroupRequest(group="demo")
+            response = self.client.stub.GetUsersByGroup(request, timeout=30)
+            self._record_request("Query/GetUsersByGroup", start_time, response)
         except Exception as e:
-            self._record_request("Admin/GetUsersFromGroup", start_time, exception=e)
+            self._record_request("Query/GetUsersByGroup", start_time, exception=e)
 
     @task(1)
     def get_users_total(self):
@@ -635,11 +648,11 @@ class AdminUser(MT5User):
                 volume_max=100,
                 volume_step=0.01,
             )
-            create_request = self._pb2.CreateOrUpdateSymbolRequest(symbol=symbol)
-            create_response = self.client.stub.CreateOrUpdateSymbol(create_request, timeout=15)
-            self._record_request("Admin/CreateSymbol", start_time, create_response)
+            create_request = self._pb2.UpsertSymbolRequest(symbol=symbol)
+            create_response = self.client.stub.UpsertSymbol(create_request, timeout=15)
+            self._record_request("Admin/UpsertSymbol", start_time, create_response)
         except Exception as e:
-            self._record_request("Admin/CreateSymbol", start_time, exception=e)
+            self._record_request("Admin/UpsertSymbol", start_time, exception=e)
             return
 
         delete_start = time.time()
@@ -651,44 +664,34 @@ class AdminUser(MT5User):
             self._record_request("Admin/DeleteSymbol", delete_start, exception=e)
 
     @task(1)
-    def request_first(self):
+    def dealer_get_request(self):
         start_time = time.time()
         try:
-            request = self._pb2.RequestFirstRequest()
-            response = self.client.stub.RequestFirst(request, timeout=10)
-            self._record_request("Admin/RequestFirst", start_time, response)
+            request = self._pb2.DealerGetRequestRequest()
+            response = self.client.stub.DealerGetRequest(request, timeout=10)
+            self._record_request("Trade/DealerGetRequest", start_time, response)
         except Exception as e:
-            self._record_request("Admin/RequestFirst", start_time, exception=e)
+            self._record_request("Trade/DealerGetRequest", start_time, exception=e)
 
     @task(1)
-    def request_lock(self):
+    def dealer_lock_request(self):
         start_time = time.time()
         try:
-            request = self._pb2.RequestLockRequest(id=1)
-            response = self.client.stub.RequestLock(request, timeout=10)
-            self._record_request("Admin/RequestLock", start_time, response)
+            request = self._pb2.DealerLockRequestRequest(request_id=1)
+            response = self.client.stub.DealerLockRequest(request, timeout=10)
+            self._record_request("Trade/DealerLockRequest", start_time, response)
         except Exception as e:
-            self._record_request("Admin/RequestLock", start_time, exception=e)
+            self._record_request("Trade/DealerLockRequest", start_time, exception=e)
 
     @task(1)
-    def request_confirm(self):
+    def dealer_answer_request(self):
         start_time = time.time()
         try:
-            request = self._pb2.RequestConfirmRequest(id=1, confirm=self._pb2.MTConfirm())
-            response = self.client.stub.RequestConfirm(request, timeout=10)
-            self._record_request("Admin/RequestConfirm", start_time, response)
+            request = self._pb2.DealerAnswerRequestRequest(request_id=1, confirm=self._pb2.MTConfirm())
+            response = self.client.stub.DealerAnswerRequest(request, timeout=10)
+            self._record_request("Trade/DealerAnswerRequest", start_time, response)
         except Exception as e:
-            self._record_request("Admin/RequestConfirm", start_time, exception=e)
-
-    @task(1)
-    def request_send(self):
-        start_time = time.time()
-        try:
-            request = self._pb2.RequestSendRequest(request=self._pb2.DealerRequest())
-            response = self.client.stub.RequestSend(request, timeout=10)
-            self._record_request("Admin/RequestSend", start_time, response)
-        except Exception as e:
-            self._record_request("Admin/RequestSend", start_time, exception=e)
+            self._record_request("Trade/DealerAnswerRequest", start_time, exception=e)
 
 
 class QuotesUser(MT5User):
@@ -715,8 +718,8 @@ class QuotesUser(MT5User):
         try:
             request = self._pb2.GetTicksRequest(
                 symbol=symbol,
-                from_timestamp=from_ts,
-                to_timestamp=to_ts,
+                from_time=from_ts,
+                to_time=to_ts,
                 limit=50,
             )
             response = self.client.stub.GetTicks(request, timeout=30)
@@ -725,40 +728,40 @@ class QuotesUser(MT5User):
             self._record_request("Quotes/GetTicks", start_time, exception=e)
 
     @task(2)
-    def get_klines(self):
+    def get_chart_bars(self):
         symbol = self._random_symbol()
-        interval = random.choice(["1m", "5m", "15m", "1h", "4h", "1d"])
+        timeframe = random.choice(["1m", "5m", "15m", "1h", "4h", "1d"])
         to_ts = int(time.time())
         from_ts = to_ts - 86400
         start_time = time.time()
         try:
-            request = self._pb2.GetKlinesRequest(
+            request = self._pb2.GetChartBarsRequest(
                 symbol=symbol,
-                interval=interval,
-                from_timestamp=from_ts,
-                to_timestamp=to_ts,
+                timeframe=timeframe,
+                from_time=from_ts,
+                to_time=to_ts,
                 limit=500,
             )
-            response = self.client.stub.GetKlines(request, timeout=10)
-            self._record_request("Quotes/GetKlines", start_time, response)
+            response = self.client.stub.GetChartBars(request, timeout=10)
+            self._record_request("Quotes/GetChartBars", start_time, response)
         except Exception as e:
-            self._record_request("Quotes/GetKlines", start_time, exception=e)
+            self._record_request("Quotes/GetChartBars", start_time, exception=e)
 
     @task(1)
-    def get_history_klines(self):
+    def get_history_bars(self):
         symbol = self._random_symbol()
         start_time = time.time()
         try:
-            request = self._pb2.GetHistoryKlinesRequest(
+            request = self._pb2.GetHistoryBarsRequest(
                 symbol=symbol,
-                interval="M1",
-                from_timestamp=1700000000,
-                to_timestamp=1700001000,
+                timeframe="M1",
+                from_time=1700000000,
+                to_time=1700001000,
             )
-            response = self.client.stub.GetHistoryKlines(request, timeout=15)
-            self._record_request("Quotes/GetHistoryKlines", start_time, response)
+            response = self.client.stub.GetHistoryBars(request, timeout=15)
+            self._record_request("Quotes/GetHistoryBars", start_time, response)
         except Exception as e:
-            self._record_request("Quotes/GetHistoryKlines", start_time, exception=e)
+            self._record_request("Quotes/GetHistoryBars", start_time, exception=e)
 
     @task(3)
     def get_latest_quotes(self):
@@ -885,14 +888,14 @@ class ConfigUser(MT5User):
             self._record_request("Config/GetRoutes", start_time, exception=e)
 
     @task(2)
-    def get_data_sources(self):
+    def get_feeders(self):
         start_time = time.time()
         try:
-            request = self._pb2.GetDataSourcesRequest()
-            response = self.client.stub.GetDataSources(request, timeout=10)
-            self._record_request("Config/GetDataSources", start_time, response)
+            request = self._pb2.GetFeedersRequest()
+            response = self.client.stub.GetFeeders(request, timeout=10)
+            self._record_request("Config/GetFeeders", start_time, response)
         except Exception as e:
-            self._record_request("Config/GetDataSources", start_time, exception=e)
+            self._record_request("Config/GetFeeders", start_time, exception=e)
 
     @task(1)
     def add_and_delete_holiday(self):
@@ -997,8 +1000,8 @@ class ReportsUser(MT5User):
         start_time = time.time()
         try:
             request = self._pb2.GetJournalLogsRequest(
-                **{'from': from_ts},
-                to=to_ts,
+                from_time=from_ts,
+                to_time=to_ts,
                 level="info",
                 limit=100,
             )
@@ -1088,9 +1091,9 @@ class StreamUser(MT5User):
         self._stream_task("Stream/SubscribeMarginCallNotifications", "SubscribeMarginCallNotifications", request)
 
     @task(1)
-    def subscribe_config_notifications(self):
-        request = self._pb2.SubscribeConfigNotificationsRequest(config_types=["symbol"])
-        self._stream_task("Stream/SubscribeConfigNotifications", "SubscribeConfigNotifications", request)
+    def subscribe_user_notifications(self):
+        request = self._pb2.SubscribeUserNotificationsRequest(event_types=["user.add", "user.update"])
+        self._stream_task("Stream/SubscribeUserNotifications", "SubscribeUserNotifications", request)
 
     @task(1)
     def subscribe_quotes(self):
