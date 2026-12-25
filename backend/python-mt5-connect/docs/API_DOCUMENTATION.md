@@ -1725,7 +1725,7 @@ request = SendOrderRequest(
 
 ### 12.1 GetHolidays - 获取假期列表
 
-获取指定年份的交易假期配置。
+获取 MT5 服务器的交易假期配置，支持按年份和品种过滤。
 
 **HTTP**: `GET /api/v1/config/holidays`
 
@@ -1733,18 +1733,30 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| year | int32 | 否 | 年份（留空 = 当前年份） |
+| year | int32 | 否 | 年份（`0` 或留空 = 全部；指定年份时会同时包含 `annual=true` 的每年重复假期） |
+| symbol | string | 否 | 品种名称/路径/通配符过滤（如 `JPN225`、`Index\US500`、`Forex\*`） |
 
 **响应** `GetHolidaysResponse`:
 
 ```json
 {
   "ret_code": 0,
-  "ret_msg": "success",
+  "ret_msg": "Holidays retrieved: 1",
   "time_now": 1736899200,
   "result": {
     "holidays": [
-      {"name": "Christmas", "date": 1766620800, "full_day": true, "start_time": 0, "end_time": 0}
+      {
+        "name": "Christmas",
+        "date": 1798156800,
+        "full_day": true,
+        "start_time": 0,
+        "end_time": 0,
+        "symbols": ["Index\\US500", "Forex\\*"],
+        "enabled": true,
+        "annual": false,
+        "date_str": "2026-12-25",
+        "index": 0
+      }
     ]
   }
 }
@@ -1752,16 +1764,9 @@ request = SendOrderRequest(
 
 ---
 
-### 12.2 AddHoliday - 添加假期（当前 SDK 不支持）
+### 12.2 AddHoliday - 添加假期
 
-> **不支持**：新建假期需要一个有效的 `IMTConHoliday` 对象，官方 C++/.NET API 通过
-> `IMTAdminAPI::HolidayCreate()` 工厂方法获取（COM 风格接口，无公开构造函数）。
-> 经核实（含最新官方 PyPI 包），当前 Python SDK 未绑定 `HolidayCreate`，无法在
-> Python 侧创建新的 holiday 配置对象，也没有其它替代路径——这是 SDK 语言绑定层面
-> 的缺失，与 Group（交易分组）建组能力缺失是同一类问题。本接口仅做参数校验，
-> 始终返回 `ret_code=-1` 的结构化错误；新建假期需通过官方 MetaTrader 5
-> Administrator 桌面客户端手动操作。12.1 GetHolidays（读）与 12.3 DeleteHoliday
-> （删，只需 `pos`，不需要新建对象）不受此限制，仍可正常使用。
+通过 `AdminAPI`（`MTConHoliday` / `HolidayUpdate` / `HolidayUpdateBatch`）添加一个或多个交易假期，支持多日区间自动按天展开、指定允许交易时段、品种路径/通配符过滤、启停状态及每年重复（`Year=0`）。允许同一日期为不同品种或时段配置多条假期。
 
 **HTTP**: `POST /api/v1/config/holidays`
 
@@ -1769,16 +1774,23 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| name | string | **是** | 假期名称 |
-| start_date | string | **是** | 开始日期（如 `2026-12-25`） |
-| end_date | string | 否 | 结束日期（留空 = 同 start_date） |
-| full_day | bool | 否 | 是否全天休市 |
+| name | string | **是** | 假期名称（不可为纯数字，最长 128 字符） |
+| start_date | string | **是** | 开始日期（`YYYY-MM-DD`；`annual=true` 时也支持 `MM-DD`） |
+| end_date | string | 否 | 结束日期（留空 = 单日；跨天自动按日展开，单次最多 366 天） |
+| full_day | bool | 否 | 是否全天休市（留空时按 `start_time`/`end_time` 是否均为 `0` 自动推断） |
+| start_time | int64 / string | 否 | 允许交易开始时间（`WorkFrom`，距 `00:00` 分钟数 `0-1439`；HTTP 也支持 `"HH:MM"`，窗口外休市） |
+| end_time | int64 / string | 否 | 允许交易结束时间（`WorkTo`，距 `00:00` 分钟数 `1-1440`；HTTP 也支持 `"HH:MM"`） |
+| symbols | string[] | 否 | 生效品种路径/通配符列表（如 `["Index\\US500", "Forex\\*"]`；留空默认 `["*"]` 全品种） |
+| enabled | bool | 否 | 是否启用（默认 `true`，对应 `HOLIDAY_ENABLED` / `HOLIDAY_DISABLED`） |
+| annual | bool | 否 | 是否每年重复（默认 `false`；`true` 时写入 `Year=0`） |
+
+**响应** `AddHolidayResponse`: 返回 `ret_code`、`ret_msg`、`time_now`、`created_count`。
 
 ---
 
 ### 12.3 DeleteHoliday - 删除假期
 
-删除指定假期配置。
+删除指定假期配置；多条同名记录优先通过 `AdminAPI.HolidayDeleteBatch` 批量删除。
 
 **HTTP**: `DELETE /api/v1/config/holidays/{holiday_id}`
 
@@ -1786,7 +1798,9 @@ request = SendOrderRequest(
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| holiday_id | string | **是** | 假期 ID（支持数字 position 或按名称匹配） |
+| holiday_id | string | **是** | 假期 ID（支持 `GetHolidays` 返回的数字 `index`，或按 `name` 批量删除所有同名条目） |
+
+**响应** `DeleteHolidayResponse`: 返回 `ret_code`、`ret_msg`、`time_now`、`deleted_count`。
 
 ---
 

@@ -48,10 +48,12 @@ class UpdateServerConfigResponse(_message.Message):
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ...) -> None: ...
 
 class GetHolidaysRequest(_message.Message):
-    __slots__ = ("year",)
+    __slots__ = ("year", "symbol")
     YEAR_FIELD_NUMBER: _ClassVar[int]
+    SYMBOL_FIELD_NUMBER: _ClassVar[int]
     year: int
-    def __init__(self, year: _Optional[int] = ...) -> None: ...
+    symbol: str
+    def __init__(self, year: _Optional[int] = ..., symbol: _Optional[str] = ...) -> None: ...
 
 class GetHolidaysResponse(_message.Message):
     __slots__ = ("ret_code", "ret_msg", "time_now", "result")
@@ -61,18 +63,28 @@ class GetHolidaysResponse(_message.Message):
         holidays: _containers.RepeatedCompositeFieldContainer[GetHolidaysResponse.Holiday]
         def __init__(self, holidays: _Optional[_Iterable[_Union[GetHolidaysResponse.Holiday, _Mapping]]] = ...) -> None: ...
     class Holiday(_message.Message):
-        __slots__ = ("name", "date", "full_day", "start_time", "end_time")
+        __slots__ = ("name", "date", "full_day", "start_time", "end_time", "symbols", "enabled", "annual", "date_str", "index")
         NAME_FIELD_NUMBER: _ClassVar[int]
         DATE_FIELD_NUMBER: _ClassVar[int]
         FULL_DAY_FIELD_NUMBER: _ClassVar[int]
         START_TIME_FIELD_NUMBER: _ClassVar[int]
         END_TIME_FIELD_NUMBER: _ClassVar[int]
+        SYMBOLS_FIELD_NUMBER: _ClassVar[int]
+        ENABLED_FIELD_NUMBER: _ClassVar[int]
+        ANNUAL_FIELD_NUMBER: _ClassVar[int]
+        DATE_STR_FIELD_NUMBER: _ClassVar[int]
+        INDEX_FIELD_NUMBER: _ClassVar[int]
         name: str
         date: int
         full_day: bool
         start_time: int
         end_time: int
-        def __init__(self, name: _Optional[str] = ..., date: _Optional[int] = ..., full_day: bool = ..., start_time: _Optional[int] = ..., end_time: _Optional[int] = ...) -> None: ...
+        symbols: _containers.RepeatedScalarFieldContainer[str]
+        enabled: bool
+        annual: bool
+        date_str: str
+        index: int
+        def __init__(self, name: _Optional[str] = ..., date: _Optional[int] = ..., full_day: bool = ..., start_time: _Optional[int] = ..., end_time: _Optional[int] = ..., symbols: _Optional[_Iterable[str]] = ..., enabled: bool = ..., annual: bool = ..., date_str: _Optional[str] = ..., index: _Optional[int] = ...) -> None: ...
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
@@ -84,26 +96,38 @@ class GetHolidaysResponse(_message.Message):
     def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., result: _Optional[_Union[GetHolidaysResponse.Result, _Mapping]] = ...) -> None: ...
 
 class AddHolidayRequest(_message.Message):
-    __slots__ = ("name", "start_date", "end_date", "full_day")
+    __slots__ = ("name", "start_date", "end_date", "full_day", "start_time", "end_time", "symbols", "enabled", "annual")
     NAME_FIELD_NUMBER: _ClassVar[int]
     START_DATE_FIELD_NUMBER: _ClassVar[int]
     END_DATE_FIELD_NUMBER: _ClassVar[int]
     FULL_DAY_FIELD_NUMBER: _ClassVar[int]
+    START_TIME_FIELD_NUMBER: _ClassVar[int]
+    END_TIME_FIELD_NUMBER: _ClassVar[int]
+    SYMBOLS_FIELD_NUMBER: _ClassVar[int]
+    ENABLED_FIELD_NUMBER: _ClassVar[int]
+    ANNUAL_FIELD_NUMBER: _ClassVar[int]
     name: str
     start_date: str
     end_date: str
     full_day: bool
-    def __init__(self, name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., full_day: bool = ...) -> None: ...
+    start_time: int
+    end_time: int
+    symbols: _containers.RepeatedScalarFieldContainer[str]
+    enabled: bool
+    annual: bool
+    def __init__(self, name: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ..., full_day: bool = ..., start_time: _Optional[int] = ..., end_time: _Optional[int] = ..., symbols: _Optional[_Iterable[str]] = ..., enabled: bool = ..., annual: bool = ...) -> None: ...
 
 class AddHolidayResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now")
+    __slots__ = ("ret_code", "ret_msg", "time_now", "created_count")
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
+    CREATED_COUNT_FIELD_NUMBER: _ClassVar[int]
     ret_code: int
     ret_msg: str
     time_now: int
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ...) -> None: ...
+    created_count: int
+    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., created_count: _Optional[int] = ...) -> None: ...
 
 class DeleteHolidayRequest(_message.Message):
     __slots__ = ("holiday_id",)
@@ -112,14 +136,16 @@ class DeleteHolidayRequest(_message.Message):
     def __init__(self, holiday_id: _Optional[str] = ...) -> None: ...
 
 class DeleteHolidayResponse(_message.Message):
-    __slots__ = ("ret_code", "ret_msg", "time_now")
+    __slots__ = ("ret_code", "ret_msg", "time_now", "deleted_count")
     RET_CODE_FIELD_NUMBER: _ClassVar[int]
     RET_MSG_FIELD_NUMBER: _ClassVar[int]
     TIME_NOW_FIELD_NUMBER: _ClassVar[int]
+    DELETED_COUNT_FIELD_NUMBER: _ClassVar[int]
     ret_code: int
     ret_msg: str
     time_now: int
-    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ...) -> None: ...
+    deleted_count: int
+    def __init__(self, ret_code: _Optional[int] = ..., ret_msg: _Optional[str] = ..., time_now: _Optional[int] = ..., deleted_count: _Optional[int] = ...) -> None: ...
 
 class GetRoutesRequest(_message.Message):
     __slots__ = ()

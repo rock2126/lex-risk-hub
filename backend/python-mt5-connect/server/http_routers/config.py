@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -47,10 +47,23 @@ class HolidaysResp(BaseResp):
 
 
 class AddHolidayReq(BaseModel):
-    name: str = Field(..., description="假期名称")
-    start_date: str = Field(..., description="开始日期, 格式 YYYY-MM-DD")
-    end_date: str = Field("", description="结束日期, 格式 YYYY-MM-DD; 省略则单日")
-    full_day: bool = Field(True, description="是否全天休市")
+    name: str = Field(..., description="假期名称 (非纯数字，最长 128 字符)")
+    start_date: str = Field(..., description="开始日期: YYYY-MM-DD (annual=true 时也支持 MM-DD)")
+    end_date: str = Field("", description="结束日期: YYYY-MM-DD (或 MM-DD); 省略则单日，跨天按日批量写入")
+    full_day: Optional[bool] = Field(None, description="是否全天休市; 省略时按 start_time/end_time 是否均为 0 自动推断")
+    start_time: Union[int, str] = Field(0, description="允许交易开始时间 (WorkFrom): 距 00:00 分钟数 (0-1439) 或 'HH:MM'")
+    end_time: Union[int, str] = Field(0, description="允许交易结束时间 (WorkTo): 距 00:00 分钟数 (1-1440) 或 'HH:MM'")
+    symbols: List[str] = Field(default_factory=list, description="生效品种路径/通配符列表 (如 ['Index\\\\US500', 'Forex\\\\*']); 留空默认 ['*']")
+    enabled: bool = Field(True, description="是否启用 (HOLIDAY_ENABLED / HOLIDAY_DISABLED)")
+    annual: bool = Field(False, description="是否每年重复 (Year=0)")
+
+
+class AddHolidayResp(BaseResp):
+    created_count: int = 0
+
+
+class DeleteHolidayResp(BaseResp):
+    deleted_count: int = 0
 
 
 class RoutesResp(BaseResp):
@@ -80,23 +93,33 @@ def update_server_config(body: UpdateServerConfigReq, request: Request, _=Depend
 
 
 @router.get("/holidays", response_model=HolidaysResp, summary="获取假期列表 (GetHolidays)")
-def get_holidays(request: Request, year: int = 0, _=Depends(require_auth)):
-    r = _svc(request).GetHolidays(RpcRequestProxy(year=year), HttpRpcContext())
+def get_holidays(request: Request, year: int = 0, symbol: str = "", _=Depends(require_auth)):
+    r = _svc(request).GetHolidays(RpcRequestProxy(year=year, symbol=symbol), HttpRpcContext())
     inner = getattr(getattr(r, "result", None), "holidays", []) or []
     data = [_proto_to_dict(h) for h in inner]
     return HolidaysResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0), data=data)
 
 
-@router.post("/holidays", response_model=BaseResp, summary="添加假期 (AddHoliday)")
+@router.post("/holidays", response_model=AddHolidayResp, summary="添加假期 (AddHoliday)")
 def add_holiday(body: AddHolidayReq, request: Request, _=Depends(require_auth)):
     r = _svc(request).AddHoliday(RpcRequestProxy(**body.model_dump()), HttpRpcContext())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0))
+    return AddHolidayResp(
+        ret_code=r.ret_code,
+        ret_msg=r.ret_msg,
+        time_now=getattr(r, "time_now", 0),
+        created_count=getattr(r, "created_count", 0),
+    )
 
 
-@router.delete("/holidays/{holiday_id}", response_model=BaseResp, summary="删除假期 (DeleteHoliday)")
+@router.delete("/holidays/{holiday_id}", response_model=DeleteHolidayResp, summary="删除假期 (DeleteHoliday)")
 def delete_holiday(holiday_id: str, request: Request, _=Depends(require_auth)):
     r = _svc(request).DeleteHoliday(RpcRequestProxy(holiday_id=holiday_id), HttpRpcContext())
-    return BaseResp(ret_code=r.ret_code, ret_msg=r.ret_msg, time_now=getattr(r, "time_now", 0))
+    return DeleteHolidayResp(
+        ret_code=r.ret_code,
+        ret_msg=r.ret_msg,
+        time_now=getattr(r, "time_now", 0),
+        deleted_count=getattr(r, "deleted_count", 0),
+    )
 
 
 @router.get("/routes", response_model=RoutesResp, summary="获取路由配置 (GetRoutes)")

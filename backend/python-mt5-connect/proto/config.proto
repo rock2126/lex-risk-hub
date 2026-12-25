@@ -45,6 +45,7 @@ message UpdateServerConfigResponse {
 
 message GetHolidaysRequest {
     int32 year = 1;
+    string symbol = 2;
 }
 
 message GetHolidaysResponse {
@@ -61,6 +62,11 @@ message GetHolidaysResponse {
         bool full_day = 3;
         int64 start_time = 4;
         int64 end_time = 5;
+        repeated string symbols = 6;
+        bool enabled = 7;
+        bool annual = 8;
+        string date_str = 9;
+        int32 index = 10;
     }
 }
 
@@ -68,13 +74,19 @@ message AddHolidayRequest {
     string name = 1;
     string start_date = 2;
     string end_date = 3;
-    bool full_day = 4;
+    optional bool full_day = 4;
+    int64 start_time = 5;
+    int64 end_time = 6;
+    repeated string symbols = 7;
+    optional bool enabled = 8;
+    bool annual = 9;
 }
 
 message AddHolidayResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
+    int32 created_count = 4;
 }
 
 message DeleteHolidayRequest {
@@ -85,6 +97,7 @@ message DeleteHolidayResponse {
     int64 ret_code = 1;
     string ret_msg = 2;
     int64 time_now = 3;
+    int32 deleted_count = 4;
 }
 
 
