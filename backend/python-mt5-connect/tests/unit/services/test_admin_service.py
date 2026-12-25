@@ -175,6 +175,43 @@ class TestAdminServiceGetAdminConnection:
                     with service._get_admin_connection():
                         pass
 
+    def test_admin_connect_passes_five_args_and_shutdown_disconnects(self):
+        with patch('services.admin_service.MT5ConnectionPool'):
+            with patch('services.admin_service.BaseService.__init__'):
+                with patch('services.admin_service.mt5manager') as mock_mt5:
+                    from services.admin_service import AdminService
+
+                    mock_api = Mock()
+                    mock_api.Connect.return_value = True
+                    mock_mt5.AdminAPI.return_value = mock_api
+
+                    mock_pool = Mock()
+                    mock_pool.stats.return_value = {}
+
+                    service = AdminService(
+                        mock_pool,
+                        admin_host="10.18.208.241",
+                        admin_port=443,
+                        admin_login=1000,
+                        admin_password="secret",
+                        admin_timeout_ms=30000,
+                    )
+
+                    with service._get_admin_connection() as api:
+                        assert api is mock_api
+
+                    mock_api.Connect.assert_called_once_with(
+                        "10.18.208.241:443",
+                        1000,
+                        "secret",
+                        0,
+                        30000,
+                    )
+
+                    service.shutdown()
+                    mock_api.Disconnect.assert_called_once()
+                    assert service._admin_api is None
+
 
 class TestParseRights:
     

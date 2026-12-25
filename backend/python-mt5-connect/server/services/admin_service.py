@@ -136,6 +136,16 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
             except Exception as e:
                 logger.warning("Failed to invalidate symbol cache: %s", e)
     
+    def shutdown(self):
+        with self._admin_lock:
+            if self._admin_api is not None:
+                try:
+                    self._admin_api.Disconnect()
+                except Exception as e:
+                    logger.warning("Failed to disconnect AdminAPI on shutdown: %s", e)
+                self._admin_api = None
+        super().shutdown()
+
     def _get_admin_connection(self):
         if not self._admin_host or not self._admin_login:
             raise Exception("AdminAPI not configured")
@@ -191,7 +201,8 @@ class AdminService(BaseService, rpc.MT5ManagerServicer):
                 server_address,
                 svc._admin_login,
                 svc._admin_password,
-                svc._admin_timeout_ms
+                0,
+                svc._admin_timeout_ms,
             ):
                 error = mt5manager.LastError()
                 raise Exception(f"Failed to connect AdminAPI: {error}")

@@ -331,5 +331,31 @@ class TestLastErrorShim(unittest.TestCase):
         mt5_worker.install_last_error_shim()
 
 
+class TestWorkerMainAdminConnect(unittest.TestCase):
+    def test_worker_main_admin_connect_passes_pump_mode_and_timeout(self):
+        from unittest.mock import patch
+
+        mock_api = Mock()
+        mock_api.Connect.return_value = True
+        mock_conn = Mock()
+        mock_conn.recv.return_value = None
+
+        with patch.object(mt5_worker.mt5manager, "AdminAPI", return_value=mock_api, create=True):
+            mt5_worker._worker_main(
+                mock_conn,
+                "10.18.208.241",
+                443,
+                1000,
+                "secret",
+                0,
+                15000,
+                "admin",
+            )
+
+        mock_api.Connect.assert_called_once_with("10.18.208.241:443", 1000, "secret", 0, 15000)
+        mock_api.Disconnect.assert_called_once()
+        mock_conn.close.assert_called_once()
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

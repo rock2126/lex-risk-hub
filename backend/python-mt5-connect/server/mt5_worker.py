@@ -812,7 +812,7 @@ def _worker_main(
     try:
         if api_type == "admin":
             api = mt5manager.AdminAPI()
-            ok = api.Connect(server_address, login, password, timeout_ms)
+            ok = api.Connect(server_address, login, password, pump_mode, timeout_ms)
         else:
             api = mt5manager.ManagerAPI()
             ok = api.Connect(server_address, login, password, pump_mode, timeout_ms)
