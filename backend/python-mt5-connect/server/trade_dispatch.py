@@ -418,7 +418,7 @@ class TradeDispatcher:
             if inprocess_env:
                 from dealer_stream import InProcessDealerPool
 
-                connections = int(os.getenv("MT5_DEALER_CONNECTIONS", "64"))
+                connections = int(os.getenv("MT5_DEALER_CONNECTIONS", "12"))
                 self._stream_pool = InProcessDealerPool(
                     host=pool.host,
                     port=pool.port,
@@ -451,7 +451,7 @@ class TradeDispatcher:
         self._cancel_exec: Optional[ThreadPoolExecutor] = None
         self._lookup_exec: Optional[ThreadPoolExecutor] = None
         if self._streaming:
-            rpc_workers = int(os.getenv("MT5_TRADE_RPC_WORKERS", "8"))
+            rpc_workers = int(os.getenv("MT5_TRADE_RPC_WORKERS", "4"))
             if rpc_workers > 0 and _pool_has_credentials(pool) and self._owns_stream_pool:
                 self._rpc_worker_pool = _TradeRpcWorkerPool(
                     host=pool.host,
@@ -465,7 +465,7 @@ class TradeDispatcher:
             self._order_cancel_batch = os.getenv("MT5_ORDER_CANCEL_BATCH_ENABLED", "1").lower() in ("1", "true", "yes")
             self._cancel_coalesce = float(os.getenv("MT5_ORDER_CANCEL_COALESCE_MS", "4")) / 1000.0
             self._cancel_workers = max(1, int(os.getenv("MT5_ORDER_CANCEL_WORKERS", "4")))
-            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "6")))
+            self._settlement_workers = max(1, int(os.getenv("MT5_CLOSE_DEAL_WORKERS", "4")))
             self._resolve_workers = max(1, int(os.getenv("MT5_JOURNAL_RESOLVE_WORKERS", "1")))
             self._claim_q: queue.Queue = queue.Queue(maxsize=4096)
             self._lookup_q: queue.Queue = queue.Queue(maxsize=4096)

@@ -590,7 +590,7 @@ class InProcessDealerPool:
         port: int,
         login: int,
         password: str,
-        connections: int = 64,
+        connections: int = 12,
         timeout_ms: int = 120000,
         wait_seconds: float = 12.0,
     ):

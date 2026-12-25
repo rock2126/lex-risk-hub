@@ -433,18 +433,18 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 | `MT5_TRADE_LANES` | 启用异步交易调度器（需同时配置 `MT5_JOURNAL_URL`） | `0` |
 | `MT5_DEALER_STREAMING` | 启用全双工流式异步 Dealer 引擎（消除攒批等待与队头阻塞） | `1` |
 | `MT5_DEALER_INPROCESS` | 流式 Dealer 进程内多连接模式（仅非阻塞 `DealerSend`，零 Pipe/pickle 开销；`0` 为独立子进程模式） | `1` |
-| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数（500 并发下每连接仅 ~7.8 单 / ~4 KB 下行，配合 EWMA 动态加权分片与退化连接自动重建降低高 RTT 下行队头阻塞） | `64` |
+| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数（MT5 服务端会向每条 `ManagerAPI` 连接广播全量 `DealerSend` 回执，`12` 连接配合 EWMA 动态加权分片与自动重建在并发度与 `O(N×M)` 下行广播放大间取得最优平衡） | `12` |
 | `MT5_DEALER_EWMA_ALPHA` | 进程内流式 Dealer 分片响应延迟 EWMA 滑动权重（`0.05..0.9`） | `0.3` |
 | `MT5_DEALER_RECYCLE_RATIO` | 单分片 EWMA 延迟相对中位数超过该倍数且空闲时触发后台重建（`0` 关闭，>25% 分片同时慢时不触发） | `2.5` |
 | `MT5_DEALER_RECYCLE_MIN_MS` | 退化分片后台重建的绝对延迟下限(毫秒)，防止低 RTT 内网误重建 | `2500` |
 | `MT5_DEALER_RECYCLE_COOLDOWN_S` | 单分片两次后台重建的最小冷却间隔(秒) | `30` |
 | `MT5_DEALER_CONNECTIONS_PER_WORKER` | 子进程模式下每个 Dealer 工作进程的并发连接数 | `4` |
-| `MT5_TRADE_RPC_WORKERS` | 交易专用轻量隔离工作进程数（`pump_mode=0`，用于批量撤单、平仓成交结算查询与缓存未命中批量补查，与快照池隔离） | `8` |
+| `MT5_TRADE_RPC_WORKERS` | 交易专用轻量隔离工作进程数（`pump_mode=0`，用于批量撤单、平仓成交结算查询与缓存未命中批量补查，与快照池隔离；收敛为 4 以避免多余 `ManagerAPI` 广播接收） | `4` |
 | `MT5_ORDER_CANCEL_BATCH_ENABLED` | 对已在本地 Pumping 校验归属的撤单启用 `OrderCancelBatch` 并行微批通道 | `1` |
 | `MT5_ORDER_CANCEL_WORKERS` | 批量撤单单波并行分片数（每片上限 125 单） | `4` |
 | `MT5_ORDER_CANCEL_COALESCE_MS` | 批量撤单突发合并窗口(毫秒) | `4` |
 | `MT5_CLOSE_DEAL_WAIT_MS` | 平仓后 `OnDealAdd` 实时竞速与小批合并窗口(毫秒)，未命中则并发走专用池 `request_close_deals` 并持续与 `OnDealAdd` 竞速 | `10` |
-| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数 | `6` |
+| `MT5_CLOSE_DEAL_WORKERS` | 平仓成交结算回退查询并发线程数 | `4` |
 | `MT5_CLOSE_DEAL_BATCH_SIZE` | 平仓成交结算单批查询上限（票数） | `64` |
 | `MT5_JOURNAL_RESOLVE_WORKERS` | 执行账本异步确认并发线程数（单线程合并成单次 Lua `EVALSHA` 批落盘） | `1` |
 | `MT5_DEALER_COALESCE_MS` | 批处理 Dealer 合并窗口(毫秒) | `0` |
