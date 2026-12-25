@@ -418,7 +418,7 @@ class TradeDispatcher:
             if inprocess_env:
                 from dealer_stream import InProcessDealerPool
 
-                connections = int(os.getenv("MT5_DEALER_CONNECTIONS", "34"))
+                connections = int(os.getenv("MT5_DEALER_CONNECTIONS", "64"))
                 self._stream_pool = InProcessDealerPool(
                     host=pool.host,
                     port=pool.port,

@@ -433,7 +433,11 @@ docker run --rm -p 9001:9001 -p 9090:9090 \
 | `MT5_TRADE_LANES` | 启用异步交易调度器（需同时配置 `MT5_JOURNAL_URL`） | `0` |
 | `MT5_DEALER_STREAMING` | 启用全双工流式异步 Dealer 引擎（消除攒批等待与队头阻塞） | `1` |
 | `MT5_DEALER_INPROCESS` | 流式 Dealer 进程内多连接模式（仅非阻塞 `DealerSend`，零 Pipe/pickle 开销；`0` 为独立子进程模式） | `1` |
-| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数（匹配 TCP IW10 窗口，500 并发下每连接 ≤ 15 单） | `34` |
+| `MT5_DEALER_CONNECTIONS` | 进程内流式 Dealer 并发连接数（500 并发下每连接仅 ~7.8 单 / ~4 KB 下行，配合 EWMA 动态加权分片与退化连接自动重建降低高 RTT 下行队头阻塞） | `64` |
+| `MT5_DEALER_EWMA_ALPHA` | 进程内流式 Dealer 分片响应延迟 EWMA 滑动权重（`0.05..0.9`） | `0.3` |
+| `MT5_DEALER_RECYCLE_RATIO` | 单分片 EWMA 延迟相对中位数超过该倍数且空闲时触发后台重建（`0` 关闭，>25% 分片同时慢时不触发） | `2.5` |
+| `MT5_DEALER_RECYCLE_MIN_MS` | 退化分片后台重建的绝对延迟下限(毫秒)，防止低 RTT 内网误重建 | `2500` |
+| `MT5_DEALER_RECYCLE_COOLDOWN_S` | 单分片两次后台重建的最小冷却间隔(秒) | `30` |
 | `MT5_DEALER_CONNECTIONS_PER_WORKER` | 子进程模式下每个 Dealer 工作进程的并发连接数 | `4` |
 | `MT5_TRADE_RPC_WORKERS` | 交易专用轻量隔离工作进程数（`pump_mode=0`，用于批量撤单、平仓成交结算查询与缓存未命中批量补查，与快照池隔离） | `8` |
 | `MT5_ORDER_CANCEL_BATCH_ENABLED` | 对已在本地 Pumping 校验归属的撤单启用 `OrderCancelBatch` 并行微批通道 | `1` |

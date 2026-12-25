@@ -1,8 +1,10 @@
 """Full-duplex streaming multi-connection MT5 dealer workers with zero head-of-line blocking."""
 
 from concurrent.futures import Future, ThreadPoolExecutor
+import heapq
 import logging
 import multiprocessing
+import os
 import queue
 import threading
 import time
@@ -23,6 +25,8 @@ except ImportError:
     _DealerAnswer = None
 
 logger = logging.getLogger(__name__)
+
+_RECONNECT_SENTINEL = object()
 
 
 def _connect_shard(mt5, server_address: str, login: int, password: str, timeout_ms: int):
@@ -586,7 +590,7 @@ class InProcessDealerPool:
         port: int,
         login: int,
         password: str,
-        connections: int = 34,
+        connections: int = 64,
         timeout_ms: int = 120000,
         wait_seconds: float = 12.0,
     ):
@@ -628,6 +632,18 @@ class InProcessDealerPool:
         self._active: Dict[int, tuple] = {}
         self._closing = False
         self._stop_event = threading.Event()
+        self._sched_lock = threading.Lock()
+        self._inflight = [0] * connections
+        self._ewma_ms = [200.0] * connections
+        self._shard_samples = [0] * connections
+        self._draining = [False] * connections
+        self._last_recycle = [0.0] * connections
+        self._rr = 0
+        self._login_shard: Dict[int, tuple[int, int]] = {}
+        self._ewma_alpha = min(0.9, max(0.05, float(os.getenv("MT5_DEALER_EWMA_ALPHA", "0.3"))))
+        self._recycle_ratio = max(0.0, float(os.getenv("MT5_DEALER_RECYCLE_RATIO", "2.5")))
+        self._recycle_min_ms = max(200.0, float(os.getenv("MT5_DEALER_RECYCLE_MIN_MS", "2500.0")))
+        self._recycle_cooldown_s = max(5.0, float(os.getenv("MT5_DEALER_RECYCLE_COOLDOWN_S", "30.0")))
         self._queues = [queue.Queue() for _ in range(connections)]
         self._shards = [
             threading.Thread(target=self._shard_loop, args=(i,), name=f"inproc-dealer-{i}", daemon=True)
@@ -640,11 +656,233 @@ class InProcessDealerPool:
         self.total_connections = connections
         logger.info("InProcessDealerPool ready: connections=%d server=%s", connections, self.server_address)
 
+    def _assign_shards(self, logins: list[int]) -> list[tuple[int, int]]:
+        """Assign each login to the shard minimizing expected completion time (inflight + 1) * eff_ewma."""
+        n = self.connections
+        assigned: list[tuple[int, int]] = []
+        with self._sched_lock:
+            rr = self._rr
+            inflight = self._inflight
+            ewma = self._ewma_ms
+            draining = self._draining
+            login_shard = self._login_shard
+
+            active_ewmas = [ewma[i] for i in range(n) if not draining[i]]
+            if not active_ewmas:
+                active_ewmas = list(ewma)
+            active_ewmas.sort()
+            med = active_ewmas[len(active_ewmas) // 2]
+            # Clamp effective scheduling cost around median to prevent fast-shard IW10 overload/oscillation
+            # while still steering traffic away from 2-4x degraded sockets.
+            min_eff = med * 0.65
+            max_eff = med * 4.0
+
+            if len(logins) == 1:
+                login = logins[0]
+                pinned = login_shard.get(login)
+                if pinned is not None:
+                    sh, cnt = pinned
+                    login_shard[login] = (sh, cnt + 1)
+                    inflight[sh] += 1
+                    assigned.append((sh, inflight[sh]))
+                else:
+                    best_sh = -1
+                    best_key = None
+                    for i in range(n):
+                        if draining[i]:
+                            continue
+                        eff = min(max(ewma[i], min_eff), max_eff)
+                        key = ((inflight[i] + 1) * eff, (i - rr) % n)
+                        if best_key is None or key < best_key:
+                            best_key = key
+                            best_sh = i
+                    if best_sh < 0:
+                        best_sh = min(
+                            range(n),
+                            key=lambda i: ((inflight[i] + 1) * min(max(ewma[i], min_eff), max_eff), (i - rr) % n),
+                        )
+                    inflight[best_sh] += 1
+                    login_shard[login] = (best_sh, 1)
+                    self._rr = (rr + 1) % n
+                    assigned.append((best_sh, inflight[best_sh]))
+                return assigned
+
+            eff_costs = [min(max(ewma[i], min_eff), max_eff) for i in range(n)]
+            heap: list[tuple[float, int, int, int]] = []
+            for i in range(n):
+                if not draining[i]:
+                    load = inflight[i]
+                    heap.append(((load + 1) * eff_costs[i], (i - rr) % n, i, load))
+            if not heap:
+                for i in range(n):
+                    load = inflight[i]
+                    heap.append(((load + 1) * eff_costs[i], (i - rr) % n, i, load))
+            heapq.heapify(heap)
+
+            for login in logins:
+                pinned = login_shard.get(login)
+                if pinned is not None:
+                    sh, cnt = pinned
+                    login_shard[login] = (sh, cnt + 1)
+                    inflight[sh] += 1
+                    assigned.append((sh, inflight[sh]))
+                    continue
+                while True:
+                    _, tie, sh, load = heap[0]
+                    cur = inflight[sh]
+                    if load < cur:
+                        heapq.heapreplace(heap, ((cur + 1) * eff_costs[sh], tie, sh, cur))
+                        continue
+                    new_load = cur + 1
+                    heapq.heapreplace(heap, ((new_load + 1) * eff_costs[sh], tie, sh, new_load))
+                    inflight[sh] = new_load
+                    login_shard[login] = (sh, 1)
+                    assigned.append((sh, new_load))
+                    break
+            self._rr = (rr + len(logins)) % n
+        return assigned
+
+    def _release_shard(
+        self,
+        shard_idx: int,
+        login: int,
+        dealer_ms: Optional[float] = None,
+        *,
+        depth: int = 1,
+        penalized: bool = False,
+    ) -> None:
+        with self._sched_lock:
+            if self._inflight[shard_idx] > 0:
+                self._inflight[shard_idx] -= 1
+            pinned = self._login_shard.get(login)
+            if pinned is not None:
+                sh, cnt = pinned
+                if cnt <= 1:
+                    self._login_shard.pop(login, None)
+                else:
+                    self._login_shard[login] = (sh, cnt - 1)
+            if penalized:
+                self._ewma_ms[shard_idx] = min(15000.0, max(self._ewma_ms[shard_idx] * 1.5, 4000.0))
+                self._shard_samples[shard_idx] += 1
+            elif dealer_ms is not None:
+                raw_ms = min(15000.0, max(5.0, float(dealer_ms)))
+                # Normalize by concurrent burst depth so high-load healthy shards don't look slower than lightly-loaded slow shards.
+                sample = raw_ms / (1.0 + 0.08 * max(0, depth - 1))
+                if self._shard_samples[shard_idx] == 0:
+                    self._ewma_ms[shard_idx] = sample
+                else:
+                    alpha = self._ewma_alpha
+                    self._ewma_ms[shard_idx] = (1.0 - alpha) * self._ewma_ms[shard_idx] + alpha * sample
+                self._shard_samples[shard_idx] += 1
+
+    def shard_stats(self) -> list[dict]:
+        with self._sched_lock:
+            return [
+                {
+                    "shard": i,
+                    "inflight": self._inflight[i],
+                    "ewma_ms": round(self._ewma_ms[i], 1),
+                    "samples": self._shard_samples[i],
+                    "draining": self._draining[i],
+                }
+                for i in range(self.connections)
+            ]
+
+    def _maybe_schedule_recycle(self, now: float) -> None:
+        if self._recycle_ratio <= 0 or self.connections < 4:
+            return
+        to_recycle: list[int] = []
+        with self._sched_lock:
+            if self._closing:
+                return
+            draining_count = sum(1 for d in self._draining if d)
+            if draining_count >= 2:
+                return
+            measured = [
+                self._ewma_ms[i]
+                for i in range(self.connections)
+                if self._shard_samples[i] >= 3 and not self._draining[i]
+            ]
+            if len(measured) < max(4, self.connections // 4):
+                return
+            measured.sort()
+            median_ms = measured[len(measured) // 2]
+            threshold = max(self._recycle_min_ms, median_ms * self._recycle_ratio)
+            slow = [
+                (self._ewma_ms[i], i)
+                for i in range(self.connections)
+                if not self._draining[i] and self._shard_samples[i] >= 4 and self._ewma_ms[i] >= threshold
+            ]
+            # If >25% of shards are simultaneously slow, it is global link congestion rather than sticky bad sockets.
+            if not slow or len(slow) > max(2, self.connections // 4):
+                return
+            slow.sort(reverse=True)
+            budget = 2 - draining_count
+            for _, sh in slow:
+                if budget <= 0:
+                    break
+                if self._inflight[sh] == 0 and (now - self._last_recycle[sh]) >= self._recycle_cooldown_s:
+                    self._draining[sh] = True
+                    self._last_recycle[sh] = now
+                    to_recycle.append(sh)
+                    budget -= 1
+        for sh in to_recycle:
+            self._queues[sh].put(_RECONNECT_SENTINEL)
+
+    def _recycle_shard(self, shard_idx: int) -> None:
+        deadline = time.perf_counter() + 2.0
+        while time.perf_counter() < deadline:
+            with self._sched_lock:
+                if self._closing:
+                    self._draining[shard_idx] = False
+                    return
+                if self._inflight[shard_idx] == 0:
+                    break
+            time.sleep(0.05)
+
+        with self._sched_lock:
+            if self._closing or self._inflight[shard_idx] != 0:
+                self._draining[shard_idx] = False
+                return
+            old_ewma = self._ewma_ms[shard_idx]
+            healthy = [
+                self._ewma_ms[i]
+                for i in range(self.connections)
+                if i != shard_idx and self._shard_samples[i] >= 3 and not self._draining[i]
+            ]
+            baseline = sorted(healthy)[len(healthy) // 2] if healthy else 200.0
+
+        old_api = self._apis[shard_idx]
+        try:
+            new_api = _connect_shard(self._mt5, self.server_address, self.login, self.password, self.timeout_ms)
+            self._apis[shard_idx] = new_api
+            try:
+                if old_api is not None:
+                    old_api.Disconnect()
+            except Exception:
+                pass
+            with self._sched_lock:
+                self._ewma_ms[shard_idx] = baseline
+                self._shard_samples[shard_idx] = 0
+                self._draining[shard_idx] = False
+            logger.info(
+                "Recycled degraded in-process dealer shard %d (ewma=%.1fms -> baseline=%.1fms)",
+                shard_idx,
+                old_ewma,
+                baseline,
+            )
+        except Exception:
+            logger.warning("Failed to recycle degraded in-process dealer shard %d", shard_idx, exc_info=True)
+            with self._sched_lock:
+                self._draining[shard_idx] = False
+
     def _complete(self, seq: int, row: dict) -> None:
         with self._active_lock:
             entry = self._active.pop(seq, None)
         if entry is not None:
-            fut, cb = entry[2], entry[3]
+            fut, cb, shard_idx, login, depth = entry[2], entry[3], entry[4], entry[5], entry[6]
+            penalized = bool(row.pop("_penalized", False))
+            self._release_shard(shard_idx, login, dealer_ms=row.get("dealer_ms"), depth=depth, penalized=penalized)
             if cb is not None:
                 try:
                     cb(row)
@@ -658,26 +896,22 @@ class InProcessDealerPool:
             now = time.perf_counter()
             expired = []
             with self._active_lock:
-                for seq, (api, sink, fut, cb) in list(self._active.items()):
-                    if sink.done:
-                        self._active.pop(seq, None)
-                    elif now >= sink.deadline:
-                        self._active.pop(seq, None)
-                        expired.append((api, sink, fut, cb))
-            for api, sink, fut, cb in expired:
-                timeout_row = dict(code=MT_RET_ERR_TIMEOUT, message="Confirmation outstanding", unknown=True)
+                for seq, (api, sink, _fut, _cb, _shard_idx, _login, _depth) in list(self._active.items()):
+                    if not sink.done and now >= sink.deadline:
+                        expired.append((api, sink))
+            for api, sink in expired:
+                timeout_row = dict(
+                    code=MT_RET_ERR_TIMEOUT,
+                    message="Confirmation outstanding",
+                    unknown=True,
+                    _penalized=True,
+                )
                 if sink.finish(timeout_row):
-                    if cb is not None:
-                        try:
-                            cb(timeout_row)
-                        except Exception:
-                            logger.exception("In-process dealer timeout callback failed")
-                    elif fut is not None and not fut.done():
-                        fut.set_result(timeout_row)
                     try:
                         api.DealerUnsubscribe(sink)
                     except Exception:
                         logger.warning("In-process dealer unsubscribe failed")
+            self._maybe_schedule_recycle(now)
 
     def _deliver_shard_error(self, fut, cb, row: dict) -> None:
         if cb is not None:
@@ -695,7 +929,14 @@ class InProcessDealerPool:
             first = q.get()
             if first is None:
                 return
-            batch = list(first) if isinstance(first, list) else [first]
+            reconnect = False
+            batch: list = []
+            if first is _RECONNECT_SENTINEL:
+                reconnect = True
+            elif isinstance(first, list):
+                batch.extend(first)
+            else:
+                batch.append(first)
             stopping = False
             while len(batch) < 64:
                 try:
@@ -705,13 +946,17 @@ class InProcessDealerPool:
                 if nxt is None:
                     stopping = True
                     break
+                if nxt is _RECONNECT_SENTINEL:
+                    reconnect = True
+                    continue
                 if isinstance(nxt, list):
                     batch.extend(nxt)
                 else:
                     batch.append(nxt)
 
             api = self._apis[shard_idx]
-            for seq, cmd, pre_fields, fut, cb in batch:
+            for seq, cmd, pre_fields, fut, cb, depth in batch:
+                login = cmd["login"]
                 lookup_ms = 0.0
                 try:
                     if pre_fields is not None:
@@ -724,9 +969,11 @@ class InProcessDealerPool:
                     for key, value in fields.items():
                         setattr(request, key, value)
                 except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+                    self._release_shard(shard_idx, login)
                     self._deliver_shard_error(fut, cb, dict(code=MT_RET_ERR_PARAMS, message=str(exc)))
                     continue
                 except Exception as exc:
+                    self._release_shard(shard_idx, login, penalized=True)
                     self._deliver_shard_error(
                         fut, cb, dict(code=MT_RET_ERR_TIMEOUT, message=f"Lookup failed: {exc}", unknown=True)
                     )
@@ -735,7 +982,7 @@ class InProcessDealerPool:
                 started = time.perf_counter()
                 sink = _StreamingSink(
                     seq=seq,
-                    login=cmd["login"],
+                    login=login,
                     pending_order=int(fields["Action"]) == self._pending_action,
                     started=started,
                     deadline=started + self.wait_seconds,
@@ -743,21 +990,27 @@ class InProcessDealerPool:
                     callback=self._complete,
                 )
                 with self._active_lock:
-                    self._active[seq] = (api, sink, fut, cb)
+                    self._active[seq] = (api, sink, fut, cb, shard_idx, login, depth)
                 try:
                     sent = api.DealerSend(request, sink)
                 except Exception:
                     with self._active_lock:
-                        self._active.pop(seq, None)
-                    self._deliver_shard_error(
-                        fut, cb, dict(code=MT_RET_ERR_TIMEOUT, message="Dealer submission outcome unknown", unknown=True)
-                    )
+                        popped = self._active.pop(seq, None)
+                    if popped is not None:
+                        self._release_shard(shard_idx, login, penalized=True)
+                        self._deliver_shard_error(
+                            fut,
+                            cb,
+                            dict(code=MT_RET_ERR_TIMEOUT, message="Dealer submission outcome unknown", unknown=True),
+                        )
                     continue
                 if not sent:
                     err = self._get_mt5_error_code(mt5.LastError()) or MT_RET_ERROR
                     with self._active_lock:
-                        self._active.pop(seq, None)
-                    self._deliver_shard_error(fut, cb, dict(code=err, message="DealerSend failed", unknown=True))
+                        popped = self._active.pop(seq, None)
+                    if popped is not None:
+                        self._release_shard(shard_idx, login, penalized=True)
+                        self._deliver_shard_error(fut, cb, dict(code=err, message="DealerSend failed", unknown=True))
                     if hasattr(api, "IsConnected") and not api.IsConnected():
                         try:
                             api.Disconnect()
@@ -769,6 +1022,8 @@ class InProcessDealerPool:
                             logger.warning("Failed to reconnect in-process dealer shard %d", shard_idx)
             if stopping:
                 return
+            if reconnect:
+                self._recycle_shard(shard_idx)
 
     def submit(self, cmd: dict, pre_fields: Optional[dict] = None) -> Future:
         fut: Future = Future()
@@ -778,7 +1033,8 @@ class InProcessDealerPool:
                 return fut
             self._seq += 1
             seq = self._seq
-        self._queues[cmd["login"] % self.connections].put((seq, cmd, pre_fields, fut, None))
+        sh, depth = self._assign_shards([cmd["login"]])[0]
+        self._queues[sh].put((seq, cmd, pre_fields, fut, None, depth))
         return fut
 
     def submit_many(self, items: list[tuple[dict, Optional[dict]]]) -> list[Future]:
@@ -792,11 +1048,10 @@ class InProcessDealerPool:
                 return futs
             base = self._seq
             self._seq += len(items)
+        assigned = self._assign_shards([cmd["login"] for cmd, _ in items])
         buckets: dict[int, list] = {}
-        connections = self.connections
-        for idx, ((cmd, pre_fields), fut) in enumerate(zip(items, futs), start=1):
-            sh = cmd["login"] % connections
-            buckets.setdefault(sh, []).append((base + idx, cmd, pre_fields, fut, None))
+        for idx, ((cmd, pre_fields), fut, (sh, depth)) in enumerate(zip(items, futs, assigned), start=1):
+            buckets.setdefault(sh, []).append((base + idx, cmd, pre_fields, fut, None, depth))
         queues = self._queues
         for sh, chunk in buckets.items():
             queues[sh].put(chunk)
@@ -814,11 +1069,10 @@ class InProcessDealerPool:
                 return
             base = self._seq
             self._seq += len(items)
+        assigned = self._assign_shards([cmd["login"] for cmd, _, _ in items])
         buckets: dict[int, list] = {}
-        connections = self.connections
-        for idx, (cmd, pre_fields, cb) in enumerate(items, start=1):
-            sh = cmd["login"] % connections
-            buckets.setdefault(sh, []).append((base + idx, cmd, pre_fields, None, cb))
+        for idx, ((cmd, pre_fields, cb), (sh, depth)) in enumerate(zip(items, assigned), start=1):
+            buckets.setdefault(sh, []).append((base + idx, cmd, pre_fields, None, cb, depth))
         queues = self._queues
         for sh, chunk in buckets.items():
             queues[sh].put(chunk)
@@ -828,6 +1082,8 @@ class InProcessDealerPool:
             if self._closing:
                 return
             self._closing = True
+        with self._sched_lock:
+            pass
         self._stop_event.set()
         for q in self._queues:
             q.put(None)
@@ -838,7 +1094,8 @@ class InProcessDealerPool:
             pending = list(self._active.values())
             self._active.clear()
         closed_row = dict(code=MT_RET_ERR_TIMEOUT, message="Dealer pool shut down", unknown=True)
-        for _, _, fut, cb in pending:
+        for _, _, fut, cb, shard_idx, login, _depth in pending:
+            self._release_shard(shard_idx, login)
             self._deliver_shard_error(fut, cb, closed_row)
         for api in self._apis:
             if api is not None:
