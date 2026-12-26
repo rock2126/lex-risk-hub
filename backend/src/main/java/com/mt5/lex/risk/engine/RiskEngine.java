@@ -623,17 +623,21 @@ VALUES(?,?,?,'account',?,?,?) ON DUPLICATE KEY UPDATE event_id=VALUES(event_id)
     }
     if (due.isEmpty()) return 0;
     var history = history(source, event, due);
-    var inventory =
-        jdbc.query(
-            "SELECT payload FROM engine_inventory WHERE source_id=?",
-            (rs, i) -> MarketEvent.from((ObjectNode) json.parse(rs.getString(1))),
-            source);
+    var paths = source == 103 ? symbols.paths() : Map.<String, String>of();
     if (source == 103) {
-      var paths = symbols.paths();
       for (var row : history) applySymbolPath(row, paths);
-      for (var row : inventory) applySymbolPath(row, paths);
       applySymbolPath(event, paths);
     }
+    // Shared only within this evaluation and transaction. Event-only rules never read inventory.
+    var inventory =
+        org.springframework.util.function.SingletonSupplier.of(() -> {
+          var rows = jdbc.query(
+              "SELECT payload FROM engine_inventory WHERE source_id=?",
+              (rs, i) -> MarketEvent.from((ObjectNode) json.parse(rs.getString(1))),
+              source);
+          if (source == 103) for (var row : rows) applySymbolPath(row, paths);
+          return rows;
+        });
     int count = 0;
     for (var rule : due) {
       var window = new RuleWindow(rule.data(), history, inventory, event);

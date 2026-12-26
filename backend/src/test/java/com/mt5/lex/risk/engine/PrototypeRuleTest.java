@@ -12,6 +12,17 @@ import org.junit.jupiter.api.*;
 class PrototypeRuleTest {
   private final ObjectMapper mapper = new ObjectMapper();
 
+  @Test
+  void largeTradeTriggerDoesNotNeedAnInventoryScan() throws Exception {
+    var cases = mapper.readTree(getClass().getResourceAsStream("/prototype-rule-cases.json"));
+    var input = cases.valueStream().filter(row -> row.path("type").asInt() == 1)
+        .findFirst().orElseThrow();
+    var window = new RuleWindow(input.get("rule"), events(input.get("history")),
+        () -> fail("A lot threshold should not load inventory"),
+        MarketEvent.from((ObjectNode) input.get("event")));
+    assertFalse(TradeRules.evaluate(1, window, SymbolCategories.Rules.EMPTY).isEmpty());
+  }
+
   @TestFactory
   Stream<DynamicTest> matchesPrototypeTriggers() throws Exception {
     JsonNode cases = mapper.readTree(getClass().getResourceAsStream("/prototype-rule-cases.json"));

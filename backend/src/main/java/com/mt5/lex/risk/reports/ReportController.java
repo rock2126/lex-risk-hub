@@ -128,8 +128,7 @@ public class ReportController {
     String order = orderBy(fields, sort, directionOrder, params);
     String where = filter.conditions(params);
     long count = db.queryForObject("SELECT COUNT(*) FROM " + table + where, params, Long.class);
-    String payload = "hub-report".equals(params.get("dataset")) && "positions".equals(params.get("section"))
-        ? "JSON_SET(payload,'$.holdingSeconds'," + HOLDING_SECONDS + ")" : "payload";
+    String payload = projection(params);
     var rows =
         db.query(
             "SELECT " + payload + " FROM " + table + where + order + " LIMIT :limit OFFSET :offset",
@@ -214,6 +213,7 @@ public class ReportController {
     writer.print('\ufeff');
     List<String> columns = new ArrayList<>();
     fields.forEach(field -> columns.add(field.asText()));
+    if (closedPositions(params) && !columns.contains("holdingSeconds")) columns.add("holdingSeconds");
     var trade = layout.equals("console") ? TradeCsv.forSection(dataset, section) : null;
     var dealer = layout.equals("console") ? DealerCsv.forSection(dataset, section) : null;
     if (dealer != null) {
@@ -226,7 +226,7 @@ public class ReportController {
     }
     int[] rank = {0};
     db.query(
-        "SELECT payload FROM " + table + where + order,
+        "SELECT " + projection(params) + " FROM " + table + where + order,
         params,
         (RowCallbackHandler)
             (ResultSet rs) -> {
@@ -249,6 +249,15 @@ public class ReportController {
               }
               writer.print(String.join(",", cells) + "\r\n");
             });
+  }
+
+  private static boolean closedPositions(Map<String, Object> params) {
+    return "hub-report".equals(params.get("dataset")) && "positions".equals(params.get("section"));
+  }
+
+  private static String projection(Map<String, Object> params) {
+    return closedPositions(params)
+        ? "JSON_SET(payload,'$.holdingSeconds'," + HOLDING_SECONDS + ")" : "payload";
   }
 
   private static final String HOLDING_SECONDS =
@@ -279,6 +288,10 @@ public class ReportController {
         || !sort.matches("[A-Za-z0-9_]+")
         || !(direction.equals("asc") || direction.equals("desc")))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sort");
+    if ("desc".equals(direction)
+        && ((closedPositions(args) && sort.equals("closeTimeUtc"))
+            || (balance && !args.containsKey("liveBalance") && sort.equals("dealTimeUtc"))))
+      return " ORDER BY report_time_key DESC,id";
     args.put("sortPath", "$." + sort);
     String key = "JSON_EXTRACT(payload,:sortPath)";
     if (balance && (sort.equals("login") || sort.equals("dealId")))

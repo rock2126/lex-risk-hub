@@ -72,7 +72,10 @@ public class Mt5HistoryImport {
             "SELECT partition_name,last_deal,through_deal FROM mt5_history_cursor WHERE NOT"
                 + " complete ORDER BY partition_name LIMIT 1",
             (rs, i) -> new Cursor(rs.getString(1), rs.getBigDecimal(2), rs.getBigDecimal(3)));
-    if (next.isEmpty()) return;
+    if (next.isEmpty()) {
+      reconcile(baseline.get(0));
+      return;
+    }
     var batch = next.get(0);
     var rows =
         source.read(conn -> Mt5SqlAdapter.dealPage(conn, batch.table, batch.after, batch.through));
@@ -97,6 +100,65 @@ public class Mt5HistoryImport {
                   batch.after);
           if (claimed == 1) engine.importHistory(103, events);
         });
+  }
+
+  private record Page(BigDecimal last, List<ObjectNode> events) {}
+
+  private Page readMissing(java.sql.Connection conn, Scan scan, BigDecimal fence)
+      throws java.sql.SQLException {
+    // Read just IDs on the common path. A reversal can yield only a ":in" event.
+    var keys = Mt5SnapshotDatabase.rows(conn,
+        "SELECT Deal, Action FROM " + scan.table
+            + " WHERE Deal>? AND Deal<=? ORDER BY Deal LIMIT 1000", scan.after, fence);
+    if (keys.isEmpty()) throw new IllegalStateException("Missing historical reconciliation fence");
+    var last = new BigDecimal(keys.get(keys.size() - 1).get("Deal").toString());
+    var missing = new HashSet<String>();
+    for (var key : keys) {
+      if (Integer.parseInt(key.get("Action").toString()) <= 2)
+        missing.add("deal:" + key.get("Deal"));
+    }
+    if (missing.isEmpty()) return new Page(last, List.of());
+    String placeholders = String.join(",", Collections.nCopies(missing.size(), "?"));
+    missing.removeAll(risk.queryForList(
+        "SELECT event_id FROM live_observation WHERE source_id=103 AND event_id IN ("
+            + placeholders + ")", String.class, missing.toArray()));
+    if (missing.isEmpty()) return new Page(last, List.of());
+    var events = new ArrayList<ObjectNode>();
+    // Read details in the same repeatable-read snapshot. Both legs commit together.
+    for (var row : Mt5SqlAdapter.dealPage(conn, scan.table, scan.after, last)) {
+      if (missing.contains("deal:" + row.get("ticket"))) adapter.deal(row, events);
+    }
+    return new Page(last, events);
+  }
+
+  private record Scan(String table, BigDecimal after, BigDecimal through, long version) {}
+
+  // One bounded page per tick, oldest scan first. Freeze each pass at a committed live cursor.
+  // Do not rewind the live collector or turn a completed historical baseline back into a backlog.
+  private void reconcile(Baseline baseline) {
+    var scans = risk.query("""
+        SELECT partition_name,scan_after,scan_through,scan_version FROM mt5_history_cursor
+        WHERE complete ORDER BY scan_version,partition_name
+        """, (rs, i) -> new Scan(rs.getString(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getLong(4)));
+    var cursor = json.parse(baseline.cursor());
+    for (var scan : scans) {
+      if (!scan.table.matches("mt5_deals_[0-9]{4}") || !cursor.hasNonNull(scan.table)) continue;
+      var live = new BigDecimal(cursor.get(scan.table).asText());
+      var fence = scan.after.signum() == 0 ? live : scan.through;
+      if (fence.signum() <= 0 || fence.compareTo(live) > 0) continue;
+      var page = source.read(conn -> readMissing(conn, scan, fence));
+      tx.executeWithoutResult(status -> {
+        if (risk.queryForList(
+            "SELECT id FROM risk_source WHERE id=103 AND active AND revision=? FOR UPDATE",
+            Long.class, baseline.revision()).isEmpty()) return;
+        int claimed = risk.update("""
+            UPDATE mt5_history_cursor SET scan_after=?,scan_through=?,scan_version=scan_version+1
+            WHERE partition_name=? AND complete AND scan_version=?
+            """, page.last.compareTo(fence) == 0 ? BigDecimal.ZERO : page.last, fence, scan.table, scan.version);
+        if (claimed == 1 && !page.events.isEmpty()) engine.importHistory(103, page.events);
+      });
+      return;
+    }
   }
 
   private record Baseline(String cursor, long revision) {}

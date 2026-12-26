@@ -133,7 +133,7 @@ export default function SectionView({
   const dealerColumns = tradeBoard || eod;
   const closed = section.dataset === "hub-report";
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(dealerColumns ? 1000 : 50);
+  const [size, setSize] = useState(50);
   const [sort, setSort] = useState<{ key: string; order: "asc" | "desc" }>({
     key: tradeBoard && closed ? "closeTimeUtc" : "",
     order: tradeBoard && closed ? "desc" : "asc",
@@ -145,10 +145,13 @@ export default function SectionView({
       ? base + "/server-options"
       : null,
   );
-  const applied = {
+  const scope = {
     ...filters,
     ...fixed,
     ...(category ? { category } : {}),
+  };
+  const applied = {
+    ...scope,
     ...(sort.key ? { sort: sort.key, directionOrder: sort.order } : {}),
   };
   const query = new URLSearchParams(applied);
@@ -374,7 +377,7 @@ export default function SectionView({
         showSizeChanger
         pageSizeOptions={
           dealerColumns
-            ? [200, 500, 1000, 2000]
+            ? [50, 100, 200, 500, 1000, 2000]
             : [20, 50, 100, 200, 500, 1000, 2000]
         }
         onChange={(next, newSize) => {
@@ -391,7 +394,7 @@ export default function SectionView({
   }
   const boardProps = {
     dataset: section.dataset,
-    query: eod ? new URLSearchParams(fixed).toString() : query.toString(),
+    query: eod ? new URLSearchParams(fixed).toString() : new URLSearchParams(scope).toString(),
     details: eod ? (
       <>
         {formView}

@@ -105,10 +105,23 @@ def main():
         assert len(page["rows"]) == min(1, page["total"])
     closed = browser.request("/reports/hub-report/positions?size=1")
     assert closed["total"] > 1000
+    for dataset in ("hub-open", "hub-report"):
+        basepath = f"/reports/{dataset}/positions"
+        for scope in ("", "symbol=EURUSD", "symbol=NO_SUCH_SYMBOL_FOR_TEST"):
+            combined = browser.request(basepath + "/metrics?includeSymbols=true&" + scope)
+            assert combined.pop("symbols") == browser.request(basepath + "/breakdown?" + scope)
+            assert combined == browser.request(basepath + "/metrics?" + scope)
+        order = "sort=closeTimeUtc&directionOrder=desc&" if dataset == "hub-report" else ""
+        first = browser.request(basepath + "?" + order + "size=50")
+        second = browser.request(basepath + "?" + order + "size=50&page=2")
+        larger = browser.request(basepath + "?" + order + "size=100")
+        assert first["total"] == second["total"] == larger["total"]
+        assert first["rows"] + second["rows"] == larger["rows"]
     login = str(closed["rows"][0]["login"])
     result = browser.request("/reports/hub-report/positions?login=" + login + "&size=1")
     export = browser.request("/reports/hub-report/positions/csv?login=" + login)
     assert len(export) - 1 == result["total"]
+    assert int(export[1][export[0].index("holdingSeconds")]) == result["rows"][0]["holdingSeconds"]
     assert all(row[export[0].index("login")] == login for row in export[1:])
     browser.request("/reports/hub-open/positions?size=-1", expected=400)
     browser.request("/reports/missing/page", expected=404)

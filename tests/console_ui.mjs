@@ -185,6 +185,39 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
         " original page links and LEX workspace branding",
     );
     if (process.argv.includes("--capture-routes")) return;
+    for (const route of ["hub-open", "hub-report", "hub-eodpos", "hub-balance"]) {
+      const balance = route === "hub-balance";
+      const section = balance || route === "hub-eodpos" ? "rows" : "positions";
+      const endpoint = "/api/reports/" + route + "/" + section;
+      const read = async (action) => {
+        const pending = page.waitForResponse((r) => new URL(r.url()).pathname === endpoint);
+        await action();
+        const response = await pending;
+        assert.equal(response.status(), 200);
+        await waitForReport();
+        return response.json();
+      };
+      const first = await read(() => page.goto(base + "?mode=demo#/" + route));
+      assert.equal(first.size, 50);
+      assert.equal(first.rows.length, 50);
+      const next = balance
+        ? page.locator(".balance-pager button").nth(2)
+        : page.locator(".pager .ant-pagination-next button").first();
+      const second = await read(() => next.click());
+      assert.equal(second.page, 2);
+      assert.equal(second.total, first.total);
+      assert.notDeepEqual(second.rows, first.rows);
+      if (balance) {
+        const larger = await read(() => page.locator(".balance-pager select").selectOption("100"));
+        assert.equal(larger.page, 1);
+        assert.deepEqual(larger.rows, first.rows.concat(second.rows));
+      } else {
+        const sorted = await read(() => page.locator("main th.ant-table-column-has-sorters").first().click());
+        assert.equal(sorted.page, 1);
+        assert.equal(sorted.total, first.total);
+      }
+    }
+    console.log("Passed: server pagination, sort reset and balance page size");
     await page.goto(base + "?mode=demo#/datasource");
     await page.getByRole("button", { name: "新增数据源", exact: true }).click();
     await page

@@ -17,6 +17,21 @@ public class SchemaMigration {
 
   @PostConstruct
   public void migrate() {
+    ensureColumn("mt5_history_cursor", "scan_after", "DECIMAL(20,0) NOT NULL DEFAULT 0");
+    ensureColumn("mt5_history_cursor", "scan_through", "DECIMAL(20,0) NOT NULL DEFAULT 0");
+    ensureColumn("mt5_history_cursor", "scan_version", "BIGINT NOT NULL DEFAULT 0");
+    // Match JSON string ordering for the two default UTC sorts, including the id tie-break.
+    ensureColumn("report_row", "report_time_key", """
+        VARBINARY(128) GENERATED ALWAYS AS (CASE
+          WHEN dataset='hub-report' AND section_name='positions' THEN payload->>'$.closeTimeUtc'
+          WHEN dataset='hub-balance' AND section_name='rows' THEN payload->>'$.dealTimeUtc'
+        END) VIRTUAL
+        """);
+    if (jdbc.queryForObject("""
+        SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+        AND TABLE_NAME='report_row' AND INDEX_NAME='ix_report_time'
+        """, Integer.class) == 0)
+      jdbc.execute("CREATE INDEX ix_report_time ON report_row(dataset,section_name,report_time_key DESC,id)");
     ensureColumn("risk_audit", "menu", "VARCHAR(64) NOT NULL DEFAULT ''");
     ensureColumn("risk_audit", "feature", "VARCHAR(96) NOT NULL DEFAULT ''");
     ensureColumn("risk_audit", "detail", "VARCHAR(1000) NOT NULL DEFAULT ''");

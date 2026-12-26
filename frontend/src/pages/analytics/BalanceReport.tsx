@@ -58,7 +58,7 @@ function BalanceView({
     null,
   );
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(1000);
+  const [pageSize, setPageSize] = useState(50);
   const [sort, setSort] = useState("dealTimeUtc");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
   const filters = queryFor(applied, dataMode() === "live");

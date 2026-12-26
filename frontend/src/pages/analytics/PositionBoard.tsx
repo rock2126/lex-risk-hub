@@ -61,7 +61,13 @@ export function PositionBoard({
 }) {
   const closed = dataset === "hub-report";
   const base = "/reports/" + dataset + "/positions/breakdown?" + query;
-  const symbols = useResource<Row[]>(base + "&dimension=symbol");
+  const summary = useResource<{
+    trades: number;
+    lots: number;
+    pnlUsd: number;
+    symbols: Row[];
+  }>("/reports/" + dataset + "/positions/metrics?includeSymbols=true&" + query);
+  const symbols = summary.data?.symbols ?? [];
   const days = useResource<Row[]>(closed ? base + "&dimension=day" : null);
   const chart = (rows: Row[], title: string, select?: typeof onSymbol) => (
     <FinanceSeries
@@ -88,14 +94,14 @@ export function PositionBoard({
       title: "",
       width: 12,
       height: 2,
-      content: <PositionMetrics dataset={dataset} query={query} />,
+      content: <PositionMetrics dataset={dataset} stats={summary.data} loading={summary.loading} />,
     },
     {
       id: "chart-bysymbol",
       title: pnl,
       width: closed ? 6 : 12,
       height: 8,
-      content: chart((symbols.data ?? []).slice(0, 15), pnl, onSymbol),
+      content: chart(symbols.slice(0, 15), pnl, onSymbol),
     },
   ];
   if (closed)
@@ -122,7 +128,7 @@ export function PositionBoard({
       content: (
         <ResultTable
           formatCell={reportNumber}
-          loading={symbols.loading}
+          loading={summary.loading}
           pageSize={25}
           expansion={
             closed
@@ -137,7 +143,7 @@ export function PositionBoard({
                   ),
                 }
           }
-          rows={symbols.data ?? []}
+          rows={symbols}
           fields={[
             "bucket",
             "trades",
@@ -155,7 +161,7 @@ export function PositionBoard({
   );
   return (
     <>
-      <Failure error={symbols.error ?? days.error} />
+      <Failure error={summary.error ?? days.error} retry={summary.error ? summary.reload : days.reload} />
       <ReportLayout name={dataset + "-positions"} panels={panels} />
     </>
   );

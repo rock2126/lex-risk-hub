@@ -114,28 +114,38 @@ public class TradeAnalysis {
         ROUND(SUM(fee*usd_factor),2) AS feeUsd, ROUND(SUM(swap*usd_factor),2) AS swapUsd,
         ROUND(SUM(%1$s+(commission+fee+swap)*usd_factor),2) AS netUsd
         """.formatted(gross);
-    var totals = jdbc.queryForMap("SELECT " + metrics + where, args);
-    var rows =
-        jdbc.queryForList(
-            "SELECT "
-                + bucket
-                + " AS bucket,"
-                + metrics
-                + where
-                + " GROUP BY "
-                + bucket
-                + (dimension.equals("day")
-                    ? " ORDER BY bucket DESC"
-                    : " ORDER BY ABS(SUM(" + gross + ")) DESC,bucket")
-                + " LIMIT 100 OFFSET :offset",
-            args);
-    return Map.of(
-        "rows",
-        rows,
-        "totals",
-        totals,
-        "total",
-        jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT 1" + where + " GROUP BY " + bucket
-            + ") buckets", args, Long.class));
+    // ROLLUP calculates the grand total before rounding and before pagination. GROUPING
+    // distinguishes a genuine NULL bucket from that total, including on an out-of-range page.
+    String order = dimension.equals("day") ? "bucket DESC" : "magnitude DESC,bucket";
+    String sql =
+        """
+        WITH aggregates AS (
+          SELECT %1$s AS bucket, GROUPING(%1$s) AS grand, ABS(SUM(%2$s)) AS magnitude, %3$s
+          %4$s GROUP BY %1$s WITH ROLLUP
+        ), ranked AS (
+          SELECT aggregates.*, COUNT(*) OVER () - 1 AS groupsFound,
+                 ROW_NUMBER() OVER (ORDER BY grand DESC,%5$s) - 1 AS ordinal
+          FROM aggregates
+        )
+        SELECT * FROM ranked
+        WHERE grand=1 OR (ordinal>:offset AND ordinal<=:offset+100)
+        ORDER BY ordinal
+        """.formatted(bucket, gross, metrics, where, order);
+    var rows = jdbc.queryForList(sql, args);
+    if (rows.isEmpty()) {
+      // MySQL emits no rollup row for an empty input. Preserve SQL NULL aggregate semantics.
+      var empty = jdbc.queryForMap("SELECT " + metrics + where + " AND FALSE", args);
+      return Map.of("rows", rows, "totals", empty, "total", 0);
+    }
+    long count = ((Number) rows.get(0).get("groupsFound")).longValue();
+    for (var row : rows) {
+      row.remove("grand");
+      row.remove("magnitude");
+      row.remove("groupsFound");
+      row.remove("ordinal");
+    }
+    var totals = rows.remove(0);
+    totals.remove("bucket");
+    return Map.of("rows", rows, "totals", totals, "total", count);
   }
 }

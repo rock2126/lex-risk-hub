@@ -244,6 +244,47 @@ def verify_live_reports(api):
     return validated
 
 
+def seed_routes(api):
+    assert not api.request("/routing-rules?mode=live")
+    for priority, pattern in enumerate(["QA-A", "QA-B", "QA-C", "QA-D", "QA-E", "*"]):
+        api.request("/routing-rules?mode=demo", "POST",
+                    dict(priority=priority, groupPattern=pattern, enabled=True,
+                         fractionA=1 if pattern == "QA-A" else 0))
+    return api.request("/routing-rules?mode=demo")
+
+
+def verify_routes(api, originals):
+    rows = api.request("/routing-rules?mode=live")
+    assert len(rows) == 6
+    assert [r["rule"] for r in rows] == [r["rule"] for r in originals]
+    assert api.request("/routing-rules?mode=demo") == originals
+    for group, index, fraction in (("QA-A", 0, 1), ("QA-B", 1, 0), ("other", 5, 0)):
+        preview = api.request("/routing-rules/preview?mode=live&group=" + group)
+        assert not preview["viaDefault"] and preview["fraction"] == fraction
+        assert preview["matchedRuleId"] == rows[index]["id"]
+    return rows
+
+
+def verify_late_history(mysql):
+    def scalar(statement):
+        return mysql("USE risk_test; " + statement).stdout.strip()
+
+    cursor = "SELECT deal_cursor->>'$.mt5_deals_2026' FROM risk_source WHERE id=103"
+    eventually(lambda: int(scalar(cursor)) >= 1201)
+    before = scalar(cursor)
+    count = "SELECT COUNT(*) FROM live_observation WHERE source_id=103 AND event_id='deal:40'"
+    assert scalar(count) == "0"
+    mysql("USE snapshot; INSERT INTO mt5_deals_2026 SELECT 40,40,Login,Symbol,Action,Entry,"
+          "Reason,Price,300000000,0,0,0,0,0,'2026-01-07 12:01:00',ContractSize,1,0,0,0 "
+          "FROM mt5_deals_2026 WHERE Deal=10")
+    eventually(lambda: scalar(count) == "1")
+    scan = "SELECT scan_version FROM mt5_history_cursor WHERE partition_name='mt5_deals_2026'"
+    version = int(scalar(scan))
+    eventually(lambda: int(scalar(scan)) > version)
+    assert scalar(count) == "1" and scalar(cursor) == before
+    print("Passed: late lower ticket recovered once without rewinding the live cursor")
+
+
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-observations", type=Path)
@@ -387,7 +428,9 @@ def run():
                 return api.request("/alerts?mode=live")["total"]
 
             if not from_environment:
+                originals = seed_routes(api)
                 configure_snapshot(api, jdbc, mysql, source)
+                live_routes = verify_routes(api, originals)
             eventually(lambda: source()["lastSuccessAt"] is not None)
             assert source()["sourceAsOf"].startswith("2026-01-05T10:00:30")
             assert api.request("/mt5/positions?mode=live")["total"] == 1
@@ -508,18 +551,34 @@ def run():
                   "VALUES(99,7,2,25,'2026-01-06 13:00:00')")
             balance = "/reports/hub-balance/"
             query = "?mode=live&login=7&fromAt=2026-01-06T13:00&toAt=2026-01-06T13:01&serverClock=true"
+            if not from_environment:
+                assert verify_routes(api, originals) == live_routes
+                assert api.request(balance + "rows" + query + "&book=unruled")["total"] == 0
+                catch = live_routes[-1]
+                edit = f"/routing-rules/{catch['id']}?mode=live&revision="
+                api.request(edit + "1", "PUT", dict(catch["rule"], enabled=False))
+                assert api.request("/routing-rules/preview?mode=live&group=real")["viaDefault"]
             for book in ["b", "unruled"]:
                 scoped = query + "&book=" + book
                 assert api.request(balance + "rows" + scoped)["total"] == 1
                 assert api.request(balance + "totals" + scoped)[0]["amountUsd"] == 25
                 assert len(api.request(balance + "rows/csv" + scoped + "&layout=console")) == 2
             assert api.request(balance + "rows" + query + "&book=a")["total"] == 0
+            if not from_environment:
+                api.request(edit + "2", "PUT", catch["rule"])
+                current_routes = verify_routes(api, originals)
             verify_linked_and_dormant(api, mysql)
             verify_dealer_reports(api)
             verify_daily_position_report(api, mysql)
             live_reports = verify_live_reports(api)
             verify_mixed_valuation(api, mysql)
+            verify_late_history(mysql)
+            saved = api.request("/reports/hub-abadmin/local-snapshots?mode=live")
             verify_manager(api, eventually, password if options.ui else None)
+            if not from_environment:
+                assert verify_routes(api, originals) == current_routes
+                assert api.request("/reports/hub-abadmin/local-snapshots?mode=live") == saved
+                print("Passed: A/B, catch-all vs default, restart, second source and attribution history")
             if options.reader:
                 from reader_contract import verify_reader
                 verify_reader(api, mysql, eventually)

@@ -353,7 +353,7 @@ export function BalanceDetails({
             value={pageSize}
             onChange={(e) => onPage(1, Number(e.currentTarget.value))}
           >
-            {[200, 500, 1000, 2000].map((size) => (
+            {[50, 100, 200, 500, 1000, 2000].map((size) => (
               <option key={size} value={size}>
                 {size}
               </option>

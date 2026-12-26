@@ -37,11 +37,25 @@ public class PositionSummary {
   @GetMapping("/metrics")
   @Transactional(readOnly = true)
   public Map<String, Object> metrics(
-      @PathVariable String dataset, @ModelAttribute ReportFilter filter) {
+      @PathVariable String dataset,
+      @RequestParam(defaultValue = "false") boolean includeSymbols,
+      @ModelAttribute ReportFilter filter) {
     var args = new HashMap<String, Object>();
     String table = table(dataset, filter, args);
     String pnl =
         dataset.equals("hub-open") ? "gross_usd" : "(profit+commission+swap+fee)*usd_factor";
+    if (includeSymbols) {
+      // Window over unrounded groups, never add rounded chart values to obtain the KPI.
+      var rows = grouped(table, "symbol", pnl, true, args);
+      Map<String, Object> result = new HashMap<>();
+      result.put("symbols", rows);
+      for (var key : List.of("trades", "lots", "pnlUsd")) {
+        String total = "total_" + key;
+        result.put(key, rows.isEmpty() ? 0 : rows.get(0).get(total));
+        rows.forEach(row -> row.remove(total));
+      }
+      return result;
+    }
     return jdbc.queryForMap(
         "SELECT COUNT(*) AS trades,COALESCE(SUM(lots),0) AS lots,ROUND(COALESCE(SUM("
             + pnl
@@ -75,6 +89,11 @@ public class PositionSummary {
         };
     String amount =
         dataset.equals("hub-open") ? "gross_usd" : "(profit+commission+swap+fee)*usd_factor";
+    return grouped(from, key, amount, false, params);
+  }
+
+  private List<Map<String, Object>> grouped(
+      String from, String key, String amount, boolean totals, Map<String, Object> params) {
     String sql =
         "SELECT "
             + key
@@ -84,10 +103,15 @@ public class PositionSummary {
             + " lots,SUM(IF(direction='Buy',lots,-lots)) AS netLots,ROUND(SUM("
             + amount
             + "),2) AS pnlUsd"
+            + (totals
+                ? ",CAST(SUM(COUNT(*)) OVER () AS SIGNED) AS total_trades,"
+                    + "COALESCE(SUM(SUM(lots)) OVER (),0) AS total_lots,"
+                    + "ROUND(COALESCE(SUM(SUM(" + amount + ")) OVER (),0),2) AS total_pnlUsd"
+                : "")
             + from
             + " GROUP BY "
             + key
-            + (dimension.equals("day")
+            + (key.equals("event_day")
                 ? " ORDER BY bucket"
                 : " ORDER BY ABS(SUM(" + amount + ")) DESC,bucket");
     return jdbc.queryForList(sql, params);

@@ -8,7 +8,16 @@ import java.util.stream.Collectors;
 
 /** Chronological source facts and current inventory at one evaluation time. */
 record RuleWindow(
-    JsonNode config, List<MarketEvent> history, List<MarketEvent> inventory, MarketEvent event) {
+    JsonNode config, List<MarketEvent> history, Supplier<List<MarketEvent>> inventoryLoader,
+    MarketEvent event) {
+  RuleWindow(JsonNode config, List<MarketEvent> history, List<MarketEvent> inventory, MarketEvent event) {
+    this(config, history, () -> inventory, event);
+  }
+
+  List<MarketEvent> inventory() {
+    return inventoryLoader.get();
+  }
+
   record Hit(String dimension, double value, MarketEvent evidence, String reason) {}
 
   JsonNode params() {
@@ -32,13 +41,13 @@ record RuleWindow(
   }
 
   List<MarketEvent> positions() {
-    return inventory.stream()
+    return inventory().stream()
         .filter(e -> e.kind().equals("position") && RuleScope.matches(config, e, false))
         .toList();
   }
 
   List<MarketEvent> accounts() {
-    return inventory.stream()
+    return inventory().stream()
         .filter(e -> e.kind().equals("account") && RuleScope.matches(config, e, true))
         .toList();
   }
