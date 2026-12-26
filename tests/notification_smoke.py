@@ -11,6 +11,29 @@ from pathlib import Path
 from http_smoke import Browser, setting
 
 
+def wait_for_sink(host, timeout=20):
+    # docker run -d returns before Python has bound the socket. Check the banner over
+    # the private Docker network, without retrying the application endpoint or delivery.
+    probe = """
+import socket, sys
+with socket.create_connection((sys.argv[1], 2525), timeout=2) as conn:
+    if not conn.makefile("rb").readline().startswith(b"220 "):
+        sys.exit("Missing SMTP greeting")
+    conn.sendall(b"QUIT\\r\\n")
+"""
+    deadline = time.monotonic() + timeout
+    while True:
+        result = subprocess.run(
+            ["docker", "exec", host, "python", "-B", "-c", probe, host],
+            capture_output=True, text=True, timeout=5,
+        )
+        if result.returncode == 0:
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError("Private SMTP sink did not become ready: " + result.stderr)
+        time.sleep(0.25)
+
+
 def run(base, project):
     if not re.fullmatch(r"lex-test-[0-9a-f]{12}", project):
         raise ValueError("Disposable Compose project required")
@@ -37,6 +60,7 @@ def run(base, project):
         stdout=subprocess.DEVNULL,
     )
     try:
+        wait_for_sink(host)
         exercise(base, host)
     finally:
         subprocess.run(["docker", "stop", host], check=True, stdout=subprocess.DEVNULL)
