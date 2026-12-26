@@ -237,3 +237,20 @@ main[data-route="hub-account"] .lookup-label + p {
   color: var(--muted);
   font-size: 13px;
 }
+
+.symbol-table.position-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+.position-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.position-scroll th button {
+  width: 100%;
+  text-align: inherit;
+}
+.position-scroll tbody tr:hover {
+  background: var(--report-head);
+}

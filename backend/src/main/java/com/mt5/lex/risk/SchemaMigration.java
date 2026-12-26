@@ -17,6 +17,8 @@ public class SchemaMigration {
 
   @PostConstruct
   public void migrate() {
+    ensureColumn("risk_source", "history_scan_due", "DATETIME(6) NULL");
+    ensureColumn("mt5_history_cursor", "scan_attempt", "DATETIME(6) NULL");
     ensureColumn("mt5_history_cursor", "scan_after", "DECIMAL(20,0) NOT NULL DEFAULT 0");
     ensureColumn("mt5_history_cursor", "scan_through", "DECIMAL(20,0) NOT NULL DEFAULT 0");
     ensureColumn("mt5_history_cursor", "scan_version", "BIGINT NOT NULL DEFAULT 0");

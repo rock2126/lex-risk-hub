@@ -45,5 +45,6 @@ public record Bootstrap(
       if (java.nio.file.Files.isRegularFile(accounts)) importer.refreshAccountAlerts(accounts);
       liveRules.provision();
     }
+    importer.projectTrades();
   }
 }

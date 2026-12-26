@@ -223,7 +223,13 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
         assert.equal(larger.page, 1);
         assert.deepEqual(larger.rows, first.rows.concat(second.rows));
       } else {
-        const sorted = await read(() => page.locator("main th.ant-table-column-has-sorters").first().click());
+        const grid = page.locator("main .position-scroll");
+        assert.equal(await grid.locator("tbody tr").count(), second.rows.length);
+        const heading = grid.locator("thead th").first();
+        const before = await heading.getAttribute("aria-sort");
+        const sorted = await read(() => heading.getByRole("button").press("Enter"));
+        assert.notEqual(await heading.getAttribute("aria-sort"), before);
+        assert.equal(await grid.locator("tbody tr").count(), sorted.rows.length);
         assert.equal(sorted.page, 1);
         assert.equal(sorted.total, first.total);
       }

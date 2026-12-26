@@ -88,6 +88,20 @@ VALUES(?,?,?,?,?,?,?,?)
     markAlertFieldsImported(hash);
   }
 
+  // The source view defines decimal precision and NULL semantics. Project once per immutable
+  // import, including upgrades of existing databases. Rows and generation commit together.
+  @Transactional
+  public void projectTrades() {
+    var versions = jdbc.queryForList(
+        "SELECT sha256 FROM demo_import WHERE dataset='prototype' FOR UPDATE", String.class);
+    if (versions.isEmpty() || versions.get(0).isBlank()) return;
+    String digest = versions.get(0);
+    if (digest.equals(lockImport("trade-view-v1"))) return;
+    jdbc.update("DELETE FROM demo_trade_projection");
+    jdbc.update("INSERT INTO demo_trade_projection SELECT * FROM demo_trade");
+    jdbc.update("UPDATE demo_import SET sha256=? WHERE dataset='trade-view-v1'", digest);
+  }
+
   // Older externally mounted captures can still contain the retired TEST DEMO source.
   private static boolean retiredSourceRecord(String kind, JsonNode value) {
     return switch (kind) {

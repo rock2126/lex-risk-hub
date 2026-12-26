@@ -108,9 +108,13 @@ WHERE data_mode=:mode AND rule_type IN (5,6,7,12)
     var args = new HashMap<String, Object>();
     args.put("mode", mode.name());
     String scope = filter.conditions(args) + CompanyVisibility.current().rules();
+    // Queue totals need the display joins only when filtering on a derived column.
+    // Both views enforce retention. Company scope and mode remain in the predicate.
+    String queueView = Collections.disjoint(args.keySet(),
+        Set.of("login", "product", "platform", "ruleName")) ? "retained_risk_alert" : "alert_console";
     var queues = new LinkedHashMap<String, Long>();
     named.query(
-        "SELECT status,COUNT(*) AS total FROM alert_console" + scope + " GROUP BY status",
+        "SELECT status,COUNT(*) AS total FROM " + queueView + scope + " GROUP BY status",
         args,
         (org.springframework.jdbc.core.RowCallbackHandler)
             rs -> {

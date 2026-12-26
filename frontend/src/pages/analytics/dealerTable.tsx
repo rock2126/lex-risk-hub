@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "../../components/ProgressiveRows";
 import { useState } from "react";
 import { downloadCsv } from "../../api/csv";
 import type { Row } from "../../api/types";
@@ -83,15 +84,21 @@ export function DealerTable({
           </tr>
         </thead>
         <tbody>
-          {ordered.map((r, i) => (
-            <tr key={i}>
-              {columns.map(([k]) => (
-                <td key={k} data-numeric={!textFields.has(k)}>
-                  {reportNumber(k, r[k]) ?? (r[k] == null ? "—" : String(r[k]))}
-                </td>
-              ))}
-            </tr>
-          ))}
+          <ProgressiveRows count={ordered.length}>
+            {(i) => {
+              const r = ordered[i];
+              return (
+                <tr key={i}>
+                  {columns.map(([k]) => (
+                    <td key={k} data-numeric={!textFields.has(k)}>
+                      {reportNumber(k, r[k]) ??
+                        (r[k] == null ? "—" : String(r[k]))}
+                    </td>
+                  ))}
+                </tr>
+              );
+            }}
+          </ProgressiveRows>
         </tbody>
       </table>
       {!rows.length && <p>{t("没有匹配的记录")}</p>}

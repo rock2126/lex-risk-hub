@@ -35,7 +35,7 @@ public class PositionSummary {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     args.put("dataset", dataset);
     args.put("section", "positions");
-    return " FROM demo_trade t" + filter.conditions(args);
+    return " FROM demo_trade_projection t" + filter.conditions(args);
   }
 
   @GetMapping("/metrics")

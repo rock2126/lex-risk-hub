@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "../../components/ProgressiveRows";
 import { Button } from "antd";
 import { dataMode } from "../../api/mode";
 import { downloadCsv } from "../../api/csv";
@@ -92,21 +93,26 @@ export function clientBoard(
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.server + "/" + row.login}>
-                <td>{index + 1}</td>
-                {columns.map(([key]) => (
-                  <td
-                    key={key}
-                    className={
-                      typeof row[key] === "number" ? "numeric" : undefined
-                    }
-                  >
-                    {reportNumber(key, row[key]) ?? row[key] ?? "—"}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            <ProgressiveRows count={rows.length}>
+              {(index) => {
+                const row = rows[index];
+                return (
+                  <tr key={row.server + "/" + row.login}>
+                    <td>{index + 1}</td>
+                    {columns.map(([key]) => (
+                      <td
+                        key={key}
+                        className={
+                          typeof row[key] === "number" ? "numeric" : undefined
+                        }
+                      >
+                        {reportNumber(key, row[key]) ?? row[key] ?? "—"}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              }}
+            </ProgressiveRows>
           </tbody>
         </table>
         {ready && !rows.length && <p>{t("暂无数据")}</p>}

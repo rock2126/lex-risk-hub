@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "./ProgressiveRows";
 import { t } from "../i18n/locale";
 import {
   Alert,
@@ -23,12 +24,20 @@ export function Failure({
   retry?: () => void;
 }) {
   if (error === reconnectingMessage())
-    return <div className="network-status" role="status">{error}</div>;
+    return (
+      <div className="network-status" role="status">
+        {error}
+      </div>
+    );
   if (error === unavailableMessage())
     return (
       <div className="network-status" role="status">
         {error}
-        {retry && <Button size="small" type="link" onClick={retry}>{t("刷新")}</Button>}
+        {retry && (
+          <Button size="small" type="link" onClick={retry}>
+            {t("刷新")}
+          </Button>
+        )}
       </div>
     );
   return error ? (
@@ -48,15 +57,15 @@ export function Failure({
     </div>
   ) : null;
 }
+const plainNumber = new Intl.NumberFormat("zh-CN", {
+  maximumFractionDigits: 8,
+  useGrouping: false,
+});
 export function display(value: unknown, field?: string): string {
   if (field && /book/i.test(field) && String(value).toLowerCase() === "hybrid")
     return "Hybrid";
   if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "number")
-    return value.toLocaleString("zh-CN", {
-      maximumFractionDigits: 8,
-      useGrouping: false,
-    });
+  if (typeof value === "number") return plainNumber.format(value);
   if (typeof value === "boolean") return value ? t("是") : t("否");
   if (typeof value === "object") return JSON.stringify(value, null, 2);
   return String(value);
@@ -259,60 +268,131 @@ export function ResultTable({
           {columnActions}
         </div>
       )}
-      <Table
-        size="small"
-        rowClassName={rowClassName}
-        loading={loading}
-        rowKey={expansion?.field ?? "index"}
-        expandable={
-          expansion && {
-            expandedRowRender: expansion.render,
-            expandRowByClick: true,
-            onExpand: (open, row) => {
-              if (open) expansion.onOpen?.(row);
-            },
-          }
-        }
-        onChange={(_, __, sorter) => {
-          if (!onSort || Array.isArray(sorter)) return;
-          onSort(
-            sorter.order ? String(sorter.columnKey) : "",
-            sorter.order === "descend" ? "desc" : "asc",
-          );
-        }}
-        pagination={
-          pageSize
-            ? { pageSize, hideOnSinglePage: true, showSizeChanger: false }
-            : false
-        }
-        locale={{ emptyText: <Empty description={t("没有匹配的记录")} /> }}
-        scroll={
-          columnActions ? { x: "max-content", y: 360 } : { x: "max-content" }
-        }
-        columns={
-          expansion || trading || !showDetail
-            ? columns
-            : [
-                {
-                  title: "",
-                  key: "detail",
-                  fixed: "left",
-                  width: 62,
-                  render: (_, item) => (
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => setSelected(rows[item.index])}
+      {trading &&
+      columnActions &&
+      onSort &&
+      !expansion &&
+      !pageSize &&
+      rows.length > 0 ? (
+        <div
+          className="symbol-table position-scroll"
+          tabIndex={0}
+          aria-busy={loading}
+        >
+          <table>
+            <thead>
+              <tr>
+                {columns.map(({ key, title, align, sortOrder }) => (
+                  <th
+                    key={key}
+                    scope="col"
+                    data-numeric={align === "right"}
+                    aria-sort={
+                      sortOrder === "ascend"
+                        ? "ascending"
+                        : sortOrder === "descend"
+                          ? "descending"
+                          : "none"
+                    }
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSort(
+                          sortOrder === "descend" ? "" : key,
+                          sortOrder === "ascend" ? "desc" : "asc",
+                        )
+                      }
                     >
-                      {t("明细")}
-                    </Button>
-                  ),
-                },
-                ...columns,
-              ]
-        }
-        dataSource={rows.map((row, index) => ({ ...row, index }))}
-      />
+                      {title}{" "}
+                      {sortOrder === "ascend"
+                        ? "▲"
+                        : sortOrder === "descend"
+                          ? "▼"
+                          : "↕"}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <ProgressiveRows count={rows.length} batch={50}>
+                {(index) => {
+                  const row = rows[index];
+                  return (
+                    <tr
+                      key={index}
+                      data-row-key={index}
+                      className={rowClassName?.(row)}
+                    >
+                      {columns.map(({ key, align, render }) => (
+                        <td key={key} data-numeric={align === "right"}>
+                          {render(row[key], row)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                }}
+              </ProgressiveRows>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Table
+          size="small"
+          rowClassName={rowClassName}
+          loading={loading}
+          rowKey={expansion?.field ?? "index"}
+          expandable={
+            expansion && {
+              expandedRowRender: expansion.render,
+              expandRowByClick: true,
+              onExpand: (open, row) => {
+                if (open) expansion.onOpen?.(row);
+              },
+            }
+          }
+          onChange={(_, __, sorter) => {
+            if (!onSort || Array.isArray(sorter)) return;
+            onSort(
+              sorter.order ? String(sorter.columnKey) : "",
+              sorter.order === "descend" ? "desc" : "asc",
+            );
+          }}
+          pagination={
+            pageSize
+              ? { pageSize, hideOnSinglePage: true, showSizeChanger: false }
+              : false
+          }
+          locale={{ emptyText: <Empty description={t("没有匹配的记录")} /> }}
+          scroll={
+            columnActions ? { x: "max-content", y: 360 } : { x: "max-content" }
+          }
+          columns={
+            expansion || trading || !showDetail
+              ? columns
+              : [
+                  {
+                    title: "",
+                    key: "detail",
+                    fixed: "left",
+                    width: 62,
+                    render: (_, item) => (
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() => setSelected(rows[item.index])}
+                      >
+                        {t("明细")}
+                      </Button>
+                    ),
+                  },
+                  ...columns,
+                ]
+          }
+          dataSource={rows.map((row, index) => ({ ...row, index }))}
+        />
+      )}
       {!trading && showDetail && (
         <Detail row={selected} onClose={() => setSelected(undefined)} />
       )}

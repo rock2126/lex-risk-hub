@@ -93,7 +93,7 @@ public class TradeAnalysis {
     var args = new HashMap<String, Object>();
     args.put("dataset", book.equals("open") ? "hub-open" : "hub-report");
     args.put("offset", (long) (page - 1) * 100);
-    String where = " FROM demo_trade WHERE dataset=:dataset";
+    String where = " FROM demo_trade_projection WHERE dataset=:dataset";
     var filters =
         Map.of(
             "server_name", server, "account_login", login, "symbol", symbol, "group_name", group);

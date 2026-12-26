@@ -272,17 +272,28 @@ def verify_late_history(mysql):
     cursor = "SELECT deal_cursor->>'$.mt5_deals_2026' FROM risk_source WHERE id=103"
     eventually(lambda: int(scalar(cursor)) >= 1201)
     before = scalar(cursor)
-    count = "SELECT COUNT(*) FROM live_observation WHERE source_id=103 AND event_id='deal:40'"
-    assert scalar(count) == "0"
-    mysql("USE snapshot; INSERT INTO mt5_deals_2026 SELECT 40,40,Login,Symbol,Action,Entry,"
-          "Reason,Price,300000000,0,0,0,0,0,'2026-01-07 12:01:00',ContractSize,1,0,0,0 "
-          "FROM mt5_deals_2026 WHERE Deal=10")
-    eventually(lambda: scalar(count) == "1")
+    # Synthetic late rows only. Test both directions of a partial historical reversal.
+    query = ("SELECT GROUP_CONCAT(event_id ORDER BY event_id) FROM live_observation "
+             "WHERE source_id=103 AND event_id REGEXP '^deal:4[0-4](:in)?$'")
+    assert scalar(query) == "NULL"
+    mysql("""USE snapshot;
+        INSERT INTO mt5_deals_2026
+        SELECT n,n,Login,Symbol,Action,IF(n=40,0,2),Reason,Price,
+               IF(n=44,0,300000000),IF(n IN (42,43),100000000,0),0,0,0,0,
+               '2026-01-07 12:01:00',ContractSize,1,0,0,0
+        FROM mt5_deals_2026 CROSS JOIN
+             (SELECT 40 n UNION ALL SELECT 41 UNION ALL SELECT 42 UNION ALL SELECT 43 UNION ALL SELECT 44) cases_
+        WHERE Deal=10""")
+    expected = "deal:40,deal:41:in,deal:42,deal:42:in,deal:43,deal:43:in"
+    eventually(lambda: scalar(query) == expected)
+    mysql("""USE risk_test; DELETE FROM live_observation
+             WHERE source_id=103 AND event_id IN ('deal:42:in','deal:43')""")
+    eventually(lambda: scalar(query) == expected)
     scan = "SELECT scan_version FROM mt5_history_cursor WHERE partition_name='mt5_deals_2026'"
     version = int(scalar(scan))
     eventually(lambda: int(scalar(scan)) > version)
-    assert scalar(count) == "1" and scalar(cursor) == before
-    print("Passed: late lower ticket recovered once without rewinding the live cursor")
+    assert scalar(query) == expected and scalar(cursor) == before
+    print("Passed: late ticket, partial reversals, opening-only and zero volume without cursor rewind")
 
 
 def run():

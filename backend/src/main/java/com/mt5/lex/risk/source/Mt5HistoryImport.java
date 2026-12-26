@@ -104,19 +104,33 @@ public class Mt5HistoryImport {
 
   private record Page(BigDecimal last, List<ObjectNode> events) {}
 
+  // Same projections and decimal scale as Mt5Tables.DEAL_FIELDS. A reversal can have
+  // either leg independently, and zero-volume trades produce no observations.
+  static Set<String> expectedIds(Map<String, Object> row) {
+    String id = "deal:" + row.get("ticket");
+    int action = ((Number) row.get("action")).intValue();
+    if (action > 1) return action == 2 ? Set.of(id) : Set.of();
+    int entry = ((Number) row.get("entryType")).intValue();
+    if (entry < 0 || entry > 3) throw new IllegalArgumentException("Unsupported MT5 deal entry");
+    var lots = new BigDecimal(row.get("lots").toString());
+    var closed = entry == 2 ? new BigDecimal(row.get("closedLots").toString()) : lots;
+    var ids = new HashSet<String>();
+    if (closed.signum() > 0) ids.add(id);
+    if (lots.compareTo(closed) > 0) ids.add(id + ":in");
+    return ids;
+  }
+
   private Page readMissing(java.sql.Connection conn, Scan scan, BigDecimal fence)
       throws java.sql.SQLException {
-    // Read just IDs on the common path. A reversal can yield only a ":in" event.
+    // Avoid the joins, metadata query and payload decoding on complete pages.
     var keys = Mt5SnapshotDatabase.rows(conn,
-        "SELECT Deal, Action FROM " + scan.table
+        "SELECT CAST(Deal AS CHAR) ticket, Action action, Entry entryType,"
+            + " VolumeExt/100000000 lots, VolumeClosedExt/100000000 closedLots FROM " + scan.table
             + " WHERE Deal>? AND Deal<=? ORDER BY Deal LIMIT 1000", scan.after, fence);
     if (keys.isEmpty()) throw new IllegalStateException("Missing historical reconciliation fence");
-    var last = new BigDecimal(keys.get(keys.size() - 1).get("Deal").toString());
+    var last = new BigDecimal(keys.get(keys.size() - 1).get("ticket").toString());
     var missing = new HashSet<String>();
-    for (var key : keys) {
-      if (Integer.parseInt(key.get("Action").toString()) <= 2)
-        missing.add("deal:" + key.get("Deal"));
-    }
+    for (var key : keys) missing.addAll(expectedIds(key));
     if (missing.isEmpty()) return new Page(last, List.of());
     String placeholders = String.join(",", Collections.nCopies(missing.size(), "?"));
     missing.removeAll(risk.queryForList(
@@ -126,8 +140,10 @@ public class Mt5HistoryImport {
     var events = new ArrayList<ObjectNode>();
     // Read details in the same repeatable-read snapshot. Both legs commit together.
     for (var row : Mt5SqlAdapter.dealPage(conn, scan.table, scan.after, last)) {
-      if (missing.contains("deal:" + row.get("ticket"))) adapter.deal(row, events);
+      if (!Collections.disjoint(expectedIds(row), missing)) adapter.deal(row, events);
     }
+    events.removeIf(event -> !missing.remove(event.required("eventId").asText()));
+    if (!missing.isEmpty()) throw new IllegalStateException("Incomplete MT5 history detail page");
     return new Page(last, events);
   }
 
@@ -136,9 +152,16 @@ public class Mt5HistoryImport {
   // One bounded page per tick, oldest scan first. Freeze each pass at a committed live cursor.
   // Do not rewind the live collector or turn a completed historical baseline back into a backlog.
   private void reconcile(Baseline baseline) {
+    // Cluster-wide rate limit, claimed before opening an upstream connection. A crash
+    // consumes one slot only. The page version below still guards slow concurrent readers.
+    if (risk.update("""
+        UPDATE risk_source SET history_scan_due=UTC_TIMESTAMP(6) + INTERVAL 9 SECOND
+        WHERE id=103 AND active AND revision=?
+          AND (history_scan_due IS NULL OR history_scan_due<=UTC_TIMESTAMP(6))
+        """, baseline.revision()) != 1) return;
     var scans = risk.query("""
         SELECT partition_name,scan_after,scan_through,scan_version FROM mt5_history_cursor
-        WHERE complete ORDER BY scan_version,partition_name
+        WHERE complete ORDER BY scan_attempt,partition_name
         """, (rs, i) -> new Scan(rs.getString(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getLong(4)));
     var cursor = json.parse(baseline.cursor());
     for (var scan : scans) {
@@ -146,6 +169,12 @@ public class Mt5HistoryImport {
       var live = new BigDecimal(cursor.get(scan.table).asText());
       var fence = scan.after.signum() == 0 ? live : scan.through;
       if (fence.signum() <= 0 || fence.compareTo(live) > 0) continue;
+      // Rotate even on failure. A new partition starting at version zero must not
+      // monopolize all slots until it catches up with years of earlier scans.
+      if (risk.update("""
+          UPDATE mt5_history_cursor SET scan_attempt=UTC_TIMESTAMP(6)
+          WHERE partition_name=? AND complete AND scan_version=?
+          """, scan.table, scan.version) != 1) return;
       var page = source.read(conn -> readMissing(conn, scan, fence));
       tx.executeWithoutResult(status -> {
         if (risk.queryForList(
