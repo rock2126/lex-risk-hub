@@ -19,10 +19,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class PositionSummary {
   private final DataMode mode;
   private final NamedParameterJdbcTemplate jdbc;
+  private final DemoTradeCache<Map<String, Object>> summaries;
+  private final DemoTradeCache<List<Map<String, Object>>> groups;
 
   public PositionSummary(DataMode mode, NamedParameterJdbcTemplate jdbc) {
     this.mode = mode;
     this.jdbc = jdbc;
+    this.summaries = new DemoTradeCache<>(jdbc.getJdbcTemplate());
+    this.groups = new DemoTradeCache<>(jdbc.getJdbcTemplate());
   }
 
   private String table(String dataset, ReportFilter filter, Map<String, Object> args) {
@@ -44,6 +48,12 @@ public class PositionSummary {
     String table = table(dataset, filter, args);
     String pnl =
         dataset.equals("hub-open") ? "gross_usd" : "(profit+commission+swap+fee)*usd_factor";
+    return summaries.get(table + ":" + includeSymbols, args,
+        () -> aggregate(table, pnl, includeSymbols, args));
+  }
+
+  private Map<String, Object> aggregate(
+      String table, String pnl, boolean includeSymbols, Map<String, Object> args) {
     if (includeSymbols) {
       // Window over unrounded groups, never add rounded chart values to obtain the KPI.
       var rows = grouped(table, "symbol", pnl, true, args);
@@ -89,7 +99,8 @@ public class PositionSummary {
         };
     String amount =
         dataset.equals("hub-open") ? "gross_usd" : "(profit+commission+swap+fee)*usd_factor";
-    return grouped(from, key, amount, false, params);
+    return groups.get(from + ":" + key, params,
+        () -> grouped(from, key, amount, false, params));
   }
 
   private List<Map<String, Object>> grouped(

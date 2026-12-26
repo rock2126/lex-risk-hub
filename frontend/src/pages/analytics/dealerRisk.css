@@ -179,6 +179,20 @@
   min-width: 92px;
 }
 
+@media (max-width: 600px) {
+  .routing-create.ant-form-inline .ant-form-item {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .routing-create .ant-form-item-row {
+    flex-direction: column;
+  }
+  .routing-create .ant-form-item-label {
+    text-align: start;
+  }
+}
+
 .dealer-risk .recon-filters .balance-filter-line > label {
   margin-bottom: 16px;
 }

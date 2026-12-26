@@ -1,3 +1,4 @@
+import { PolicyContext, useSessionPolicy } from "./api/policy";
 import type { Rule, RuleSchema } from "./api/types";
 import { TradingReportContext } from "./components/TradingReportContext";
 import { ApiRequestStatus, BubbleRing } from "./components/ApiRequestStatus";
@@ -96,6 +97,7 @@ interface ShellProps {
 }
 
 export default function Shell({ dark, ...props }: ShellProps & { dark: boolean }) {
+  const policy = useSessionPolicy();
   return (
     <ConfigProvider
       locale={{ zh: zhCN, en: enUS }[language]}
@@ -113,7 +115,9 @@ export default function Shell({ dark, ...props }: ShellProps & { dark: boolean }
       }}
     >
       <AntApp notification={{ stack: false, maxCount: 3 }}>
-        <Console {...props} />
+        <PolicyContext.Provider value={policy}>
+          <Console {...props} />
+        </PolicyContext.Provider>
       </AntApp>
     </ConfigProvider>
   );
@@ -201,7 +205,10 @@ function Console({ session, logout, themeChoice }: ShellProps) {
   const showRuleNavigation =
     areaFor(route) === "rg" && routes.includes("rules");
   const schemaResource = useResource<RuleSchema[]>(
-    showRuleNavigation ? "/rules/schemas" : null,
+    showRuleNavigation ||
+      ((route === "dashboard" || route === "alerts") && canOpen(session, route))
+      ? "/rules/schemas"
+      : null,
   );
   // Keep cross-broker comparison next to quote interruption (type 6) in both rule menus.
   const menuOrder = (schema: RuleSchema) =>
@@ -320,7 +327,7 @@ function Console({ session, logout, themeChoice }: ShellProps) {
         page = <Roles session={session} />;
         break;
       case "dashboard":
-        page = <Dashboard openAlerts={canOpen(session, "alerts")} />;
+        page = <Dashboard schemas={schemaResource.data} openAlerts={canOpen(session, "alerts")} />;
         break;
       case "accounts":
         page = <TradingAccounts canSeeAlerts={canOpen(session, "alerts")} />;
@@ -343,6 +350,7 @@ function Console({ session, logout, themeChoice }: ShellProps) {
       case "alerts":
         page = (
           <Alerts
+            orderedSchemas={ruleSchemas.data}
             key={routeSearch}
             search={routeSearch}
             editable={session.permissions.includes("ALERT_WRITE")}

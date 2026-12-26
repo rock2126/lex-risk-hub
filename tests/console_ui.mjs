@@ -102,10 +102,21 @@ if (!password) throw Error("Set LEX_ADMIN_PASSWORD");
     )
       throw Error("mobile overflow");
     await page.setViewportSize({ width: 1440, height: 1000 });
+    const sharedReads = new Map();
+    const countShared = (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/session/policy" || path === "/api/rules/schemas")
+        sharedReads.set(path, (sharedReads.get(path) ?? 0) + 1);
+    };
+    page.on("request", countShared);
     await page.getByLabel("用户名").fill("admin");
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.locator("main .console-dashboard").waitFor();
+    await waitForReport();
+    page.off("request", countShared);
+    assert.equal(sharedReads.get("/api/session/policy"), 1);
+    assert.equal(sharedReads.get("/api/rules/schemas"), 1);
     const account = page.getByRole("button", { name: "admin", exact: true });
     await account.click();
     const profileItem = page.getByRole("menuitem", {

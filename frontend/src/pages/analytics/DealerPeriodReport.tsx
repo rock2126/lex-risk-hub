@@ -153,14 +153,17 @@ function PeriodView({
     !query.book &&
     !query.groups.length &&
     !query.symbols.length;
-  const exact = useResource<Row[]>(
+  const useDefaultCountries =
+    country && !live && global && query.from === defaults.from && query.to === defaults.to;
+  const customPeriod = useResource<Row[]>(
     capture(
       country ? "value-by-country" : "symbol-pnl",
       query.from,
       query.to,
-      !live && global && !recent,
+      !live && global && !recent && !useDefaultCountries,
     ),
   );
+  const exact = useDefaultCountries ? countryOptions : customPeriod;
   const daily = useResource<Row[]>(
     capture(
       "country-daily",

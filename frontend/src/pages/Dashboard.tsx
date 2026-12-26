@@ -36,8 +36,10 @@ function trendDays(data: Overview) {
 }
 
 export default function Dashboard({
+  schemas,
   openAlerts = false,
 }: {
+  schemas?: RuleSchema[];
   openAlerts?: boolean;
 }) {
   const [draft, setDraft] = useState<Period>();
@@ -51,7 +53,6 @@ export default function Dashboard({
     }, policy.refreshSec * 1000);
     return () => clearInterval(timer);
   }, [policy?.refreshSec, resource.refreshIfIdle]);
-  const schema = useResource<RuleSchema[]>("/rules/schemas");
   const data = resource.data;
   const dates = draft ?? data?.period ?? { from: "", to: "" };
   const counts = Object.fromEntries(
@@ -62,7 +63,7 @@ export default function Dashboard({
       openAlerts
         ? "#/alerts?" + new URLSearchParams({ ...params, status: "" })
         : undefined;
-    const ruleNames = new Map(schema.data?.map((r) => [r.type, t(r.nameZh)]));
+    const ruleNames = new Map(schemas?.map((r) => [r.type, t(r.nameZh)]));
     return {
       trend: data
         ? trendDays(data).map((p) => ({
@@ -80,7 +81,7 @@ export default function Dashboard({
             : link({ ...data!.period, ruleType: String(p.ruleType) }),
       })),
     };
-  }, [data, schema.data, openAlerts]);
+  }, [data, schemas, openAlerts]);
   function apply(event: React.FormEvent) {
     event.preventDefault();
     const next = new URLSearchParams(dates).toString();
@@ -211,7 +212,7 @@ export default function Dashboard({
               dataIndex: "ruleTypeName",
               render: (value, row) =>
                 t(
-                  schema.data?.find((s) => s.type === row.ruleType)?.nameZh ??
+                  schemas?.find((s) => s.type === row.ruleType)?.nameZh ??
                     value ??
                     "",
                 ) || "—",

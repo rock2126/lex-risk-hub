@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { useResource } from "./client";
 
 export interface Policy {
@@ -11,7 +11,14 @@ export interface Policy {
   desktopNotify: boolean;
   revision: number;
 }
+export const PolicyContext = createContext<Policy | undefined>(undefined);
+
 export function usePolicy() {
+  return useContext(PolicyContext);
+}
+
+// Mounted once per signed-in shell. Mode switches reload the document.
+export function useSessionPolicy() {
   const resource = useResource<Policy>("/session/policy");
   useEffect(() => {
     window.addEventListener("policy-updated", resource.reload);

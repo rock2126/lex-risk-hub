@@ -20,9 +20,11 @@ import AlertDetails from "./AlertDetails";
 import { Failure } from "../components/Results";
 
 export default function Alerts({
+  orderedSchemas,
   editable,
   search,
 }: {
+  orderedSchemas?: RuleSchema[];
   editable: boolean;
   search: string;
 }) {
@@ -38,14 +40,6 @@ export default function Alerts({
     status: new URLSearchParams(search).has("status") ? status : "",
   }));
   const sources = useResource<Source[]>("/sources/options");
-  const rawSchemas = useResource<RuleSchema[]>("/rules/schemas");
-  const orderedSchemas = rawSchemas.data
-    ?.slice()
-    .sort(
-      (a, b) =>
-        (a.slug === "quote-comparison" ? 6.5 : a.type) -
-        (b.slug === "quote-comparison" ? 6.5 : b.type),
-    );
   const query = new URLSearchParams({ ...filters, status });
   const counts = (value: string) =>
     value

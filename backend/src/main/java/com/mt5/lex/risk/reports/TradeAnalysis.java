@@ -30,10 +30,14 @@ public class TradeAnalysis {
           "group",
           "group_name");
   private final NamedParameterJdbcTemplate jdbc;
+  private final DemoTradeCache<Map<String, Object>> summaries;
+  private final DemoTradeCache<Map<String, List<String>>> groups;
 
   public TradeAnalysis(com.mt5.lex.risk.DataMode mode, NamedParameterJdbcTemplate jdbc) {
     this.mode = mode;
     this.jdbc = jdbc;
+    this.summaries = new DemoTradeCache<>(jdbc.getJdbcTemplate());
+    this.groups = new DemoTradeCache<>(jdbc.getJdbcTemplate());
   }
 
   @Transactional(readOnly = true)
@@ -45,6 +49,10 @@ public class TradeAnalysis {
     if (!book.equals("open") && !book.equals("closed"))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid trade book");
     var args = Map.of("dataset", book.equals("open") ? "hub-open" : "hub-report", "server", server);
+    return groups.get("options", args, () -> choices(args));
+  }
+
+  private Map<String, List<String>> choices(Map<String, String> args) {
     String scope = " FROM report_row WHERE dataset=:dataset AND section_name='positions'";
     String selected = scope + " AND (:server='' OR server_name=:server)";
     return Map.of(
@@ -102,6 +110,13 @@ public class TradeAnalysis {
       where += " AND event_day<=:to";
       args.put("to", to);
     }
+    String filtered = where;
+    return summaries.get(bucket + filtered, args,
+        () -> aggregate(book, dimension, bucket, filtered, args));
+  }
+
+  private Map<String, Object> aggregate(
+      String book, String dimension, String bucket, String where, Map<String, Object> args) {
     // Keep both sides of the fee calculation on the same basis as PositionSummary.
     // Open trades carry a broker USD valuation, closed trades convert before aggregation.
     String gross = book.equals("open") ? "gross_usd" : "profit*usd_factor";
