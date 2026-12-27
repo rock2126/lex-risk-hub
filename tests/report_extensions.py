@@ -15,6 +15,15 @@ def check_demo_extensions(api):
         options = api.request("/analysis/trades/options?book=" + book)
         assert options["server"] and options["symbol"] and options["group"]
         positions = api.request(f"/reports/{dataset}/positions?size=1")
+        if book == "closed":
+            ordered = "/reports/hub-report/positions?sort=closeTimeUtc&directionOrder=desc"
+            whole = api.request(ordered + "&size=1100")
+            deep = api.request(ordered + "&size=50&page=21")
+            assert deep["total"] == whole["total"] == positions["total"]
+            assert deep["rows"] == whole["rows"][1000:1050]
+            missing = api.request(ordered + "&symbol=__NO_SUCH_SYMBOL__&size=50&page=21")
+            assert not missing["rows"] and missing["total"] == 0
+            assert api.request(ordered + "&size=1")["total"] == positions["total"]
         totals = None
         for dimension in ("symbol", "day", "country", "server", "account", "group"):
             result = api.request(endpoint + "&dimension=" + dimension)

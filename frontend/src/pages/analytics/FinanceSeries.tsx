@@ -16,6 +16,14 @@ use([
   LegendComponent,
   CanvasRenderer,
 ]);
+const compact = Intl.NumberFormat("en", { notation: "compact" });
+const compactUsd = Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 export interface Series {
   name: string;
   values: (number | null)[];
@@ -61,18 +69,7 @@ export default function FinanceSeries({
           color: muted,
           hideOverlap: true,
           formatter: (v: number) =>
-            Intl.NumberFormat(
-              "en",
-              dollars
-                ? {
-                    style: "currency",
-                    currency: "USD",
-                    notation: "compact",
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  }
-                : { notation: "compact" },
-            ).format(v),
+            (dollars ? compactUsd : compact).format(v),
         },
         splitLine: {
           lineStyle: { color: line, type: dollars ? "dashed" : "solid" },
@@ -141,7 +138,10 @@ export default function FinanceSeries({
     chart.on("click", (e) => {
       if (e.componentType === "series") onSelect?.(e.dataIndex);
     });
-    const resize = new ResizeObserver(() => chart.resize());
+    const resize = new ResizeObserver(() => {
+      if (chart.getWidth() !== el.clientWidth || chart.getHeight() !== el.clientHeight)
+        chart.resize();
+    });
     resize.observe(el);
     const theme = new MutationObserver(draw);
     theme.observe(document.documentElement, {

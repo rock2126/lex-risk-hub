@@ -108,7 +108,7 @@ export function useResource<T>(path: string | null) {
     data?: T;
     error?: string;
     loading: boolean;
-  }>({ loading: true });
+  }>({ path: path ?? undefined, loading: Boolean(path) });
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   // A slow request can span several automatic refresh intervals.
   const refreshIfIdle = useCallback(() => {
@@ -122,13 +122,15 @@ export function useResource<T>(path: string | null) {
   }, [reload]);
   useEffect(() => {
     if (!path) {
-      setState({ loading: false });
+      setState((prev) =>
+        prev.path === undefined && !prev.loading ? prev : { loading: false },
+      );
       return;
     }
     const controller = new AbortController();
     active.current = controller;
     setState((prev) =>
-      prev.path === path && prev.data !== undefined
+      prev.path === path && (prev.data !== undefined || prev.loading)
         ? prev
         : { path, loading: true },
     );

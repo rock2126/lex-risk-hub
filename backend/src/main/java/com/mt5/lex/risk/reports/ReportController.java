@@ -28,6 +28,7 @@ public class ReportController {
   private final NamedParameterJdbcTemplate jdbc;
   private final JsonValues json;
   private final LiveBalanceLedger balance;
+  private final DemoTradeCache<Long> positionCounts;
 
   public ReportController(
       com.mt5.lex.risk.DataMode mode,
@@ -38,6 +39,7 @@ public class ReportController {
     this.jdbc = jdbc;
     this.json = json;
     this.balance = balance;
+    this.positionCounts = new DemoTradeCache<>(jdbc.getJdbcTemplate());
   }
 
   @GetMapping
@@ -127,11 +129,33 @@ public class ReportController {
       int size) {
     String order = orderBy(fields, sort, directionOrder, params);
     String where = filter.conditions(params);
-    long count = db.queryForObject("SELECT COUNT(*) FROM " + table + where, params, Long.class);
+    String countSql = "SELECT COUNT(*) FROM " + table + where;
+    // Only frozen position sections share counts across page sizes and sort orders.
+    // Keep the full filter SQL and its bound values, including list and date predicates.
+    boolean frozen = table.equals("report_row") && (
+        ("positions".equals(params.get("section"))
+            && Set.of("hub-open", "hub-report").contains(params.get("dataset")))
+        || ("rows".equals(params.get("section")) && "hub-eodpos".equals(params.get("dataset"))));
+    long count;
+    if (frozen) {
+      var scope = new HashMap<>(params);
+      scope.keySet().removeAll(Set.of("limit", "offset", "sortPath"));
+      count = positionCounts.get(countSql, scope, () -> db.queryForObject(countSql, scope, Long.class));
+    } else {
+      count = db.queryForObject(countSql, params, Long.class);
+    }
     String payload = projection(params);
+    String source = " FROM " + table + where + order + " LIMIT :limit OFFSET :offset";
+    // A covering scan skips old tickets without loading their JSON. Preserve the same
+    // timestamp/id order outside the derived table. Keep small pages on the direct plan.
+    if (frozen && closedPositions(params) && order.equals(CLOSE_ORDER)
+        && (long) (page - 1) * size >= Math.max(1000, size * 4)) {
+      source = " FROM (SELECT id AS page_id" + source
+          + ") selected JOIN report_row r ON r.id=selected.page_id" + order;
+    }
     var rows =
         db.query(
-            "SELECT " + payload + " FROM " + table + where + order + " LIMIT :limit OFFSET :offset",
+            "SELECT " + payload + source,
             params,
             (rs, i) -> json.parse(rs.getString(1)));
     return new Page(rows, count, page, size);
@@ -264,6 +288,8 @@ public class ReportController {
       "TIMESTAMPDIFF(SECOND,CAST(LEFT(payload->>'$.openTimeUtc',26) AS DATETIME(6)),"
           + "CAST(LEFT(payload->>'$.closeTimeUtc',26) AS DATETIME(6)))";
 
+  private static final String CLOSE_ORDER = " ORDER BY report_time_key DESC,id";
+
   private static String orderBy(
       JsonNode fields, String sort, String direction, Map<String, Object> args) {
     boolean balance =
@@ -291,7 +317,7 @@ public class ReportController {
     if ("desc".equals(direction)
         && ((closedPositions(args) && sort.equals("closeTimeUtc"))
             || (balance && !args.containsKey("liveBalance") && sort.equals("dealTimeUtc"))))
-      return " ORDER BY report_time_key DESC,id";
+      return CLOSE_ORDER;
     args.put("sortPath", "$." + sort);
     String key = "JSON_EXTRACT(payload,:sortPath)";
     if (balance && (sort.equals("login") || sort.equals("dealId")))

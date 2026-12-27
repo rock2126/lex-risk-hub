@@ -1,4 +1,4 @@
-import { Form, Input, Select, Button } from "antd";
+import { Form, Input, Select, Spin, Button } from "antd";
 import { useState } from "react";
 import { useResource } from "../../api/client";
 import type { Section } from "../../api/types";
@@ -106,12 +106,16 @@ export function EndOfDay({ section }: { section: Section }) {
           </Button>
         </Form>
       </div>
-      <SectionView
-        key={JSON.stringify(fixed)}
-        enabled={!!day}
-        section={section}
-        fixed={fixed}
-      />
+      {days.loading ? (
+        <Spin />
+      ) : (
+        <SectionView
+          key={JSON.stringify(fixed)}
+          enabled={!!day}
+          section={section}
+          fixed={fixed}
+        />
+      )}
     </div>
   );
 }

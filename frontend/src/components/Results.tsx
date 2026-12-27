@@ -6,6 +6,7 @@ import {
   Descriptions,
   Drawer,
   Empty,
+  Spin,
   Table,
   Checkbox,
   Popover,
@@ -268,7 +269,9 @@ export function ResultTable({
           {columnActions}
         </div>
       )}
-      {trading &&
+      {trading && columnActions && loading && !rows.length ? (
+        <Spin />
+      ) : trading &&
       columnActions &&
       onSort &&
       !expansion &&

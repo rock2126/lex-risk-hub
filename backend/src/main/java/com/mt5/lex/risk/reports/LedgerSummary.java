@@ -16,9 +16,13 @@ public class LedgerSummary {
   private final DataMode mode;
 
   private final LiveBalanceLedger live;
+  private final DemoTradeCache<List<SnapshotDay>> snapshotDays;
+  private final DemoTradeCache<PositionTotals> snapshotTotals;
 
   public LedgerSummary(NamedParameterJdbcTemplate jdbc, DataMode mode, LiveBalanceLedger live) {
     this.live = live;
+    this.snapshotDays = new DemoTradeCache<>(jdbc.getJdbcTemplate());
+    this.snapshotTotals = new DemoTradeCache<>(jdbc.getJdbcTemplate());
     this.jdbc = jdbc;
     this.mode = mode;
   }
@@ -28,12 +32,12 @@ public class LedgerSummary {
   @GetMapping("/hub-eodpos/snapshot-days")
   public List<SnapshotDay> days() {
     mode.require("DEMO");
-    return jdbc.query(
+    return snapshotDays.get("hub-eodpos/days", Map.of(), () -> jdbc.query(
         "SELECT event_day,payload->>'$.platform' platform,server_name,COUNT(*) FROM report_row"
             + " WHERE dataset='hub-eodpos' AND section_name='rows' GROUP BY"
             + " event_day,platform,server_name ORDER BY event_day DESC,platform,server_name",
         (rs, i) ->
-            new SnapshotDay(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4)));
+            new SnapshotDay(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4))));
   }
 
   public record PositionTotals(
@@ -52,7 +56,7 @@ SELECT COUNT(*),COUNT(DISTINCT server_name,account_login),
 FROM report_row
 """
             + filter.conditions(params);
-    return jdbc.queryForObject(
+    return snapshotTotals.get(sql, params, () -> jdbc.queryForObject(
         sql,
         params,
         (rs, i) ->
@@ -61,7 +65,7 @@ FROM report_row
                 rs.getLong(2),
                 rs.getBigDecimal(3),
                 rs.getBigDecimal(4),
-                rs.getString(5)));
+                rs.getString(5))));
   }
 
   public record CashFlow(String kind, long entries, BigDecimal amountUsd, long unconverted) {}
